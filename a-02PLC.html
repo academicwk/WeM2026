@@ -895,10 +895,10 @@
                         }
                         
                         // ปุ่มเปิดดูไฟล์ของขั้นนี้ (แยกทีละไฟล์)
-                        const linkCls = 'flex-1 min-w-[30%] py-1.5 text-[11px] font-bold rounded flex justify-center items-center gap-1 transition-colors';
+                        const linkCls = 'flex-1 min-w-0 px-1 py-1.5 text-[11px] font-bold rounded flex justify-center items-center gap-1 whitespace-nowrap transition-colors';
                         const green = `${linkCls} bg-emerald-100 text-emerald-700 hover:bg-emerald-200`;
                         const red = `${linkCls} bg-red-100 text-red-600 hover:bg-red-200`;
-                        const link = (url, cls, icon, label) => url ? `<a href="${url}" target="_blank" class="${cls}"><i class="fa-solid ${icon}"></i>${label}</a>` : '';
+                        const link = (url, cls, icon, label) => url ? `<a href="${url}" target="_blank" class="${cls}" title="${label}"><i class="fa-solid ${icon} shrink-0"></i><span class="truncate">${label}</span></a>` : '';
                         const isOld = c.cycle < OC_FIRST_OPEN_CYCLE;
                         let views = '';
                         if (isSaved) {
@@ -915,13 +915,14 @@
                                 if (!isSaved) uploadBtn = note('ไม่ได้ส่ง');
                             } else {
                                 const before = isSaved ? null : ocMissingBefore(plan, c.cycle, s.key);
-                                if (before) uploadBtn = `<span class="w-full py-1.5 bg-slate-100 text-slate-400 text-[11px] font-bold rounded border border-slate-200 flex justify-center items-center gap-1.5 cursor-not-allowed"><i class="fa-solid fa-lock"></i>ต้องส่งวงรอบที่ ${before.cycle} ขั้น ${OC_STEP_NAMES[before.step]} ก่อน</span>`;
-                                else uploadBtn = `<button onclick="openOcLogbookModal('${plan.proposer}', ${c.cycle}, '${s.key}')" class="${linkCls} bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm"><i class="fa-solid ${isSaved ? 'fa-pen' : 'fa-upload'}"></i>${isSaved ? 'แก้ไข' : 'อัปโหลด'}</button>`;
+                                if (before) uploadBtn = `<span class="w-full px-2 py-1.5 bg-slate-100 text-slate-400 text-[11px] font-bold rounded border border-slate-200 flex justify-center items-center gap-1.5 cursor-not-allowed"><i class="fa-solid fa-lock"></i>ต้องส่งวงรอบที่ ${before.cycle} ขั้น ${OC_STEP_NAMES[before.step]} ก่อน</span>`;
+                                else uploadBtn = `<button onclick="openOcLogbookModal('${plan.proposer}', ${c.cycle}, '${s.key}')" class="w-full py-1.5 text-[11px] font-bold rounded flex justify-center items-center gap-1 transition-colors bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm"><i class="fa-solid ${isSaved ? 'fa-pen' : 'fa-upload'}"></i>${isSaved ? 'แก้ไข' : 'อัปโหลด'}</button>`;
                             }
-                            const fbView = s.key === 'see' ? ocViewFeedbackBtn(c.cycle, linkCls) : '';
-                            actionBtn = `<div class="flex flex-wrap w-full gap-1.5">${views}${uploadBtn}${fbView}</div>`;
+                            const top = views + (s.key === 'see' ? ocViewFeedbackBtn(c.cycle, linkCls) : '');
+                            const topRow = top ? `<div class="flex w-full gap-1.5">${top}</div>` : (isSaved ? note('ไม่มีไฟล์') : '');
+                            actionBtn = `<div class="flex flex-col w-full gap-1.5">${topRow}${uploadBtn}</div>`;
                         } else {
-                            actionBtn = `<div class="flex flex-wrap w-full gap-1.5">${views || note(s.key === 'do' ? 'ยังไม่มีวิดีโอ' : 'ยังไม่ส่งงาน')}</div>`;
+                            actionBtn = views ? `<div class="flex w-full gap-1.5">${views}</div>` : note(isSaved ? 'ไม่มีไฟล์' : (s.key === 'do' ? 'ยังไม่มีวิดีโอ' : 'ยังไม่ส่งงาน'));
                         }
 
                         let cardHtml = `
@@ -988,13 +989,13 @@
         function ocFeedbackBtn(proposer, cycle, mediaUrl, cls) {
             if (!mediaUrl || proposer === currentUser.name) return '';
             const mine = ocMyGiven(proposer, cycle);
-            return `<button onclick="openGiveFeedback(${jsArg(proposer)}, ${cycle})" class="${cls} ${mine ? 'bg-amber-100 text-amber-700 hover:bg-amber-200' : 'bg-amber-500 text-white hover:bg-amber-600'}"><i class="fa-solid fa-comment-dots"></i>${mine ? 'แก้ Feedback (' + mine.rating + '★)' : 'ให้ Feedback'}</button>`;
+            return `<button onclick="openGiveFeedback(${jsArg(proposer)}, ${cycle})" title="${mine ? 'แก้ Feedback' : 'ให้ Feedback'}" class="${cls} ${mine ? 'bg-amber-100 text-amber-700 hover:bg-amber-200' : 'bg-amber-500 text-white hover:bg-amber-600'}"><i class="fa-solid fa-comment-dots shrink-0"></i><span class="truncate">${mine ? 'แก้ Feedback (' + mine.rating + '★)' : 'ให้ Feedback'}</span></button>`;
         }
 
         // ปุ่ม "ดู Feedback (จำนวน)" บนการ์ด See ของตัวเอง
         function ocViewFeedbackBtn(cycle, cls) {
             const n = ocVideos.myReceived.filter(f => f.cycle === parseInt(cycle)).length;
-            return `<button onclick="openViewFeedback(${cycle})" class="${cls} bg-amber-100 text-amber-700 hover:bg-amber-200"><i class="fa-solid fa-star"></i>ดู Feedback (${n})</button>`;
+            return `<button onclick="openViewFeedback(${cycle})" title="ดู Feedback" class="${cls} bg-amber-100 text-amber-700 hover:bg-amber-200"><i class="fa-solid fa-star shrink-0"></i><span class="truncate">ดู Feedback (${n})</span></button>`;
         }
 
         function openGiveFeedback(proposer, cycle) {
@@ -1075,7 +1076,7 @@
         function renderOtherDeptCards() {
             const box = document.getElementById('oc-xdept-cards');
             if (!box) return;
-            const linkCls = 'flex-1 min-w-[30%] py-1.5 text-[11px] font-bold rounded flex justify-center items-center gap-1 transition-colors';
+            const linkCls = 'flex-1 min-w-0 px-1 py-1.5 text-[11px] font-bold rounded flex justify-center items-center gap-1 whitespace-nowrap transition-colors';
             const list = ocVideos.videos.filter(v => v.proposer === ocOtherDeptTeacher && v.department !== myDepartment).sort((a, b) => a.cycle - b.cycle);
             box.innerHTML = list.map(v => `
                 <div class="bg-emerald-50 border-emerald-300 border p-3 rounded-xl flex flex-col justify-between transition-all hover:shadow-md gap-3 h-full">
@@ -1087,9 +1088,9 @@
                         </div>
                     </div>
                     <div class="w-full border-t border-emerald-300 pt-2 mt-auto">
-                        <div class="flex flex-wrap w-full gap-1.5">
-                            ${v.pdfUrl ? `<a href="${v.pdfUrl}" target="_blank" class="${linkCls} bg-emerald-100 text-emerald-700 hover:bg-emerald-200"><i class="fa-solid fa-file-pdf"></i>แผน C</a>` : ''}
-                            <a href="${v.mediaUrl}" target="_blank" class="${linkCls} bg-red-100 text-red-600 hover:bg-red-200"><i class="fa-solid fa-play"></i>ดูวิดีโอ</a>
+                        <div class="flex w-full gap-1.5">
+                            ${v.pdfUrl ? `<a href="${v.pdfUrl}" target="_blank" class="${linkCls} bg-emerald-100 text-emerald-700 hover:bg-emerald-200"><i class="fa-solid fa-file-pdf shrink-0"></i><span class="truncate">แผน C</span></a>` : ''}
+                            <a href="${v.mediaUrl}" target="_blank" class="${linkCls} bg-red-100 text-red-600 hover:bg-red-200"><i class="fa-solid fa-play shrink-0"></i><span class="truncate">ดูวิดีโอ</span></a>
                             ${ocFeedbackBtn(v.proposer, v.cycle, v.mediaUrl, linkCls)}
                         </div>
                     </div>
