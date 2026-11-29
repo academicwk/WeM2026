@@ -919,7 +919,9 @@
                                 else uploadBtn = `<button onclick="openOcLogbookModal('${plan.proposer}', ${c.cycle}, '${s.key}')" class="w-full py-1.5 text-[11px] font-bold rounded flex justify-center items-center gap-1 transition-colors bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm"><i class="fa-solid ${isSaved ? 'fa-pen' : 'fa-upload'}"></i>${isSaved ? 'แก้ไข' : 'อัปโหลด'}</button>`;
                             }
                             const top = views + (s.key === 'see' ? ocViewFeedbackBtn(c.cycle, linkCls) : '');
-                            const topRow = top ? `<div class="flex w-full gap-1.5">${top}</div>` : (isSaved ? note('ไม่มีไฟล์') : '');
+                            // ขั้น See: แถวละ 2 ปุ่ม (ปุ่มเดี่ยวแถวสุดท้ายเต็มแถว) ขั้นอื่น: แถวเดียวแบ่งเท่ากัน
+                            const rowCls = s.key === 'see' ? 'oc-see-row grid grid-cols-2 w-full gap-1.5' : 'flex w-full gap-1.5';
+                            const topRow = top ? `<div class="${rowCls}">${top}</div>` : (isSaved ? note('ไม่มีไฟล์') : '');
                             actionBtn = `<div class="flex flex-col w-full gap-1.5">${topRow}${uploadBtn}</div>`;
                         } else {
                             actionBtn = views ? `<div class="flex w-full gap-1.5">${views}</div>` : note(isSaved ? 'ไม่มีไฟล์' : (s.key === 'do' ? 'ยังไม่มีวิดีโอ' : 'ยังไม่ส่งงาน'));
@@ -960,6 +962,8 @@
             finalHtml += ocOtherDeptSectionHtml();
             container.innerHTML = finalHtml;
             renderOtherDeptCards();
+            // ขั้น See: ปุ่มเดี่ยวในแถวสุดท้ายให้เต็มแถว
+            container.querySelectorAll('.oc-see-row').forEach(r => { if (r.children.length % 2) r.lastElementChild.classList.add('col-span-2'); });
             
             let percent = Math.round((mySavedCount / 18) * 100);
             document.getElementById('oc-progress-text').textContent = `${mySavedCount}/18 ครั้ง (${percent}%) (เฉพาะของคุณ)`;
