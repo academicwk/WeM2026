@@ -1,7 +1,8 @@
 // ==========================================
 // ระบบยืนยันตัวตนและจัดการผู้ใช้งาน
 // ------------------------------------------
-// - รหัสผ่านเก็บแบบเข้ารหัส (sha256$salt$hash) ไม่เก็บตัวจริง
+// - รหัสผ่านเก็บเป็นข้อความปกติในชีต Users (ระบบอื่นของโรงเรียนอ่านคอลัมน์นี้ร่วมกัน ห้ามเข้ารหัส)
+//   ยังตรวจรหัสแบบเข้ารหัส (sha256$salt$hash) ที่อาจหลงเหลืออยู่ได้ แต่ไม่สร้างใหม่
 // - เข้าสู่ระบบสำเร็จจะได้ token ติดตัวไปกับทุกคำขอ (อายุ TOKEN_TTL_DAYS วัน)
 // - สิทธิ์ผู้ใช้อยู่ในคอลัมน์ Role ของชีต Users คั่นด้วยจุลภาค เช่น "admin" หรือ "salary,plc"
 //     admin   = ผู้ดูแลระบบ ทำได้ทุกอย่าง
@@ -155,10 +156,6 @@ function handleLogin(data, ss) {
     if (String(rows[i][colUser]) !== username) continue;
     if (!checkPassword_(data.password, rows[i][colPass])) break;
 
-    // รหัสผ่านแบบเดิม: เข้ารหัสทันทีเมื่อเข้าสู่ระบบสำเร็จ
-    if (!isHashedPassword_(rows[i][colPass])) {
-      info.sheet.getRange(i + 2, colPass + 1).setValue(hashPassword_(data.password));
-    }
     cache.remove(failKey);
 
     const roles = colRole !== -1 ? parseRoles_(rows[i][colRole]) : [];
@@ -220,7 +217,7 @@ function handleUpdateUser(data, ss, session) {
 
   // เว้นว่าง = ไม่เปลี่ยนรหัสผ่าน
   if (data.password && String(data.password).trim() !== '') {
-    sheet.getRange(row, colPass + 1).setValue(hashPassword_(String(data.password).trim()));
+    sheet.getRange(row, colPass + 1).setValue(String(data.password).trim()); // ข้อความปกติ (ระบบอื่นใช้ร่วม)
     mustRevoke = true;
   }
 
@@ -253,7 +250,7 @@ function handleAddUser(data, ss) {
   const newId = allNumeric ? Math.max.apply(null, ids.map(Number)) + 1 : Utilities.getUuid();
 
   const values = {
-    Username: username, Password: hashPassword_(password), Name: data.name,
+    Username: username, Password: password, Name: data.name, // รหัสผ่านข้อความปกติ (ระบบอื่นใช้ร่วม)
     Position: data.position || '', Group: data.group || '', Room: data.room || '',
     Role: parseRoles_([].concat(data.roles || []).join(',')).join(',')
   };
