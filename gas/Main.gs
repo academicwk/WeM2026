@@ -74,6 +74,8 @@ function buildRoutes_() { return {
   getPLCLogbookData:    { auth: 'user',     fn: handleGetPLCLogbookData },
   saveLunchLogbook:     { auth: 'user',     fn: handleSaveLunchLogbook },
   saveOpenClassLogbook: { auth: 'user',     fn: handleSaveOpenClassLogbook },
+  getOpenClassVideos:   { auth: 'user',     fn: handleGetOpenClassVideos,    self: { reviewer: 'name' } },
+  saveOpenClassFeedback:{ auth: 'user',     fn: handleSaveOpenClassFeedback, self: { reviewer: 'name' } },
   getAllPLCTrackingData:{ auth: 'plc',      fn: (data, ss) => handleGetAllPLCTrackingData(ss) },
 
   // วิจัย / สื่อ / ID Plan
