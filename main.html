@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="js/wem-api.js"></script>
     <script>
         tailwind.config = { theme: { extend: { fontFamily: { sans: ['Sarabun', 'sans-serif'] }, colors: { navy: { 800: '#1e3a8a', 900: '#0f172a' }, gold: { 400: '#fbbf24', 500: '#f59e0b' } } } } }
     </script>
@@ -178,13 +179,22 @@
                 <h3 class="text-lg font-bold text-white flex items-center gap-2"><i class="fa-solid fa-users-gear text-gold-400"></i> การตั้งค่าผู้ใช้งาน</h3>
                 <button onclick="closeUserSettingsModal()" class="text-gray-300 hover:text-white focus:outline-none"><i class="fa-solid fa-xmark text-2xl"></i></button>
             </div>
+            <div class="px-6 py-3 border-b border-gray-200 bg-white flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
+                <div class="relative w-full sm:max-w-xs">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm"></i>
+                    <input type="text" id="user-search" oninput="filterUserCards()" placeholder="ค้นหาชื่อ, Username, กลุ่มสาระฯ..." class="w-full border rounded-lg pl-9 pr-3 py-2 text-sm focus:ring-2 focus:ring-navy-800 outline-none">
+                </div>
+                <button onclick="openAddUserModal()" class="px-4 py-2 bg-gold-500 text-navy-900 rounded-lg font-bold hover:bg-gold-400 shadow text-sm flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-user-plus"></i> เพิ่มผู้ใช้งาน
+                </button>
+            </div>
             <div id="user-cards-container" class="p-6 overflow-y-auto flex-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 bg-slate-50"></div>
         </div>
     </div>
 
     <div id="editUserModal" class="fixed inset-0 bg-black/70 z-[60] hidden flex items-center justify-center backdrop-blur-sm px-4">
         <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl flex flex-col">
-            <div class="px-6 py-4 border-b border-gray-200 bg-navy-900 rounded-t-2xl"><h3 class="text-lg font-bold text-white">แก้ไขข้อมูลผู้ใช้งาน</h3></div>
+            <div class="px-6 py-4 border-b border-gray-200 bg-navy-900 rounded-t-2xl"><h3 id="edit-user-title" class="text-lg font-bold text-white">แก้ไขข้อมูลผู้ใช้งาน</h3></div>
             <div class="p-6">
                 <form id="editUserForm" onsubmit="handleSaveUserEdit(event)" class="space-y-4">
                     <input type="hidden" id="edit-id">
@@ -198,8 +208,8 @@
                             <input type="text" id="edit-username" class="w-full border rounded-lg px-3 py-2 outline-none" required>
                         </div>
                         <div>
-                            <label class="block text-sm font-bold text-navy-900 mb-1">Password</label>
-                            <input type="text" id="edit-password" class="w-full border rounded-lg px-3 py-2 outline-none" required>
+                            <label class="block text-sm font-bold text-navy-900 mb-1">รหัสผ่านใหม่</label>
+                            <input type="text" id="edit-password" class="w-full border rounded-lg px-3 py-2 outline-none" placeholder="เว้นว่าง = ใช้รหัสเดิม" autocomplete="off">
                         </div>
                     </div>
                     <div>
@@ -215,6 +225,16 @@
                             <label class="block text-sm font-bold text-navy-900 mb-1">ห้องประจำ</label>
                             <input type="text" id="edit-room" class="w-full border rounded-lg px-3 py-2 outline-none">
                         </div>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-bold text-navy-900 mb-1">สิทธิ์การใช้งาน</label>
+                        <div class="grid grid-cols-2 gap-2 text-sm">
+                            <label class="flex items-center gap-2"><input type="checkbox" class="edit-role accent-navy-800" value="admin"> ผู้ดูแลระบบ</label>
+                            <label class="flex items-center gap-2"><input type="checkbox" class="edit-role accent-navy-800" value="salary"> จัดการเงินเดือน</label>
+                            <label class="flex items-center gap-2"><input type="checkbox" class="edit-role accent-navy-800" value="plc"> กำกับติดตาม PLC</label>
+                            <label class="flex items-center gap-2"><input type="checkbox" class="edit-role accent-navy-800" value="testbank"> กลั่นกรองข้อสอบ</label>
+                        </div>
+                        <p class="text-xs text-gray-400 mt-1">ไม่เลือก = ครูผู้ใช้งานทั่วไป</p>
                     </div>
                     <div class="flex justify-end gap-3 mt-6">
                         <button type="button" onclick="closeEditUserModal()" class="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg font-medium hover:bg-gray-300">ยกเลิก</button>
@@ -288,7 +308,7 @@ const GAS_API_URL = "https://script.google.com/macros/s/AKfycbzps4XSEOdv9oCOAhiC
                 sidebarIcon.classList.add('hidden');
             }
 
-            if (fullName === "นายพีระศิน ไชยศร") {
+            if (wemSession.hasRole('admin')) { // สิทธิ์มาจากคอลัมน์ Role ในชีต Users
                 document.getElementById('btn-settings').classList.replace('hidden', 'flex');
                 document.getElementById('btn-user-settings').classList.replace('hidden', 'flex');
             }
@@ -533,7 +553,8 @@ const GAS_API_URL = "https://script.google.com/macros/s/AKfycbzps4XSEOdv9oCOAhiC
             try {
                 const response = await fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify({ action: 'getAllUsers' }) });
                 const result = await response.json();
-                if (result.status === 'success') { renderUserCards(result.users); }
+                if (result.status === 'success') { renderUserCards(result.users); filterUserCards(); }
+                else { container.innerHTML = `<p class="col-span-full text-center text-red-500 py-10">${result.message || 'ไม่สามารถดึงข้อมูลได้'}</p>`; }
             } catch (error) { container.innerHTML = '<p class="col-span-full text-center text-red-500 py-10">เกิดข้อผิดพลาดในการดึงข้อมูล</p>'; }
         }
 
@@ -548,11 +569,17 @@ const GAS_API_URL = "https://script.google.com/macros/s/AKfycbzps4XSEOdv9oCOAhiC
                 const userDataStr = encodeURIComponent(JSON.stringify(u));
 
                 const card = document.createElement('div');
-                card.className = "bg-white rounded-xl shadow border border-gray-100 p-5 flex flex-col relative group transition hover:shadow-md";
+                card.className = "user-card bg-white rounded-xl shadow border border-gray-100 p-5 flex flex-col relative group transition hover:shadow-md";
+                card.dataset.search = [u.Name, u.Username, u.Position, u.Group, u.Room].join(' ').toLowerCase();
                 card.innerHTML = `
-                    <button onclick="openEditUserModal('${userDataStr}')" class="absolute top-3 right-3 w-8 h-8 bg-gray-100 hover:bg-gold-400 hover:text-navy-900 rounded-full flex items-center justify-center text-gray-500 transition-colors shadow-sm">
-                        <i class="fa-solid fa-pen text-sm"></i>
-                    </button>
+                    <div class="absolute top-3 right-3 flex gap-2">
+                        <button onclick="openEditUserModal('${userDataStr}')" title="แก้ไข" class="w-8 h-8 bg-gray-100 hover:bg-gold-400 hover:text-navy-900 rounded-full flex items-center justify-center text-gray-500 transition-colors shadow-sm">
+                            <i class="fa-solid fa-pen text-sm"></i>
+                        </button>
+                        <button onclick="handleDeleteUser('${userDataStr}')" title="ลบผู้ใช้งาน" class="w-8 h-8 bg-gray-100 hover:bg-red-500 hover:text-white rounded-full flex items-center justify-center text-gray-500 transition-colors shadow-sm">
+                            <i class="fa-solid fa-trash-can text-sm"></i>
+                        </button>
+                    </div>
                     <div class="flex items-center gap-4 border-b pb-4 mb-4">
                         <div class="relative w-16 h-16 shrink-0 cursor-pointer group-hover:opacity-90" onclick="triggerImageUpload('${u.id}')" title="คลิกเพื่อเปลี่ยนรูปโปรไฟล์">
                             <img src="${userImg}" class="w-full h-full rounded-full object-cover border-2 border-navy-800" id="img-user-${u.id}">
@@ -562,7 +589,8 @@ const GAS_API_URL = "https://script.google.com/macros/s/AKfycbzps4XSEOdv9oCOAhiC
                         </div>
                         <div class="overflow-hidden">
                             <h4 class="font-bold text-navy-900 text-lg truncate" id="name-user-${u.id}">${u.Name}</h4>
-                            <p class="text-xs text-gray-500">ID: ${u.Username} | รหัสผ่าน: ${u.Password}</p>
+                            <p class="text-xs text-gray-500">ID: ${u.Username}</p>
+                            <div class="flex flex-wrap gap-1 mt-1">${roleBadges(u.Role)}</div>
                         </div>
                     </div>
                     <div class="text-sm space-y-1 text-gray-600">
@@ -580,7 +608,10 @@ const GAS_API_URL = "https://script.google.com/macros/s/AKfycbzps4XSEOdv9oCOAhiC
             document.getElementById('edit-id').value = u.id;
             document.getElementById('edit-name').value = u.Name;
             document.getElementById('edit-username').value = u.Username;
-            document.getElementById('edit-password').value = u.Password;
+            document.getElementById('edit-password').value = '';
+            document.getElementById('edit-password').required = false;
+            document.getElementById('edit-user-title').textContent = 'แก้ไขข้อมูลผู้ใช้งาน';
+            setRoleCheckboxes(u.Role);
             document.getElementById('edit-position').value = u.Position || '';
             document.getElementById('edit-group').value = u.Group || '';
             document.getElementById('edit-room').value = u.Room || '';
@@ -589,11 +620,63 @@ const GAS_API_URL = "https://script.google.com/macros/s/AKfycbzps4XSEOdv9oCOAhiC
 
         function closeEditUserModal() { document.getElementById('editUserModal').classList.add('hidden'); }
 
+        // ---------- ส่วนเสริมการจัดการผู้ใช้ ----------
+        const ROLE_LABELS = { admin: 'ผู้ดูแลระบบ', salary: 'จัดการเงินเดือน', plc: 'กำกับติดตาม PLC', testbank: 'กลั่นกรองข้อสอบ' };
+        const parseRoleList = (value) => String(value || '').split(',').map(r => r.trim()).filter(r => ROLE_LABELS[r]);
+
+        function roleBadges(value) {
+            const roles = parseRoleList(value);
+            if (roles.length === 0) return '<span class="text-[10px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-500">ผู้ใช้งานทั่วไป</span>';
+            return roles.map(r => `<span class="text-[10px] px-2 py-0.5 rounded-full ${r === 'admin' ? 'bg-navy-900 text-gold-400' : 'bg-amber-50 text-amber-700 border border-amber-200'}">${ROLE_LABELS[r]}</span>`).join('');
+        }
+
+        function setRoleCheckboxes(value) {
+            const roles = parseRoleList(value);
+            document.querySelectorAll('.edit-role').forEach(cb => { cb.checked = roles.includes(cb.value); });
+        }
+
+        function filterUserCards() {
+            const q = document.getElementById('user-search').value.trim().toLowerCase();
+            document.querySelectorAll('#user-cards-container .user-card').forEach(card => {
+                card.classList.toggle('hidden', q !== '' && !card.dataset.search.includes(q));
+            });
+        }
+
+        function openAddUserModal() {
+            document.getElementById('editUserForm').reset();
+            document.getElementById('edit-id').value = '';
+            document.getElementById('edit-password').required = true;
+            document.getElementById('edit-user-title').textContent = 'เพิ่มผู้ใช้งานใหม่';
+            setRoleCheckboxes('');
+            document.getElementById('editUserModal').classList.remove('hidden');
+        }
+
+        function handleDeleteUser(userStrEncoded) {
+            const u = JSON.parse(decodeURIComponent(userStrEncoded));
+            Swal.fire({
+                icon: 'warning', title: 'ลบผู้ใช้งาน?',
+                html: `ต้องการลบ <b>${u.Name}</b> ออกจากระบบใช่หรือไม่<br><span class="text-sm text-red-600">ลบแล้วกู้คืนไม่ได้ (ข้อมูลงานที่ส่งไว้จะยังอยู่)</span>`,
+                showCancelButton: true, confirmButtonText: 'ลบ', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#dc2626'
+            }).then(async (choice) => {
+                if (!choice.isConfirmed) return;
+                Swal.fire({ title: 'กำลังลบ...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+                try {
+                    const res = await fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify({ action: 'deleteUser', id: u.id }) }).then(r => r.json());
+                    if (res.status === 'success') {
+                        Swal.fire({ icon: 'success', title: 'ลบเรียบร้อย', timer: 1500, showConfirmButton: false });
+                        openUserSettingsModal();
+                    } else { Swal.fire('ข้อผิดพลาด', res.message, 'error'); }
+                } catch (err) { Swal.fire('ข้อผิดพลาด', 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้', 'error'); }
+            });
+        }
+
         function handleSaveUserEdit(e) {
             e.preventDefault();
+            const editId = document.getElementById('edit-id').value;
             const data = {
-                action: 'updateUser',
-                id: document.getElementById('edit-id').value,
+                action: editId ? 'updateUser' : 'addUser',
+                id: editId,
+                roles: [...document.querySelectorAll('.edit-role:checked')].map(cb => cb.value),
                 name: document.getElementById('edit-name').value,
                 username: document.getElementById('edit-username').value,
                 password: document.getElementById('edit-password').value,

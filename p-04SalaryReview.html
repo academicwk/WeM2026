@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="js/wem-api.js"></script>
     <script>
         tailwind.config = { theme: { extend: { fontFamily: { sans: ['Sarabun', 'sans-serif'] }, colors: { navy: { 800: '#1e3a8a', 900: '#0f172a' }, gold: { 400: '#fbbf24', 500: '#f59e0b' } } } } }
     </script>
@@ -90,17 +91,12 @@
         let allUsers = []; 
         let salaryDataList = [];
         
-        // 🌟 ตั้งค่ารายชื่อผู้จัดการระบบ (Admin)
-        const ADMIN_NAMES = [
-            "นายพีระศิน ไชยศร", 
-            "นางสาวจิณณานิจ ไพโรจน์ณรงค์", 
-            "นางสันทนี บุญจิ่ม"
-        ];
+        // 🌟 ผู้จัดการข้อมูลเงินเดือน = ผู้มีสิทธิ์ salary (กำหนดในเมนู "การตั้งค่าผู้ใช้งาน")
 
         document.addEventListener("DOMContentLoaded", async () => {
             await loadSidebarComponent();
             setupUserData();
-            if (currentUser && ADMIN_NAMES.includes(currentUser.name)) {
+            if (currentUser && wemSession.hasRole('salary')) {
                 await fetchAllUsers();
             }
             fetchSalaryData();
@@ -144,7 +140,7 @@
             }
 
             // 🌟 3. จัดการปุ่มตั้งค่าใน Sidebar (เฉพาะคุณครูพีระศิน)
-            if (fullName === "นายพีระศิน ไชยศร") {
+            if (wemSession.hasRole('admin')) {
                 const btnSettings = document.getElementById('btn-settings');
                 const btnUserSettings = document.getElementById('btn-user-settings');
                 if(btnSettings) btnSettings.classList.replace('hidden', 'flex');
@@ -152,7 +148,7 @@
             }
 
             // 🌟 4. เช็คสิทธิ์โชว์ปุ่ม "เพิ่มข้อมูลการเลื่อนเงินเดือน" (สำหรับแอดมิน 3 ท่าน)
-            if (ADMIN_NAMES.includes(fullName)) {
+            if (wemSession.hasRole('salary')) {
                 const adminActions = document.getElementById('admin-actions');
                 if(adminActions) adminActions.classList.remove('hidden');
             }
@@ -218,7 +214,7 @@
             container.innerHTML = '';
             
             if (!currentUser) return;
-            const isAdmin = ADMIN_NAMES.includes(currentUser.name);
+            const isAdmin = wemSession.hasRole('salary');
 
             let viewData = isAdmin ? salaryDataList : salaryDataList.filter(d => d.name === currentUser.name);
             viewData.sort((a, b) => a.name.localeCompare(b.name, 'th'));

@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="js/wem-api.js"></script>
 
     <!-- ไลบรารีสำหรับสร้างกราฟ (Chart.js) และตัวเลขกำกับ -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -189,6 +190,7 @@
         let isAnsOpen = true;
 
         // 🌟 รายชื่อกรรมการกลั่นกรอง (เหลือเพียง นายพีระศิน ไชยศร ท่านเดียว)
+        // หมายเหตุ: กรรมการที่เพิ่มใหม่ต้องได้สิทธิ์ testbank ในเมนู "การตั้งค่าผู้ใช้งาน" ด้วย จึงจะบันทึกผลได้
         const REVIEWERS = {
             "นายพีระศิน ไชยศร": ["ป.1", "ป.2", "ป.3", "ป.4", "ป.5", "ป.6", "อ.1", "อ.2", "อ.3"]
         };
@@ -229,7 +231,7 @@
 
             // ตรวจสอบสิทธิ์
             isMasterReviewer = Object.keys(REVIEWERS).includes(currentUser.name);
-            isSuperAdmin = (currentUser.name === 'นายพีระศิน ไชยศร');
+            isSuperAdmin = wemSession.hasRole('admin');
 
             if (isSuperAdmin) {
                 document.getElementById('master-switch-container').classList.remove('hidden');
