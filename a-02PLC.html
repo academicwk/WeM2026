@@ -573,16 +573,18 @@
             let periodOptions = '<option value="">-- คาบ --</option>';
             for(let p=1; p<=6; p++) periodOptions += `<option value="คาบที่ ${p}">คาบที่ ${p}</option>`;
 
-            const adminList = ["นายธนพงศ์ สุขะ", "นางสาวจิณณานิจ ไพโรจน์ณรงค์"];
+            // ผู้บริหาร: ดึงจากชีต Users ตามตำแหน่ง (ผอ. ก่อน แล้วจึงรอง ผอ.)
+            const ADMIN_POSITIONS = ['ผู้อำนวยการสถานศึกษา', 'รองผู้อำนวยการสถานศึกษา'];
+            const adminList = ADMIN_POSITIONS.flatMap(pos => allUsers.filter(u => String(u.Position || '').trim() === pos).map(u => u.Name));
             let cyclesHtml = '';
 
             const cycleMonths = [
                 { name: "มิถุนายน 2569", min: "2026-06-01", max: "2026-06-30" },
                 { name: "กรกฎาคม 2569", min: "2026-07-01", max: "2026-07-31" },
                 { name: "สิงหาคม 2569", min: "2026-08-01", max: "2026-08-31" },
-                { name: "กันยายน 2569", min: "2026-09-01", max: "2026-09-30" },
-                { name: "ตุลาคม 2569", min: "2026-10-01", max: "2026-10-31" },
-                { name: "พฤศจิกายน 2569", min: "2026-11-01", max: "2026-11-30" }
+                { name: "ธันวาคม 2569", min: "2026-12-01", max: "2026-12-31" },
+                { name: "มกราคม 2570", min: "2027-01-01", max: "2027-01-31" },
+                { name: "กุมภาพันธ์ 2570", min: "2027-02-01", max: "2027-02-28" }
             ];
 
             for(let i=1; i<=6; i++) {
@@ -595,7 +597,8 @@
                 let admOptP = '<option value="">-- ผู้บริหาร --</option>';
                 let admOptD = '<option value="">-- ผู้บริหาร --</option>';
                 let admOptS = '<option value="">-- ผู้บริหาร --</option>';
-                adminList.forEach(a => {
+                // ชื่อที่บันทึกไว้เดิมแต่ไม่อยู่ในรายชื่อปัจจุบัน ให้ยังแสดงได้
+                [...adminList, ...[p_admin, d_admin, s_admin].filter(a => a && !adminList.includes(a))].filter((a, k, arr) => arr.indexOf(a) === k).forEach(a => {
                     admOptP += `<option value="${a}" ${a === p_admin ? "selected" : ""}>${a}</option>`;
                     admOptD += `<option value="${a}" ${a === d_admin ? "selected" : ""}>${a}</option>`;
                     admOptS += `<option value="${a}" ${a === s_admin ? "selected" : ""}>${a}</option>`;
