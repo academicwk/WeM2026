@@ -182,7 +182,7 @@ const steps2 = [
 ];
 
 function run(dir, sheetsFn = initialSheets, stepList = steps) {
-  const sim = createSim(dir, sheetsFn(), { templates });
+  const sim = createSim(dir, sheetsFn(), { templates, concat: dir === OLD });
   sim.api.setupSecurity();
   const tokens = {
     admin: sim.post({ action: 'login', username: 'peerasin', password: '1234' }).userData.token,

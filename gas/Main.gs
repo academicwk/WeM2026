@@ -37,7 +37,15 @@ function setupPermissions() {
 //   owner : แก้ไข/ลบรายการตาม id ได้เฉพาะเจ้าของ (ชื่ออยู่ในคอลัมน์ col ของชีต sheet) ยกเว้น admin
 // ==========================================
 const SELF_NAME = { name: 'name' };
-const ROUTES = {
+
+// สร้างตารางตอนเรียกใช้ครั้งแรก (ไม่สร้างตอนโหลดไฟล์ เพราะฟังก์ชันอยู่คนละไฟล์ ลำดับโหลดไฟล์จึงไม่มีผล)
+let routesCache_ = null;
+function routes_() {
+  if (!routesCache_) routesCache_ = buildRoutes_();
+  return routesCache_;
+}
+
+function buildRoutes_() { return {
   login:                { auth: 'public',   fn: handleLogin },
 
   // ผู้ใช้งาน
@@ -101,7 +109,7 @@ const ROUTES = {
   getCurriculumData:    { auth: 'user',     fn: handleGetCurriculumData },
   getSiteVisitData:     { auth: 'user',     fn: handleGetSiteVisit,   self: { teacherName: 'name' } },
   getProjectData:       { auth: 'user',     fn: handleGetProjectData, self: { teacherName: 'name' } }
-};
+}; }
 
 // คืน true ถ้ารายการ id นี้ไม่ใช่ของผู้ใช้ (ไม่พบรายการ = ปล่อยให้ระบบย่อยแจ้งเอง)
 function isNotOwner_(ss, owner, id, session) {
@@ -112,7 +120,7 @@ function isNotOwner_(ss, owner, id, session) {
 }
 
 function processAction(action, data) {
-  const route = ROUTES[action];
+  const route = routes_()[action];
   if (!route) return { status: 'error', message: 'Invalid action request (ไม่พบคำสั่งนี้ในระบบ)' };
 
   let session = null;

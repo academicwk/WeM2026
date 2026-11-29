@@ -41,7 +41,7 @@ function load(sheets) {
   const dir = path.join(__dirname, '..', 'gas');
   const code = fs.readdirSync(dir).filter(f => f.endsWith('.gs')).map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
   // const/let ระดับบนสุดต้องเปิดให้เทสต์เห็น
-  vm.runInContext(code + '\n;globalThis.__api = { processAction, setupSecurity, hashPassword_, verifyToken_, ROUTES, logoutEveryone };', ctx);
+  vm.runInContext(code + '\n;globalThis.__api = { processAction, setupSecurity, hashPassword_, verifyToken_, ROUTES: routes_(), logoutEveryone };', ctx);
   return { api: ctx.__api, props, cache, ctx };
 }
 module.exports = { load, makeSheet };

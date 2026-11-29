@@ -141,9 +141,13 @@ function createSim(gasDir, initialSheets, opts = {}) {
     DriveApp, DocumentApp, Logger: { log() {} }
   };
   vm.createContext(ctx);
+  // โหลดทีละไฟล์ตามลำดับตัวอักษร เหมือนที่ clasp ส่งเข้า Apps Script
+  // (ถ้าโค้ดระดับบนสุดของไฟล์หนึ่งเรียกฟังก์ชันในไฟล์ที่โหลดทีหลัง จะ error เหมือนของจริง)
   const files = fs.readdirSync(gasDir).filter(f => f.endsWith('.gs')).sort();
-  const code = files.map(f => fs.readFileSync(path.join(gasDir, f), 'utf8')).join('\n');
-  vm.runInContext(code + '\n;globalThis.__api = { processAction, setupSecurity, doPost };', ctx);
+  // opts.concat = รวมเป็นไฟล์เดียวก่อนโหลด (ใช้กับโค้ดรุ่นเก่าที่ยังพึ่งลำดับไฟล์ใน Apps Script)
+  if (opts.concat) vm.runInContext(files.map(f => fs.readFileSync(path.join(gasDir, f), 'utf8')).join('\n'), ctx);
+  else files.forEach(f => vm.runInContext(fs.readFileSync(path.join(gasDir, f), 'utf8'), ctx, { filename: f }));
+  vm.runInContext('globalThis.__api = { processAction, setupSecurity, doPost };', ctx);
 
   // เรียกแบบเดียวกับหน้าเว็บ: ผ่าน doPost
   const post = (payload) => JSON.parse(ctx.__api.doPost({ postData: { contents: JSON.stringify(payload) } })._t);
