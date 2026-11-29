@@ -137,27 +137,11 @@
                             </div>
                             <div class="w-full h-2 bg-gray-100 rounded-full mb-4 overflow-hidden"><div id="oc-progress-bar" class="h-full bg-indigo-500 transition-all duration-500" style="width: 0%"></div></div>
                             
-                            <div class="flex flex-wrap gap-2 mb-5">
-                                <a href="https://notebooklm.google.com/" target="_blank" class="px-3 py-1.5 bg-white border border-gray-300 text-gray-800 hover:bg-gray-100 text-xs font-bold rounded-lg shadow-sm flex items-center gap-1.5 transition-colors">
-                                    <i class="fa-solid fa-robot"></i> NotebookLM
-                                </a>
-                                <a href="https://drive.google.com/uc?export=download&id=17oZebCakSsSJLJn_VcEw7AQ2vlGx0cz8" class="px-3 py-1.5 bg-rose-800 text-white hover:bg-rose-900 text-xs font-bold rounded-lg shadow-sm flex items-center gap-1.5 transition-colors">
-                                    <i class="fa-solid fa-download"></i> Plan - Template สำหรับ AI
-                                </a>
-                                <a href="https://drive.google.com/uc?export=download&id=1-MPrAVFgDO2ihwpQmQyuKTVrs2iv7r2d" class="px-3 py-1.5 bg-rose-800 text-white hover:bg-rose-900 text-xs font-bold rounded-lg shadow-sm flex items-center gap-1.5 transition-colors">
-                                    <i class="fa-solid fa-download"></i> See - Template สำหรับ AI
-                                </a>
+                            <div class="bg-indigo-50/60 border border-indigo-100 rounded-lg p-3 mb-4 text-xs text-indigo-800 space-y-1">
+                                <p><i class="fa-solid fa-circle-info mr-1"></i> วงรอบที่ 1–3 ดูได้อย่างเดียว เริ่มส่งที่วงรอบที่ 4 และต้องส่งเรียงตามลำดับ Plan → Do → See ทีละวงรอบ</p>
+                                <p><i class="fa-solid fa-lightbulb mr-1"></i> ถ้ายังไม่เห็นการ์ดวงรอบที่ 4–6 ให้กรอกกำหนดการวงรอบที่ 4–6 ในแผน (ข้อ 1.2) ก่อน</p>
                             </div>
 
-                            <div class="flex flex-wrap gap-2 mb-5">
-                                <a href="https://drive.google.com/uc?export=download&id=1PhVqPcB9EYP5379fyRm9LU8aTiNXQ0zZ" class="px-3 py-1.5 bg-blue-600 text-white hover:bg-blue-700 text-xs font-bold rounded-lg shadow-sm flex items-center gap-1.5 transition-colors">
-                                    <i class="fa-solid fa-download"></i> แบบฟอร์ม Plan Logbook
-                                </a>
-                                <a href="https://drive.google.com/uc?export=download&id=1WSbLC9scL6vKiiE1dra_7C2mHzhGNDiB" class="px-3 py-1.5 bg-blue-600 text-white hover:bg-blue-700 text-xs font-bold rounded-lg shadow-sm flex items-center gap-1.5 transition-colors">
-                                    <i class="fa-solid fa-download"></i> แบบฟอร์ม See Logbook
-                                </a>
-                            </div>                            
-                            
                             <div id="oc-logbook-cards" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
                         </div>
                     </div>
@@ -310,32 +294,43 @@
     </div>
 
     <!-- Modal: Upload Open Class Logbook -->
-    <div id="ocLogbookModal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm">
-        <div class="bg-white rounded-2xl w-full max-w-md p-6 shadow-2xl relative">
+    <div id="ocLogbookModal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm overflow-y-auto">
+        <div class="bg-white rounded-2xl w-full max-w-md p-6 shadow-2xl relative my-auto">
             <button onclick="closeModal('ocLogbookModal')" class="absolute top-4 right-4 text-gray-400 hover:text-red-500"><i class="fa-solid fa-xmark text-xl"></i></button>
             <h3 class="text-lg font-bold text-navy-900 mb-4 border-b pb-2" id="oc-lb-title"><i class="fa-solid fa-upload text-indigo-500 mr-2"></i>อัปโหลดผลงาน</h3>
             <input type="hidden" id="lb-oc-proposer">
             <input type="hidden" id="lb-oc-cycle">
             <input type="hidden" id="lb-oc-step">
+            <p id="oc-lb-note" class="hidden text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2 mb-3"><i class="fa-solid fa-pen mr-1"></i> ส่งแล้ว: เลือกเฉพาะไฟล์ที่ต้องการเปลี่ยน ไฟล์อื่นจะคงเดิม</p>
             <div class="space-y-4">
-                <div id="oc-pdf-container">
-                    <div class="bg-indigo-50/50 p-3 rounded-lg border border-indigo-100 mb-2">
-                        <p class="text-xs text-indigo-700 font-bold mb-1"><i class="fa-solid fa-circle-info mr-1"></i> ระบบจะนำภาพไปต่อท้ายไฟล์ PDF ให้อัตโนมัติ</p>
-                    </div>
-                    <div>
-                        <label class="text-sm font-bold text-gray-700 block mb-1">ไฟล์ PDF บันทึก Logbook <span class="text-red-500 text-xs">*</span></label>
-                        <input type="file" id="lb-oc-pdf" accept="application/pdf" class="w-full border p-2 rounded-lg text-sm bg-slate-50 mb-4">
-                    </div>
+                <!-- ไฟล์ PDF หลัก: แผน A (Plan) / แผน C (Do) -->
+                <div id="oc-f-pdf" class="hidden">
+                    <label class="text-sm font-bold text-gray-700 block mb-1"><span id="oc-f-pdf-label"></span> <span class="text-red-500 text-xs">*</span></label>
+                    <input type="file" id="lb-oc-pdf" accept="application/pdf" class="w-full border p-2 rounded-lg text-sm bg-slate-50">
                 </div>
-                
-                <div id="oc-media-container">
-                    <label class="text-sm font-bold text-gray-700 block mb-1" id="oc-media-label">ไฟล์ภาพประกอบ (ถ้ามี)</label>
-                    <input type="file" id="lb-oc-img" accept="image/jpeg,image/png" class="w-full border p-2 rounded-lg text-sm bg-slate-50">
-                    
-                    <div id="oc-yt-container" class="hidden">
-                        <input type="text" id="lb-oc-yt" placeholder="วางลิงก์ YouTube ที่นี่..." oninput="validateYouTubeUrl()" class="w-full border border-gray-300 p-2.5 rounded-lg text-sm outline-none focus:border-red-500">
-                        <p id="yt-status-msg" class="text-xs font-bold mt-1 text-gray-500">รอการตรวจสอบลิงก์...</p>
-                    </div>
+                <!-- แผน B: หลายภาพ รวมเป็น PDF -->
+                <div id="oc-f-planb" class="hidden">
+                    <label class="text-sm font-bold text-gray-700 block mb-1">2. ร่องรอยการปรับแก้แผน (แผน B) <span class="text-red-500 text-xs">*</span></label>
+                    <p class="text-[11px] text-gray-500 mb-1">ภาพ JPG เพิ่มได้หลายภาพ ระบบจะรวมเป็น PDF 1 ไฟล์ตามลำดับด้านล่าง</p>
+                    <input type="file" id="lb-oc-planb" accept="image/jpeg" multiple onchange="addPlanBImages(this)" class="w-full border p-2 rounded-lg text-sm bg-slate-50">
+                    <ol id="oc-planb-list" class="mt-2 space-y-1"></ol>
+                </div>
+                <!-- แบบสะท้อนผล (See): ภาพเดียว แปลงเป็น PDF -->
+                <div id="oc-f-reflect" class="hidden">
+                    <label class="text-sm font-bold text-gray-700 block mb-1">1. แบบสะท้อนผลการสังเกตชั้นเรียน (ภาพ JPG) <span class="text-red-500 text-xs">*</span></label>
+                    <p class="text-[11px] text-gray-500 mb-1">ระบบจะแปลงเป็นไฟล์ PDF ให้อัตโนมัติ</p>
+                    <input type="file" id="lb-oc-reflect" accept="image/jpeg" class="w-full border p-2 rounded-lg text-sm bg-slate-50">
+                </div>
+                <!-- ภาพกิจกรรม (Plan / See) -->
+                <div id="oc-f-img" class="hidden">
+                    <label class="text-sm font-bold text-gray-700 block mb-1"><span id="oc-f-img-label"></span> <span class="text-red-500 text-xs">*</span></label>
+                    <input type="file" id="lb-oc-img" accept="image/jpeg" class="w-full border p-2 rounded-lg text-sm bg-slate-50">
+                </div>
+                <!-- ลิงก์ YouTube (Do) -->
+                <div id="oc-yt-container" class="hidden">
+                    <label class="text-sm font-bold text-gray-700 block mb-1">2. ลิงก์วิดีโอ YouTube <span class="text-red-500 text-xs">*</span></label>
+                    <input type="text" id="lb-oc-yt" placeholder="วางลิงก์ YouTube ที่นี่..." oninput="validateYouTubeUrl()" class="w-full border border-gray-300 p-2.5 rounded-lg text-sm outline-none focus:border-red-500">
+                    <p id="yt-status-msg" class="text-xs font-bold mt-1 text-gray-500">รอการตรวจสอบลิงก์...</p>
                 </div>
             </div>
             <button onclick="submitOpenClassLogbook()" class="w-full mt-6 bg-indigo-600 hover:bg-indigo-700 text-white py-3 rounded-xl font-bold shadow-md transition-colors"><i class="fa-solid fa-save mr-2"></i>บันทึกข้อมูล</button>
@@ -867,30 +862,33 @@
                             finalIcon = `<i class="fa-solid ${s.icon} text-slate-400 text-2xl"></i>`;
                         }
                         
+                        // ปุ่มเปิดดูไฟล์ของขั้นนี้ (แยกทีละไฟล์)
+                        const linkCls = 'flex-1 min-w-[30%] py-1.5 text-[11px] font-bold rounded flex justify-center items-center gap-1 transition-colors';
+                        const green = `${linkCls} bg-emerald-100 text-emerald-700 hover:bg-emerald-200`;
+                        const red = `${linkCls} bg-red-100 text-red-600 hover:bg-red-200`;
+                        const link = (url, cls, icon, label) => url ? `<a href="${url}" target="_blank" class="${cls}"><i class="fa-solid ${icon}"></i>${label}</a>` : '';
+                        const isOld = c.cycle < OC_FIRST_OPEN_CYCLE;
+                        let views = '';
+                        if (isSaved) {
+                            if (s.key === 'do') views = (isMyPlan ? link(logData.pdfUrl, green, 'fa-file-pdf', 'แผน C') : '') + link(logData.mediaUrl, red, 'fa-play', 'ดูวิดีโอ');
+                            else if (s.key === 'plan') views = link(logData.pdfUrl, green, 'fa-file-pdf', isOld ? 'ดู Logbook' : 'แผน A') + link(logData.planBUrl, green, 'fa-file-pdf', 'แผน B') + link(logData.mediaUrl, green, 'fa-image', 'ภาพ');
+                            else views = link(logData.pdfUrl, green, 'fa-file-pdf', isOld ? 'ดู Logbook' : 'แบบสะท้อนผล') + link(logData.mediaUrl, green, 'fa-image', 'ภาพ');
+                        }
+                        const note = text => `<span class="block w-full py-1.5 text-[11px] text-gray-400 font-bold text-center bg-gray-50/50 rounded border border-dashed border-gray-200">${text}</span>`;
+
                         let actionBtn = '';
                         if (isMyPlan) {
-                            let uploadBtn = `<button onclick="openOcLogbookModal('${plan.proposer}', ${c.cycle}, '${s.key}')" class="flex-1 py-1.5 bg-indigo-600 text-white text-[11px] font-bold rounded hover:bg-indigo-700 shadow-sm flex justify-center items-center gap-1.5 transition-colors"><i class="fa-solid ${s.key === 'do' ? 'fa-link' : 'fa-upload'}"></i>${s.key === 'do' ? 'แนบลิงก์' : 'อัปโหลด'}</button>`;
-                            let viewBtn = '';
-                            if (isSaved) {
-                                if (s.key === 'do' && logData.mediaUrl) {
-                                    viewBtn = `<a href="${logData.mediaUrl}" target="_blank" class="flex-1 py-1.5 bg-red-100 text-red-600 text-[11px] font-bold rounded hover:bg-red-200 flex justify-center items-center gap-1.5 transition-colors"><i class="fa-brands fa-youtube"></i>ดูวิดีโอ</a>`;
-                                } else if (s.key !== 'do' && logData.pdfUrl) {
-                                    viewBtn = `<a href="${logData.pdfUrl}" target="_blank" class="flex-1 py-1.5 bg-emerald-100 text-emerald-700 text-[11px] font-bold rounded hover:bg-emerald-200 flex justify-center items-center gap-1.5 transition-colors"><i class="fa-solid fa-file-pdf"></i>ดู Logbook</a>`;
-                                }
-                            }
-                            actionBtn = `<div class="flex w-full gap-2">${viewBtn}${uploadBtn}</div>`;
-                        } else {
-                            let viewBtn = '';
-                            if (isSaved) {
-                                if (s.key === 'do' && logData.mediaUrl) {
-                                    viewBtn = `<a href="${logData.mediaUrl}" target="_blank" class="w-full py-1.5 bg-red-100 text-red-600 text-[11px] font-bold rounded hover:bg-red-200 flex justify-center items-center gap-1.5 transition-colors"><i class="fa-brands fa-youtube"></i>ดูวิดีโอ</a>`;
-                                } else if (s.key !== 'do' && logData.pdfUrl) {
-                                    viewBtn = `<a href="${logData.pdfUrl}" target="_blank" class="w-full py-1.5 bg-emerald-100 text-emerald-700 text-[11px] font-bold rounded hover:bg-emerald-200 flex justify-center items-center gap-1.5 transition-colors"><i class="fa-solid fa-file-pdf"></i>ดู Logbook</a>`;
-                                }
+                            let uploadBtn = '';
+                            if (isOld) {
+                                if (!isSaved) uploadBtn = note('ไม่ได้ส่ง');
                             } else {
-                                viewBtn = `<span class="block w-full py-1.5 text-[11px] text-gray-400 font-bold text-center bg-gray-50/50 rounded border border-dashed border-gray-200">${s.key === 'do' ? 'ยังไม่มีวิดีโอ' : 'ยังไม่ส่งงาน'}</span>`;
+                                const before = isSaved ? null : ocMissingBefore(plan, c.cycle, s.key);
+                                if (before) uploadBtn = `<span class="w-full py-1.5 bg-slate-100 text-slate-400 text-[11px] font-bold rounded border border-slate-200 flex justify-center items-center gap-1.5 cursor-not-allowed"><i class="fa-solid fa-lock"></i>ต้องส่งวงรอบที่ ${before.cycle} ขั้น ${OC_STEP_NAMES[before.step]} ก่อน</span>`;
+                                else uploadBtn = `<button onclick="openOcLogbookModal('${plan.proposer}', ${c.cycle}, '${s.key}')" class="${linkCls} bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm"><i class="fa-solid ${isSaved ? 'fa-pen' : 'fa-upload'}"></i>${isSaved ? 'แก้ไข' : 'อัปโหลด'}</button>`;
                             }
-                            actionBtn = `<div class="w-full">${viewBtn}</div>`;
+                            actionBtn = `<div class="flex flex-wrap w-full gap-1.5">${views}${uploadBtn}</div>`;
+                        } else {
+                            actionBtn = `<div class="flex flex-wrap w-full gap-1.5">${views || note(s.key === 'do' ? 'ยังไม่มีวิดีโอ' : 'ยังไม่ส่งงาน')}</div>`;
                         }
 
                         let cardHtml = `
@@ -971,30 +969,104 @@
         }
 
         // --- Open Class Modal Actions ---
+        const OC_FIRST_OPEN_CYCLE = 4; // วงรอบ 1–3 ดูได้อย่างเดียว
+        const OC_STEP_NAMES = { plan: 'Plan', do: 'Do', see: 'See' };
+        let ocPlanBFiles = [];
+
+        function ocFindLog(proposer, cycle, step) {
+            return allLogbooks.ocLogbooks.find(x => x.proposer === proposer && parseInt(x.cycle) === parseInt(cycle) && x.step === step);
+        }
+
+        // ขั้นแรกที่ยังไม่ได้ส่ง ก่อนขั้นนี้ (วงรอบ 4 เป็นต้นไป) คืน null ถ้าส่งได้
+        function ocMissingBefore(plan, cycle, step) {
+            const order = [];
+            plan.cycles.map(c => parseInt(c.cycle)).filter(c => c >= OC_FIRST_OPEN_CYCLE).sort((a, b) => a - b)
+                .forEach(c => ['plan', 'do', 'see'].forEach(st => order.push({ cycle: c, step: st })));
+            const idx = order.findIndex(o => o.cycle === parseInt(cycle) && o.step === step);
+            return order.slice(0, idx).find(o => !ocFindLog(plan.proposer, o.cycle, o.step)) || null;
+        }
+
         function openOcLogbookModal(proposer, cycle, step) {
             document.getElementById('lb-oc-proposer').value = proposer;
             document.getElementById('lb-oc-cycle').value = cycle;
             document.getElementById('lb-oc-step').value = step;
-            document.getElementById('lb-oc-pdf').value = '';
-            document.getElementById('lb-oc-img').value = '';
-            document.getElementById('lb-oc-yt').value = '';
+            ['lb-oc-pdf', 'lb-oc-planb', 'lb-oc-reflect', 'lb-oc-img', 'lb-oc-yt'].forEach(id => document.getElementById(id).value = '');
             document.getElementById('yt-status-msg').innerHTML = 'รอการตรวจสอบลิงก์...';
-            
             isYtValid = false;
+            ocPlanBFiles = []; renderPlanBList();
 
-            if (step === 'do') {
-                document.getElementById('oc-pdf-container').classList.add('hidden'); 
-                document.getElementById('oc-media-label').innerText = 'ลิงก์วิดีโอ YouTube';
-                document.getElementById('lb-oc-img').classList.add('hidden');
-                document.getElementById('oc-yt-container').classList.remove('hidden');
-            } else {
-                document.getElementById('oc-pdf-container').classList.remove('hidden'); 
-                document.getElementById('oc-media-label').innerText = 'ไฟล์ภาพประกอบ (ถ้ามี)';
-                document.getElementById('lb-oc-img').classList.remove('hidden');
-                document.getElementById('oc-yt-container').classList.add('hidden');
-            }
+            const show = (id, on) => document.getElementById(id).classList.toggle('hidden', !on);
+            show('oc-f-pdf', step === 'plan' || step === 'do');
+            show('oc-f-planb', step === 'plan');
+            show('oc-f-reflect', step === 'see');
+            show('oc-f-img', step === 'plan' || step === 'see');
+            show('oc-yt-container', step === 'do');
+            show('oc-lb-note', !!ocFindLog(proposer, cycle, step));
+            document.getElementById('oc-f-pdf-label').textContent = step === 'do' ? '1. แผน Co-5STEPs ฉบับสมบูรณ์ (แผน C) (PDF)' : '1. แผน Co-5STEPs (แผน A) (PDF)';
+            document.getElementById('oc-f-img-label').textContent = (step === 'plan' ? '3.' : '2.') + ' ภาพกิจกรรม (JPG 1 ภาพ)';
+            document.getElementById('oc-lb-title').innerHTML = `<i class="fa-solid fa-upload text-indigo-500 mr-2"></i>วงรอบที่ ${cycle} ขั้น ${OC_STEP_NAMES[step]}`;
             document.getElementById('ocLogbookModal').classList.remove('hidden');
         }
+
+        // แผน B: เพิ่มภาพต่อท้ายรายการ เลื่อนขึ้น-ลง และเอาออกได้
+        function addPlanBImages(input) {
+            ocPlanBFiles.push(...Array.from(input.files));
+            input.value = '';
+            renderPlanBList();
+        }
+        function movePlanB(i, d) {
+            const j = i + d;
+            if (j < 0 || j >= ocPlanBFiles.length) return;
+            [ocPlanBFiles[i], ocPlanBFiles[j]] = [ocPlanBFiles[j], ocPlanBFiles[i]];
+            renderPlanBList();
+        }
+        function removePlanB(i) { ocPlanBFiles.splice(i, 1); renderPlanBList(); }
+        function renderPlanBList() {
+            const btn = 'w-6 h-6 rounded border border-slate-300 bg-white text-slate-600 hover:bg-slate-100 text-[10px]';
+            document.getElementById('oc-planb-list').innerHTML = ocPlanBFiles.map((f, i) => `
+                <li class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded px-2 py-1 text-xs">
+                    <span class="font-bold text-slate-500 w-5">${i + 1}.</span>
+                    <span class="flex-1 truncate">${f.name}</span>
+                    <button type="button" onclick="movePlanB(${i}, -1)" class="${btn}" title="เลื่อนขึ้น"><i class="fa-solid fa-arrow-up"></i></button>
+                    <button type="button" onclick="movePlanB(${i}, 1)" class="${btn}" title="เลื่อนลง"><i class="fa-solid fa-arrow-down"></i></button>
+                    <button type="button" onclick="removePlanB(${i})" class="w-6 h-6 rounded border border-red-200 bg-white text-red-500 hover:bg-red-50 text-[10px]" title="เอาออก"><i class="fa-solid fa-xmark"></i></button>
+                </li>`).join('');
+        }
+
+        // ย่อภาพ JPG ที่ด้านยาวเกิน 2000 px แล้วคืนเป็นไบต์ JPG
+        const OC_MAX_IMG_PX = 2000;
+        async function ocJpegBytes(file) {
+            if (!/^image\/jpe?g$/.test(file.type)) throw new Error(`ไฟล์ "${file.name}" ไม่ใช่ภาพ JPG`);
+            const bmp = await createImageBitmap(file);
+            const scale = Math.min(1, OC_MAX_IMG_PX / Math.max(bmp.width, bmp.height));
+            if (scale === 1) { bmp.close && bmp.close(); return new Uint8Array(await file.arrayBuffer()); }
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(bmp.width * scale); canvas.height = Math.round(bmp.height * scale);
+            canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
+            bmp.close && bmp.close();
+            const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.85));
+            return new Uint8Array(await blob.arrayBuffer());
+        }
+        function ocBytesToBase64(bytes) {
+            let binary = '';
+            for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+            return window.btoa(binary);
+        }
+        // รวมภาพ JPG หลายภาพเป็น PDF (A4 หน้าละ 1 ภาพ ตามลำดับ)
+        async function ocImagesToPdfBase64(files) {
+            const { PDFDocument } = window.PDFLib;
+            const pdfDoc = await PDFDocument.create();
+            for (const f of files) {
+                const img = await pdfDoc.embedJpg(await ocJpegBytes(f));
+                const page = pdfDoc.addPage([595.28, 841.89]);
+                const margin = 40;
+                const scale = Math.min((page.getWidth() - margin * 2) / img.width, (page.getHeight() - margin * 2) / img.height, 1);
+                const w = img.width * scale, h = img.height * scale;
+                page.drawImage(img, { x: (page.getWidth() - w) / 2, y: (page.getHeight() - h) / 2, width: w, height: h });
+            }
+            return ocBytesToBase64(new Uint8Array(await pdfDoc.save()));
+        }
+        async function ocFileBase64(file) { return ocBytesToBase64(new Uint8Array(await file.arrayBuffer())); }
 
                 function validateYouTubeUrl() {
             clearTimeout(ytValidationTimer);
@@ -1057,31 +1129,42 @@
         }
 
         async function submitOpenClassLogbook() {
-            let proposer = document.getElementById('lb-oc-proposer').value;
-            let cycle = document.getElementById('lb-oc-cycle').value;
-            let step = document.getElementById('lb-oc-step').value;
-            
-            let payload = { action: 'saveOpenClassLogbook', department: myDepartment, proposer: proposer, cycle: cycle, step: step };
+            const proposer = document.getElementById('lb-oc-proposer').value;
+            const cycle = document.getElementById('lb-oc-cycle').value;
+            const step = document.getElementById('lb-oc-step').value;
+            const isEdit = !!ocFindLog(proposer, cycle, step);
+            const pdfFile = document.getElementById('lb-oc-pdf').files[0];
+            const reflectFile = document.getElementById('lb-oc-reflect').files[0];
+            const imgFile = document.getElementById('lb-oc-img').files[0];
+            const ytUrl = document.getElementById('lb-oc-yt').value.trim();
 
-            if (step === 'do') {
-                if(!isYtValid) { 
-                    Swal.fire('ลิงก์ใช้งานไม่ได้', 'กรุณาระบุลิงก์ YouTube ที่ถูกต้องและตั้งค่าเป็น "สาธารณะ" หรือ "ไม่เป็นสาธารณะ (Unlisted)"', 'warning'); 
-                    return; 
-                }
-                payload.ytUrl = document.getElementById('lb-oc-yt').value;
-                showLoading('กำลังบันทึกข้อมูล...');
-            } else {
-                let pdfFile = document.getElementById('lb-oc-pdf').files[0];
-                let imgFile = document.getElementById('lb-oc-img').files[0];
-                if (!pdfFile && !imgFile) { Swal.fire('ข้อมูลไม่ครบ', 'กรุณาอัปโหลดไฟล์อย่างน้อย 1 อย่าง', 'warning'); return; }
-                
-                showLoading('กำลังรวมไฟล์ PDF และบันทึกข้อมูล...');
-                try {
-                    payload.pdfBase64 = await mergeFilesToPdfBase64(pdfFile, imgFile);
-                } catch (err) {
-                    Swal.fire('ข้อผิดพลาด', err.message || 'ไม่สามารถรวมไฟล์ได้ กรุณาตรวจสอบไฟล์ภาพ/PDF', 'error');
-                    return;
-                }
+            // รายการไฟล์ของแต่ละขั้น: [มีไฟล์ไหม, ชื่อที่ใช้แจ้งเตือน]
+            const fields = {
+                plan: [[pdfFile, 'แผน A (PDF)'], [ocPlanBFiles.length, 'แผน B (ภาพ JPG)'], [imgFile, 'ภาพกิจกรรม']],
+                do:   [[pdfFile, 'แผน C (PDF)'], [ytUrl, 'ลิงก์ YouTube']],
+                see:  [[reflectFile, 'แบบสะท้อนผล (ภาพ JPG)'], [imgFile, 'ภาพกิจกรรม']]
+            }[step];
+            if (!fields) { Swal.fire('ข้อมูลไม่ครบ', 'กรุณาเลือกขั้นที่ต้องการอัปโหลดจากการ์ด', 'warning'); return; }
+            const missing = fields.filter(f => !f[0]).map(f => f[1]);
+            if (!isEdit && missing.length) { Swal.fire('ข้อมูลไม่ครบ', 'กรุณาแนบ: ' + missing.join(', '), 'warning'); return; }
+            if (isEdit && missing.length === fields.length) { Swal.fire('ไม่มีไฟล์ใหม่', 'กรุณาเลือกไฟล์ที่ต้องการเปลี่ยนอย่างน้อย 1 รายการ', 'warning'); return; }
+            if (pdfFile && pdfFile.type !== 'application/pdf') { Swal.fire('ไฟล์ไม่ถูกต้อง', 'ไฟล์แผนต้องเป็น PDF', 'warning'); return; }
+            if (step === 'do' && ytUrl && !isYtValid) {
+                Swal.fire('ลิงก์ใช้งานไม่ได้', 'กรุณาระบุลิงก์ YouTube ที่ถูกต้องและตั้งค่าเป็น "สาธารณะ" หรือ "ไม่เป็นสาธารณะ"', 'warning');
+                return;
+            }
+
+            const payload = { action: 'saveOpenClassLogbook', department: myDepartment, proposer: proposer, cycle: cycle, step: step };
+            showLoading('กำลังเตรียมไฟล์และบันทึกข้อมูล...');
+            try {
+                if (pdfFile) payload.pdfBase64 = await ocFileBase64(pdfFile);
+                if (reflectFile) payload.pdfBase64 = await ocImagesToPdfBase64([reflectFile]);
+                if (step === 'plan' && ocPlanBFiles.length) payload.planBBase64 = await ocImagesToPdfBase64(ocPlanBFiles);
+                if (imgFile) { payload.imgBase64 = ocBytesToBase64(await ocJpegBytes(imgFile)); payload.imgMime = 'image/jpeg'; }
+                if (step === 'do' && ytUrl) payload.ytUrl = ytUrl;
+            } catch (err) {
+                Swal.fire('ข้อผิดพลาด', err.message || 'ไม่สามารถเตรียมไฟล์ได้ กรุณาตรวจสอบไฟล์ภาพ/PDF', 'error');
+                return;
             }
 
             wemApi(payload).then(async res => {
@@ -1093,44 +1176,6 @@
             });
         }
 
-
-        async function submitOpenClassLogbook() {
-            let proposer = document.getElementById('lb-oc-proposer').value;
-            let cycle = document.getElementById('lb-oc-cycle').value;
-            let step = document.getElementById('lb-oc-step').value;
-            
-            let payload = { action: 'saveOpenClassLogbook', department: myDepartment, proposer: proposer, cycle: cycle, step: step };
-
-            if (step === 'do') {
-                if(!isYtValid) { 
-                    Swal.fire('ลิงก์ใช้งานไม่ได้', 'กรุณาระบุลิงก์ YouTube ที่ถูกต้องและตั้งค่าเป็น "สาธารณะ" หรือ "ไม่เป็นสาธารณะ (Unlisted)"', 'warning'); 
-                    return; 
-                }
-                payload.ytUrl = document.getElementById('lb-oc-yt').value;
-                showLoading('กำลังบันทึกข้อมูล...');
-            } else {
-                let pdfFile = document.getElementById('lb-oc-pdf').files[0];
-                let imgFile = document.getElementById('lb-oc-img').files[0];
-                if (!pdfFile && !imgFile) { Swal.fire('ข้อมูลไม่ครบ', 'กรุณาอัปโหลดไฟล์อย่างน้อย 1 อย่าง', 'warning'); return; }
-                
-                showLoading('กำลังรวมไฟล์ PDF และบันทึกข้อมูล...');
-                try {
-                    payload.pdfBase64 = await mergeFilesToPdfBase64(pdfFile, imgFile);
-                } catch (err) {
-                    Swal.fire('ข้อผิดพลาด', err.message || 'ไม่สามารถรวมไฟล์ได้ กรุณาตรวจสอบไฟล์ภาพ/PDF', 'error');
-                    return;
-                }
-            }
-
-            wemApi(payload).then(async res => {
-                if(res.status === 'success') {
-                    alertSuccess('บันทึกสำเร็จ');
-                    closeModal('ocLogbookModal');
-                    await fetchLogbookData(); renderLogbookCards();
-                } else Swal.fire('ผิดพลาด', res.message, 'error');
-            });
-        }
-        
         // 🌟 ส่วนที่ 4: ฟังก์ชันการดึงและแสดงข้อมูลกำกับติดตาม
         function toggleTrackingOptions() {
             const container = document.getElementById('tracking-options-container');
