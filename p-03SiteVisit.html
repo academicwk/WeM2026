@@ -189,42 +189,14 @@ function renderCards(data) {
 
             // 🌟 5. วาดการ์ดแสดงผลทีละคน
             data.forEach((item) => {
-                const card = document.createElement('div');
-                card.className = "bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row items-center sm:justify-between gap-4 hover:shadow-md transition-all relative overflow-hidden";
-                
-                const pdfButton = item.pdfUrl 
-                    ? `<a href="${item.pdfUrl}" target="_blank" class="w-full sm:w-auto px-5 py-2.5 bg-red-50 text-red-600 hover:bg-red-600 hover:text-white rounded-xl border border-red-200 hover:border-red-600 shadow-sm flex items-center justify-center gap-2 font-bold transition-colors text-sm"><i class="fa-solid fa-file-pdf text-lg"></i> เปิดดูเอกสาร</a>`
-                    : `<button disabled class="w-full sm:w-auto px-5 py-2.5 bg-gray-100 text-gray-400 rounded-xl border border-gray-200 flex items-center justify-center gap-2 font-bold cursor-not-allowed text-sm"><i class="fa-solid fa-file-excel text-lg"></i> ไม่มีไฟล์</button>`;
-
-                // 🌟 เรียกใช้สีที่ตั้งค่าไว้ให้ตรงกับกล่องสรุปด้านบน
                 const currentFormat = item.visitFormat || 'ไม่ระบุ';
-                const formatBadgeColor = formatColors[currentFormat];
-
-                card.innerHTML = `
-                    <div class="absolute left-0 top-0 bottom-0 w-1.5 bg-blue-500"></div>
-                    
-                    <div class="flex flex-col sm:flex-row items-center sm:items-start text-center sm:text-left gap-4 w-full pl-2">
-                        <div class="w-14 h-14 bg-slate-100 text-slate-500 rounded-full flex items-center justify-center text-2xl shrink-0 border border-slate-200 shadow-inner">
-                            <i class="fa-solid fa-user-graduate"></i>
-                        </div>
-                        
-                        <div class="flex-1">
-                            <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2 mb-1">
-                                <span class="px-2 py-0.5 bg-amber-50 text-amber-700 text-[10px] font-bold rounded border border-amber-200 shadow-sm">เลขที่: ${item.studentNumber || '-'}</span>
-                                <span class="px-2 py-0.5 bg-slate-100 text-gray-600 text-[10px] font-bold rounded border shadow-sm">รหัส: ${item.studentId || '-'}</span>
-                            </div>
-                            <h3 class="text-lg sm:text-xl font-bold text-navy-900 leading-tight mb-2">${item.prefix || ''}${item.firstName || ''} ${item.lastName || ''}</h3>
-                            <div class="inline-flex items-center px-3 py-1 ${formatBadgeColor} text-xs font-bold rounded-lg border shadow-sm">
-                                <i class="fa-solid fa-handshake-angle mr-1.5"></i> รูปแบบ: ${currentFormat}
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="shrink-0 w-full sm:w-auto mt-2 sm:mt-0 pt-3 sm:pt-0 border-t sm:border-t-0 border-slate-100">
-                        ${pdfButton}
-                    </div>
-                `;
-                container.appendChild(card);
+                container.appendChild(wemRowCard({
+                    icon: 'fa-solid fa-user-graduate', iconTone: 'slate',
+                    title: `${item.prefix || ''}${item.firstName || ''} ${item.lastName || ''}`,
+                    meta: `เลขที่ ${item.studentNumber || '-'} · รหัส ${item.studentId || '-'}`,
+                    status: { text: currentFormat, className: formatColors[currentFormat] },
+                    actions: [{ label: 'เปิดดูเอกสาร', icon: 'fa-solid fa-file-pdf', href: item.pdfUrl || '', kind: 'primary', disabledLabel: 'ไม่มีไฟล์' }]
+                }));
             });
         }
     </script>
