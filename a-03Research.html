@@ -130,7 +130,7 @@
         // 1. ดึงข้อมูลวิจัย
         async function fetchResearchData() {
             const container = document.getElementById('research-cards-container');
-            container.innerHTML = `<div class="text-center py-10"><i class="fa-solid fa-spinner fa-spin text-4xl text-navy-800"></i></div>`;
+            container.innerHTML = `<div class="text-center py-10"><span class="wem-dots" role="status" aria-label="กำลังโหลด"><span></span><span></span><span></span></span></div>`;
             try {
                 const res = await wemApi({ action: 'getResearch', name: currentUser.name });
                 if (res.status === 'success') {

@@ -23,9 +23,31 @@ function wemApi(payload) {
   return fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify(payload) }).then(r => r.json());
 }
 
+// ---------- กำลังโหลด: จุดเด้ง 3 จุด (ทอง-ทอง-กรมท่า) ใช้แบบเดียวกันทุกหน้า ----------
+(function () {
+  const style = document.createElement('style');
+  style.textContent =
+    '@keyframes wemDot{0%,80%,100%{transform:translateY(0);opacity:.35}40%{transform:translateY(-6px);opacity:1}}' +
+    '.wem-dots{display:inline-flex;gap:6px;align-items:flex-end;height:20px;vertical-align:middle}' +
+    '.wem-dots>span{width:10px;height:10px;border-radius:50%;background:#f59e0b;animation:wemDot 1s infinite}' +
+    '.wem-dots>span:nth-child(2){animation-delay:.15s}' +
+    '.wem-dots>span:nth-child(3){background:#0f172a;animation-delay:.3s}' +
+    '.wem-dots-sm{gap:5px;height:16px}.wem-dots-sm>span{width:8px;height:8px}' +
+    '@media (prefers-reduced-motion:reduce){.wem-dots>span{animation:none;opacity:.8}}';
+  document.head.appendChild(style);
+})();
+
+// HTML ของจุดเด้ง ใช้ใส่ในหน้า เช่น container.innerHTML = `<div class="text-center py-10">${WEM_DOTS}</div>`
+const WEM_DOTS = '<span class="wem-dots" role="status" aria-label="กำลังโหลด"><span></span><span></span><span></span></span>';
+
 // ---------- หน้าต่างแจ้งเตือน ----------
-function showLoading(title) {
-  return Swal.fire({ title: title, allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+// หน้าต่างกำลังโหลดกลางจอ: title = ข้อความหลัก, detail = ข้อความเล็กด้านล่าง (ใส่ HTML ได้)
+function showLoading(title, detail) {
+  return Swal.fire({
+    title: title,
+    html: '<div style="padding:6px 0 2px">' + WEM_DOTS + '</div>' + (detail ? '<div style="margin-top:8px">' + detail + '</div>' : ''),
+    allowOutsideClick: false, allowEscapeKey: false, showConfirmButton: false
+  });
 }
 
 function alertSuccess(title, timer) {

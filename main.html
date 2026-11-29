@@ -310,7 +310,7 @@
             const container = document.getElementById('settings-container');
             
             // แสดงสถานะกำลังโหลด
-            container.innerHTML = '<div class="flex flex-col items-center justify-center py-10"><i class="fa-solid fa-spinner fa-spin text-4xl text-navy-800"></i><p class="mt-4 font-medium text-gray-600">กำลังโหลดข้อมูลการตั้งค่า...</p></div>'; 
+            container.innerHTML = '<div class="flex flex-col items-center justify-center py-10"><span class="wem-dots" role="status" aria-label="กำลังโหลด"><span></span><span></span><span></span></span><p class="mt-4 font-medium text-gray-600">กำลังโหลดข้อมูลการตั้งค่า...</p></div>'; 
             modal.classList.remove('hidden');
 
             await fetchAllUsersForSettings(); // โหลดรายชื่อครูทุกคนมาเก็บไว้
@@ -473,7 +473,7 @@
         async function openUserSettingsModal() {
             document.getElementById('userSettingsModal').classList.remove('hidden');
             const container = document.getElementById('user-cards-container');
-            container.innerHTML = '<div class="col-span-full text-center py-10"><i class="fa-solid fa-spinner fa-spin text-4xl text-navy-800"></i><p class="mt-4 font-medium text-gray-600">กำลังโหลดข้อมูลผู้ใช้งาน...</p></div>';
+            container.innerHTML = '<div class="col-span-full text-center py-10"><span class="wem-dots" role="status" aria-label="กำลังโหลด"><span></span><span></span><span></span></span><p class="mt-4 font-medium text-gray-600">กำลังโหลดข้อมูลผู้ใช้งาน...</p></div>';
 
             try {
                 const result = await wemApi({ action: 'getAllUsers' });

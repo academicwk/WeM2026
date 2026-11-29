@@ -302,7 +302,7 @@
 
         async function fetchIDPlanData() {
             const container = document.getElementById('idplan-cards-container');
-            container.innerHTML = `<div class="text-center py-10"><i class="fa-solid fa-spinner fa-spin text-4xl text-navy-800"></i></div>`;
+            container.innerHTML = `<div class="text-center py-10"><span class="wem-dots" role="status" aria-label="กำลังโหลด"><span></span><span></span><span></span></span></div>`;
             try {
                 const res = await wemApi({ action: 'getIDPlan', name: currentUser.name });
                 if (res.status === 'success') {
@@ -502,7 +502,7 @@ function submitIDPlanData() {
 
             if (!isComplete) { Swal.fire('ข้อมูลไม่ครบถ้วน', 'กรุณากรอกข้อมูลและประเมินให้ครบทุกช่องที่มีเครื่องหมาย *', 'warning'); return; }
 
-            Swal.fire({ title: 'กำลังบันทึกและสร้าง PDF...', html: 'กระบวนการนี้อาจใช้เวลา 10-15 วินาที<br>กรุณาอย่าปิดหน้าต่าง', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+            showLoading('กำลังบันทึกและสร้าง PDF...', 'กระบวนการนี้อาจใช้เวลา 10-15 วินาที<br>กรุณาอย่าปิดหน้าต่าง');
 
             wemApi(payload).then(res => {
                 if (res.status === 'success') {
