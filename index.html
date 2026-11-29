@@ -7,18 +7,9 @@
     <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: { sans: ['Sarabun', 'sans-serif'] },
-                    colors: { navy: { 800: '#1e3a8a', 900: '#0f172a' }, gold: { 400: '#fbbf24', 500: '#f59e0b' } }
-                }
-            }
-        }
-    </script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="js/wem-api.js"></script>
+    <script src="js/wem-common.js"></script>
 </head>
 <body class="font-sans antialiased m-0 p-0">
     
@@ -68,7 +59,6 @@
     </div> <!-- ปิด Div พื้นหลัง -->
 
     <script>
-        const GAS_API_URL = "https://script.google.com/macros/s/AKfycbzps4XSEOdv9oCOAhiC8K5DAs-p29M9KFzhHEGebcS8W7kYUxaHzoVvKt3Xg9cRXkVU/exec";
 
         document.addEventListener("DOMContentLoaded", () => {
             const savedUser = localStorage.getItem('wem_user');
@@ -76,9 +66,6 @@
             else { document.getElementById('loginCard').classList.remove('hidden'); }
         });
 
-        function showLoading(text) {
-            Swal.fire({ title: text, allowOutsideClick: false, didOpen: () => { Swal.showLoading(); } });
-        }
 
         async function handleLogin(e) {
             e.preventDefault();

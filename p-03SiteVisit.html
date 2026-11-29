@@ -9,9 +9,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="js/wem-api.js"></script>
-    <script>
-        tailwind.config = { theme: { extend: { fontFamily: { sans: ['Sarabun', 'sans-serif'] }, colors: { navy: { 800: '#1e3a8a', 900: '#0f172a' }, gold: { 400: '#fbbf24', 500: '#f59e0b' } } } } }
-    </script>
+    <script src="js/wem-common.js"></script>
 </head>
 <body class="bg-slate-100 font-sans antialiased text-gray-800 flex h-screen overflow-hidden">
 
@@ -75,7 +73,6 @@
     </main>
 
     <script>
-        const GAS_API_URL = "https://script.google.com/macros/s/AKfycbzps4XSEOdv9oCOAhiC8K5DAs-p29M9KFzhHEGebcS8W7kYUxaHzoVvKt3Xg9cRXkVU/exec";
         let currentUser = null;
 
         document.addEventListener("DOMContentLoaded", async () => {
@@ -85,74 +82,18 @@
             fetchSiteVisitData();
         });
 
-        async function loadSidebarComponent() {
-            try {
-                const response = await fetch('sidebar.html');
-                const html = await response.text();
-                document.getElementById('sidebar-container').innerHTML = html;
-            } catch (error) { console.error('Error loading sidebar:', error); }
-        }
 
 function setupUserData() {
-            const userData = localStorage.getItem('wem_user');
-            if (!userData) { window.location.href = "index.html"; return; }
-            currentUser = JSON.parse(userData);
-            
-            // 🌟 เพิ่มส่วนนี้กลับมาเพื่อดึงข้อมูลไปแสดงที่ Sidebar ให้ถูกต้อง 🌟
-            const nameParts = (currentUser.name || "").split(" ");
-            
-            const elFName = document.getElementById('display-firstname');
-            if(elFName) elFName.textContent = nameParts[0] || "ไม่ระบุชื่อ";
-            
-            const elLName = document.getElementById('display-lastname');
-            if(elLName) elLName.textContent = nameParts.slice(1).join(" ") || ""; 
-            
-            const elPos = document.getElementById('display-position');
-            if(elPos) elPos.textContent = currentUser.position || "-";
-            
-            const elGroup = document.getElementById('display-group');
-            if(elGroup) elGroup.textContent = currentUser.group || "-";
-            
-            const elRoom = document.getElementById('display-room');
-            if(elRoom) elRoom.textContent = currentUser.room || "-";
-
-            const elImg = document.getElementById('sidebar-user-img');
-            const elIcon = document.getElementById('sidebar-user-icon');
-            if (currentUser.image && currentUser.image.trim() !== "" && elImg && elIcon) {
-                elImg.src = currentUser.image;
-                elImg.classList.remove('hidden');
-                elIcon.classList.add('hidden');
-            }
-            // ---------------------------------------------------------
+            currentUser = initUserProfile();
+            if (!currentUser) return;
 
             const teacherDisplay = document.getElementById('teacher-name-display');
             if(teacherDisplay) teacherDisplay.textContent = `ครูผู้เยี่ยม: ${currentUser.name}`;
-
-            setInterval(() => {
-                const now = new Date();
-                const clockElement = document.getElementById('current-date');
-                if (clockElement) clockElement.textContent = `${now.toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' })} | ${now.toLocaleTimeString('th-TH')}`;
-            }, 1000);
         }
 
-        function applyMenuStates() {
-            const savedSettings = JSON.parse(localStorage.getItem('wem_sys_settings')) || {};
-            const versionDisplay = document.getElementById('sidebar-version-display');
-            if(versionDisplay) versionDisplay.textContent = `WeM System Version ${savedSettings['sys_version'] || '2.0.1'}`;
-        }
 
-        function toggleSidebar() {
-            const sidebar = document.getElementById('sidebar');
-            const overlay = document.getElementById('sidebarOverlay');
-            if(sidebar) sidebar.classList.toggle('-translate-x-full');
-            if(overlay) overlay.classList.toggle('hidden');
-        }
 
 // ฟังก์ชันสำหรับออกจากระบบ
-        function handleLogout() {
-            localStorage.removeItem('wem_user');
-            window.location.href = "index.html";
-        }
         
         async function fetchSiteVisitData() {
             const container = document.getElementById('cards-container');

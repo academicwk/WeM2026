@@ -9,9 +9,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="js/wem-api.js"></script>
-    <script>
-        tailwind.config = { theme: { extend: { fontFamily: { sans: ['Sarabun', 'sans-serif'] }, colors: { navy: { 800: '#1e3a8a', 900: '#0f172a' }, gold: { 400: '#fbbf24', 500: '#f59e0b' } } } } }
-    </script>
+    <script src="js/wem-common.js"></script>
 </head>
 <body class="bg-slate-100 font-sans antialiased text-gray-800 flex h-screen overflow-hidden">
 
@@ -105,56 +103,21 @@
     <input type="file" id="pdfUploader" accept="application/pdf" class="hidden" onchange="handleFileSelect(event)">
 
 <script>
-        const GAS_API_URL = "https://script.google.com/macros/s/AKfycbzps4XSEOdv9oCOAhiC8K5DAs-p29M9KFzhHEGebcS8W7kYUxaHzoVvKt3Xg9cRXkVU/exec";
         
         let currentUser = null;
         let researchDataList = [];
         let tempBase64File = ""; 
         let defaultYear = 2569;
 
-        async function loadSidebarComponent() {
-            try {
-                const response = await fetch('sidebar.html');
-                const html = await response.text();
-                document.getElementById('sidebar-container').innerHTML = html;
-            } catch (error) { console.error('Error loading sidebar:', error); }
-        }
 
         function setupUserData() {
-            const userData = localStorage.getItem('wem_user');
-            if (!userData) { window.location.href = "index.html"; return; }
+            currentUser = initUserProfile();
+            if (!currentUser) return;
 
-            currentUser = JSON.parse(userData);
-            const nameParts = (currentUser.name || "").split(" ");
-            
-            document.getElementById('display-firstname').textContent = nameParts[0] || "ไม่ระบุชื่อ";
-            document.getElementById('display-lastname').textContent = nameParts.slice(1).join(" ") || ""; 
-            document.getElementById('display-position').textContent = currentUser.position || "-";
-            document.getElementById('display-group').textContent = currentUser.group || "-";
-            document.getElementById('display-room').textContent = currentUser.room || "-";
-            
             // ปรับข้อความตามที่คุณครูต้องการ
             document.getElementById('header-subtitle').textContent = `โครงการชุมชนแห่งการเรียนรู้ทางวิชาชีพ (PLC) โดย ${currentUser.name}`;
-
-            if (currentUser.image && currentUser.image.trim() !== "") {
-                document.getElementById('sidebar-user-img').src = currentUser.image;
-                document.getElementById('sidebar-user-img').classList.remove('hidden');
-                document.getElementById('sidebar-user-icon').classList.add('hidden');
-            }
-
-            setInterval(() => {
-                const now = new Date();
-                const clockElement = document.getElementById('current-date');
-                if (clockElement) clockElement.textContent = `${now.toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' })} | ${now.toLocaleTimeString('th-TH')}`;
-            }, 1000);
         }
 
-        function applyMenuStates() {
-            const savedSettings = JSON.parse(localStorage.getItem('wem_sys_settings')) || {};
-            const version = savedSettings['sys_version'] || '2.0.1';
-            const versionDisplay = document.getElementById('sidebar-version-display');
-            if(versionDisplay) versionDisplay.textContent = `WeM System Version ${version}`;
-        }
 
         document.addEventListener("DOMContentLoaded", async () => {
             await loadSidebarComponent();
@@ -163,22 +126,6 @@
             fetchResearchData();
         });
 
-        function toggleSidebar() {
-            document.getElementById('sidebar').classList.toggle('-translate-x-full');
-            document.getElementById('sidebarOverlay').classList.toggle('hidden');
-        }
-        function closeSidebarMobile() {
-            const sidebar = document.getElementById('sidebar');
-            const overlay = document.getElementById('sidebarOverlay');
-            if (sidebar && !sidebar.classList.contains('-translate-x-full') && window.innerWidth < 768) {
-                sidebar.classList.add('-translate-x-full');
-                if(overlay) overlay.classList.add('hidden');
-            }
-        }
-        function handleLogout() {
-            localStorage.removeItem('wem_user');
-            window.location.href = "index.html";
-        }
 
         // 1. ดึงข้อมูลวิจัย
         async function fetchResearchData() {

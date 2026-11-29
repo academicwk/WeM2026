@@ -9,9 +9,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="js/wem-api.js"></script>
-    <script>
-        tailwind.config = { theme: { extend: { fontFamily: { sans: ['Sarabun', 'sans-serif'] }, colors: { navy: { 800: '#1e3a8a', 900: '#0f172a' }, gold: { 400: '#fbbf24', 500: '#f59e0b' } } } } }
-    </script>
+    <script src="js/wem-common.js"></script>
 </head>
 <body class="bg-slate-100 font-sans antialiased text-gray-800 flex h-screen overflow-hidden">
 
@@ -85,7 +83,6 @@
     </div>
 
     <script>
-        const GAS_API_URL = "https://script.google.com/macros/s/AKfycbzps4XSEOdv9oCOAhiC8K5DAs-p29M9KFzhHEGebcS8W7kYUxaHzoVvKt3Xg9cRXkVU/exec";
 
         let currentUser = null;
         let allUsers = []; 
@@ -102,42 +99,10 @@
             fetchSalaryData();
         });
 
-        async function loadSidebarComponent() {
-            try {
-                const response = await fetch('sidebar.html');
-                document.getElementById('sidebar-container').innerHTML = await response.text();
-            } catch (error) { console.error('Error loading sidebar:', error); }
-        }
 
         function setupUserData() {
-            const userData = localStorage.getItem('wem_user');
-            if (!userData) { window.location.href = "index.html"; return; }
-
-            currentUser = JSON.parse(userData);
-            const fullName = currentUser.name || "";
-            const nameParts = fullName.split(" ");
-            
-            // 🌟 1. ดึงข้อมูลโปรไฟล์ (ใช้ตัวแปรและ ID ตรงกับหน้าหลัก 100%)
-            const elFirst = document.getElementById('display-firstname');
-            const elLast = document.getElementById('display-lastname');
-            const elPos = document.getElementById('display-position');
-            const elGroup = document.getElementById('display-group');
-            const elRoom = document.getElementById('display-room');
-
-            if(elFirst) elFirst.textContent = nameParts[0] || "ไม่ระบุชื่อ";
-            if(elLast) elLast.textContent = nameParts.slice(1).join(" ") || ""; 
-            if(elPos) elPos.textContent = currentUser.position || "-";
-            if(elGroup) elGroup.textContent = currentUser.group || "-";
-            if(elRoom) elRoom.textContent = currentUser.room || "-";
-
-            // 🌟 2. จัดการรูปโปรไฟล์
-            const sidebarImg = document.getElementById('sidebar-user-img');
-            const sidebarIcon = document.getElementById('sidebar-user-icon');
-            if (currentUser.image && currentUser.image.trim() !== "" && sidebarImg && sidebarIcon) {
-                sidebarImg.src = currentUser.image;
-                sidebarImg.classList.remove('hidden');
-                sidebarIcon.classList.add('hidden');
-            }
+            currentUser = initUserProfile();
+            if (!currentUser) return;
 
             // 🌟 3. จัดการปุ่มตั้งค่าใน Sidebar (เฉพาะคุณครูพีระศิน)
             if (wemSession.hasRole('admin')) {
@@ -152,34 +117,9 @@
                 const adminActions = document.getElementById('admin-actions');
                 if(adminActions) adminActions.classList.remove('hidden');
             }
-
-            // 🌟 5. นาฬิกา
-            setInterval(() => {
-                const now = new Date();
-                const clockElement = document.getElementById('current-date');
-                if (clockElement) clockElement.textContent = `${now.toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' })} | ${now.toLocaleTimeString('th-TH')}`;
-            }, 1000);
-        }
-        function toggleSidebar() { 
-            const sb = document.getElementById('sidebar');
-            const overlay = document.getElementById('sidebarOverlay');
-            if(sb) sb.classList.toggle('-translate-x-full'); 
-            if(overlay) overlay.classList.toggle('hidden'); 
         }
         
-        function closeSidebarMobile() { 
-            const sb = document.getElementById('sidebar'); 
-            const overlay = document.getElementById('sidebarOverlay');
-            if (sb && !sb.classList.contains('-translate-x-full') && window.innerWidth < 768) { 
-                sb.classList.add('-translate-x-full'); 
-                if(overlay) overlay.classList.add('hidden'); 
-            } 
-        }
         
-        function handleLogout() { 
-            localStorage.removeItem('wem_user'); 
-            window.location.href = "index.html"; 
-        }
 
         async function fetchAllUsers() {
             try {
@@ -214,6 +154,7 @@
             container.innerHTML = '';
             
             if (!currentUser) return;
+
             const isAdmin = wemSession.hasRole('salary');
 
             let viewData = isAdmin ? salaryDataList : salaryDataList.filter(d => d.name === currentUser.name);

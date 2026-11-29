@@ -9,11 +9,9 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="js/wem-api.js"></script>
+    <script src="js/wem-common.js"></script>
     <!-- เพิ่มไลบรารี pdf-lib สำหรับรวมไฟล์ภาพและ PDF -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
-    <script>
-        tailwind.config = { theme: { extend: { fontFamily: { sans: ['Sarabun', 'sans-serif'] }, colors: { navy: { 800: '#1e3a8a', 900: '#0f172a' }, gold: { 400: '#fbbf24', 500: '#f59e0b' } } } } }
-    </script>
 </head>
 <body class="bg-slate-100 font-sans antialiased text-gray-800 flex h-screen overflow-hidden">
 
@@ -345,7 +343,6 @@
     </div>
     
     <script>
-        const GAS_API_URL = "https://script.google.com/macros/s/AKfycbzps4XSEOdv9oCOAhiC8K5DAs-p29M9KFzhHEGebcS8W7kYUxaHzoVvKt3Xg9cRXkVU/exec";
         
         let currentUser = null;
         let allUsers = [];
@@ -362,44 +359,16 @@
             Swal.fire({ title: text, allowOutsideClick: false, showConfirmButton: false, didOpen: () => Swal.showLoading() });
         }
 
-        async function loadSidebarComponent() {
-            try {
-                const response = await fetch('sidebar.html');
-                const html = await response.text();
-                document.getElementById('sidebar-container').innerHTML = html;
-            } catch (error) { console.error('Error loading sidebar:', error); }
-        }
 
         function setupUserData() {
-            const userData = localStorage.getItem('wem_user');
-            if (!userData) { window.location.href = "index.html"; return; }
-
-            currentUser = JSON.parse(userData);
-            const nameParts = (currentUser.name || "").split(" ");
-            
-            document.getElementById('display-firstname').textContent = nameParts[0] || "ไม่ระบุชื่อ";
-            document.getElementById('display-lastname').textContent = nameParts.slice(1).join(" ") || ""; 
-            document.getElementById('display-position').textContent = currentUser.position || "-";
-            document.getElementById('display-group').textContent = currentUser.group || "-";
-            document.getElementById('display-room').textContent = currentUser.room || "-";
-
-            if (currentUser.image && currentUser.image.trim() !== "") {
-                document.getElementById('sidebar-user-img').src = currentUser.image;
-                document.getElementById('sidebar-user-img').classList.remove('hidden');
-                document.getElementById('sidebar-user-icon').classList.add('hidden');
-            }
+            currentUser = initUserProfile();
+            if (!currentUser) return;
 
             // 🌟 เช็คแอดมิน เพื่อเปิดปุ่ม "กำกับติดตาม"
             if (wemSession.hasRole('plc')) { // ผู้มีสิทธิ์ plc (กำหนดในเมนู "การตั้งค่าผู้ใช้งาน")
                 const trackingBtn = document.getElementById('btn-plc-tracking');
                 if (trackingBtn) trackingBtn.classList.remove('hidden');
             }
-
-            setInterval(() => {
-                const now = new Date();
-                const clockElement = document.getElementById('current-date');
-                if (clockElement) clockElement.textContent = `${now.toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' })} | ${now.toLocaleTimeString('th-TH')}`;
-            }, 1000);
         }
 
         document.addEventListener("DOMContentLoaded", async () => {
@@ -421,29 +390,7 @@
             Swal.close(); 
         });
 
-        function applyMenuStates() {
-            const savedSettings = JSON.parse(localStorage.getItem('wem_sys_settings')) || {};
-            const version = savedSettings['sys_version'] || '2.0.1';
-            const versionDisplay = document.getElementById('sidebar-version-display');
-            if(versionDisplay) versionDisplay.textContent = `WeM System Version ${version}`;
-        }
 
-        function toggleSidebar() {
-            document.getElementById('sidebar').classList.toggle('-translate-x-full');
-            document.getElementById('sidebarOverlay').classList.toggle('hidden');
-        }
-        function closeSidebarMobile() {
-            const sidebar = document.getElementById('sidebar');
-            const overlay = document.getElementById('sidebarOverlay');
-            if (sidebar && !sidebar.classList.contains('-translate-x-full') && window.innerWidth < 768) {
-                sidebar.classList.add('-translate-x-full');
-                if(overlay) overlay.classList.add('hidden');
-            }
-        }
-        function handleLogout() {
-            localStorage.removeItem('wem_user');
-            window.location.href = "index.html";
-        }
         function toggleSetupOptions() {
             const container = document.getElementById('setup-options-container');
             const icon = document.getElementById('icon-toggle');
