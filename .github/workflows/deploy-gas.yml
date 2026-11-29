@@ -17,7 +17,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  SCRIPT_ID: PENDING_SCRIPT_ID
+  SCRIPT_ID: 1mCfgtGLtcPOekExhuxXZtTK7NdNQxTFQq3P5xc3nxXNZwa_bT-O8vEtZ
   # ส่วนกลางของ URL Web App ที่หน้าเว็บเรียกอยู่ (https://script.google.com/macros/s/<ตรงนี้>/exec)
   DEPLOYMENT_ID: AKfycbzps4XSEOdv9oCOAhiC8K5DAs-p29M9KFzhHEGebcS8W7kYUxaHzoVvKt3Xg9cRXkVU
 
