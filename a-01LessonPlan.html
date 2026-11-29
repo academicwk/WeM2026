@@ -176,7 +176,7 @@
 
         async function fetchSubjectHeader() {
             try {
-                const res = await fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify({ action: 'getSubjectHeader', name: currentUser.name }) }).then(r => r.json());
+                const res = await wemApi({ action: 'getSubjectHeader', name: currentUser.name });
                 if(res.status === 'success') {
                     document.getElementById('subject-input').value = res.subject || '';
                     document.getElementById('grade-input').value = res.grade || '';
@@ -187,12 +187,9 @@
         function saveHeaderData() {
             const subject = document.getElementById('subject-input').value;
             const grade = document.getElementById('grade-input').value;
-            Swal.fire({ title: 'กำลังบันทึก...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-            fetch(GAS_API_URL, {
-                method: 'POST',
-                body: JSON.stringify({ action: 'saveSubjectHeader', name: currentUser.name, subject, grade })
-            }).then(r => r.json()).then(res => {
-                if(res.status === 'success') Swal.fire({ icon: 'success', title: 'บันทึกข้อมูลหลักสำเร็จ', timer: 1500, showConfirmButton: false });
+            showLoading('กำลังบันทึก...');
+            wemApi({ action: 'saveSubjectHeader', name: currentUser.name, subject, grade }).then(res => {
+                if(res.status === 'success') alertSuccess('บันทึกข้อมูลหลักสำเร็จ');
                 else Swal.fire('ผิดพลาด', res.message, 'error');
             });
         }
@@ -201,7 +198,7 @@
             const container = document.getElementById('unit-cards-container');
             container.innerHTML = `<div class="text-center py-10"><i class="fa-solid fa-spinner fa-spin text-4xl text-navy-800"></i></div>`;
             try {
-                const res = await fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify({ action: 'getLessonPlans', name: currentUser.name }) }).then(r => r.json());
+                const res = await wemApi({ action: 'getLessonPlans', name: currentUser.name });
                 if (res.status === 'success') uploadedData = res.data || {};
                 renderUnitCards();
             } catch (error) { renderUnitCards(); }
@@ -432,23 +429,20 @@
                 return;
             }
 
-            Swal.fire({ title: 'กำลังบันทึกและอัปโหลด...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+            showLoading('กำลังบันทึกและอัปโหลด...');
 
-            fetch(GAS_API_URL, {
-                method: 'POST',
-                body: JSON.stringify({
-                    action: 'uploadLessonPlan',
-                    name: currentUser.name,
-                    subject: subject,
-                    grade: grade,
-                    unit: unit, week: week, fileType: 'plan',
-                    base64: tempBase64Plan, 
-                    filename: "plan.pdf",
-                    unitName: unitName, lessonTitle: lessonTitle
-                })
-            }).then(r => r.json()).then(res => {
+            wemApi({
+                action: 'uploadLessonPlan',
+                name: currentUser.name,
+                subject: subject,
+                grade: grade,
+                unit: unit, week: week, fileType: 'plan',
+                base64: tempBase64Plan, 
+                filename: "plan.pdf",
+                unitName: unitName, lessonTitle: lessonTitle
+            }).then(res => {
                 if (res.status === 'success') {
-                    Swal.fire({ icon: 'success', title: 'สำเร็จ', timer: 1500, showConfirmButton: false });
+                    alertSuccess('สำเร็จ');
                     closePlanModal();
                     
                     uploadedData[`unit_${unit}_week_${week}_plan`] = res.fileUrl;
@@ -482,23 +476,20 @@
             const reader = new FileReader();
             // ส่งไปแบบมี Prefix เสมอ เพื่อให้ฝั่ง GAS ตัดออกเอง
             reader.onload = (ev) => { 
-                Swal.fire({ title: 'กำลังบันทึกและอัปโหลด...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+                showLoading('กำลังบันทึกและอัปโหลด...');
                 
-                fetch(GAS_API_URL, {
-                    method: 'POST',
-                    body: JSON.stringify({
-                        action: 'uploadLessonPlan',
-                        name: currentUser.name,
-                        subject: subject,
-                        grade: grade,
-                        unit: logUploadParams.unit, week: logUploadParams.week, fileType: 'log',
-                        base64: ev.target.result, 
-                        filename: "log.pdf",
-                        unitName: "", lessonTitle: ""
-                    })
-                }).then(r => r.json()).then(res => {
+                wemApi({
+                    action: 'uploadLessonPlan',
+                    name: currentUser.name,
+                    subject: subject,
+                    grade: grade,
+                    unit: logUploadParams.unit, week: logUploadParams.week, fileType: 'log',
+                    base64: ev.target.result, 
+                    filename: "log.pdf",
+                    unitName: "", lessonTitle: ""
+                }).then(res => {
                     if (res.status === 'success') {
-                        Swal.fire({ icon: 'success', title: 'สำเร็จ', timer: 1500, showConfirmButton: false });
+                        alertSuccess('สำเร็จ');
                         uploadedData[`unit_${logUploadParams.unit}_week_${logUploadParams.week}_log`] = res.fileUrl;
                         renderUnitCards();
                     } else Swal.fire('ผิดพลาด', res.message, 'error');

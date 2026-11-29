@@ -406,7 +406,7 @@
 
         async function fetchAllUsersForDropdown() {
             try {
-                const res = await fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify({ action: 'getAllUsers' }) }).then(r => r.json());
+                const res = await wemApi({ action: 'getAllUsers' });
                 if(res.status === 'success') { allUsers = res.users; }
             } catch (err) { console.error(err); }
         }
@@ -421,9 +421,7 @@
         // ================= LUNCH PLC =================
         async function fetchPLCPlanData() {
             try {
-                const res = await fetch(GAS_API_URL, {
-                    method: 'POST', body: JSON.stringify({ action: 'getPLCPlanLunch', grade: userGradePrefix })
-                }).then(r => r.json());
+                const res = await wemApi({ action: 'getPLCPlanLunch', grade: userGradePrefix });
                 if (res.status === 'success' && res.data) {
                     currentPLCPlan = res.data;
                     if (currentPLCPlan.pdfUrl) {
@@ -520,8 +518,7 @@
             if (!hasAtLeastOnePlan) { Swal.fire('ข้อมูลไม่ครบถ้วน', 'กรุณาระบุกำหนดการกิจกรรมอย่างน้อย 1 สัปดาห์', 'warning'); return; }
 
             showLoading('กำลังบันทึกและสร้าง PDF...\nกรุณารอสักครู่ (อาจใช้เวลา 5-10 วินาที)');
-            fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify({ action: 'savePLCPlanLunch', proposer: proposer, grade: grade, members: members, plans: plans }) })
-            .then(r => r.json()).then(res => {
+            wemApi({ action: 'savePLCPlanLunch', proposer: proposer, grade: grade, members: members, plans: plans }).then(res => {
                 if (res.status === 'success') {
                     Swal.fire({ icon: 'success', title: 'ส่งคำขอสำเร็จ', text: 'บันทึกและสร้าง PDF เรียบร้อยแล้ว', showConfirmButton: false, timer: 2000 }).then(async () => {
                         showLoading('กำลังอัปเดตข้อมูลล่าสุด...');
@@ -538,9 +535,7 @@
         // ================= OPEN CLASS PLC =================
         async function fetchPLCPlanOpenClass() {
             try {
-                const res = await fetch(GAS_API_URL, {
-                    method: 'POST', body: JSON.stringify({ action: 'getPLCPlanOpenClass', proposer: currentUser.name })
-                }).then(r => r.json());
+                const res = await wemApi({ action: 'getPLCPlanOpenClass', proposer: currentUser.name });
                 if (res.status === 'success' && res.data) {
                     currentPLCOpenClass = res.data;
                     if (currentPLCOpenClass.pdfUrl) {
@@ -677,8 +672,7 @@
             if (!hasAtLeastOneCycle) { Swal.fire('ข้อมูลไม่ครบถ้วน', 'กรุณาระบุกำหนดการกิจกรรมอย่างน้อย 1 วงรอบ', 'warning'); return; }
 
             showLoading('กำลังบันทึกและสร้าง PDF...\nกรุณารอสักครู่ (อาจใช้เวลา 5-10 วินาที)');
-            fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify({ action: 'savePLCPlanOpenClass', proposer: proposer, department: dept, members: members, cycles: cycles }) })
-            .then(r => r.json()).then(res => {
+            wemApi({ action: 'savePLCPlanOpenClass', proposer: proposer, department: dept, members: members, cycles: cycles }).then(res => {
                 if (res.status === 'success') {
                     Swal.fire({ icon: 'success', title: 'ส่งคำขอสำเร็จ', text: 'บันทึกและสร้าง PDF เรียบร้อยแล้ว', showConfirmButton: false, timer: 2000 }).then(async () => {
                         showLoading('กำลังอัปเดตข้อมูลล่าสุด...');
@@ -763,9 +757,7 @@
 
         async function fetchLogbookData() {
             try {
-                const res = await fetch(GAS_API_URL, {
-                    method: 'POST', body: JSON.stringify({ action: 'getPLCLogbookData', grade: userGradePrefix, department: myDepartment })
-                }).then(r => r.json());
+                const res = await wemApi({ action: 'getPLCLogbookData', grade: userGradePrefix, department: myDepartment });
                 if (res.status === 'success') {
                     allLogbooks.lunch = res.data.lunchLogbooks;
                     allLogbooks.ocPlans = res.data.openClassPlans;
@@ -969,9 +961,9 @@
                 return;
             }
 
-            fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify(payload) }).then(r=>r.json()).then(async res => {
+            wemApi(payload).then(async res => {
                 if(res.status === 'success') {
-                    Swal.fire({ icon:'success', title:'บันทึกสำเร็จ', showConfirmButton:false, timer:1500 });
+                    alertSuccess('บันทึกสำเร็จ');
                     closeModal('lunchLogbookModal');
                     await fetchLogbookData(); renderLogbookCards();
                 } else Swal.fire('ผิดพลาด', res.message, 'error');
@@ -1092,9 +1084,9 @@
                 }
             }
 
-            fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify(payload) }).then(r=>r.json()).then(async res => {
+            wemApi(payload).then(async res => {
                 if(res.status === 'success') {
-                    Swal.fire({ icon:'success', title:'บันทึกสำเร็จ', showConfirmButton:false, timer:1500 });
+                    alertSuccess('บันทึกสำเร็จ');
                     closeModal('ocLogbookModal');
                     await fetchLogbookData(); renderLogbookCards();
                 } else Swal.fire('ผิดพลาด', res.message, 'error');
@@ -1130,9 +1122,9 @@
                 }
             }
 
-            fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify(payload) }).then(r=>r.json()).then(async res => {
+            wemApi(payload).then(async res => {
                 if(res.status === 'success') {
-                    Swal.fire({ icon:'success', title:'บันทึกสำเร็จ', showConfirmButton:false, timer:1500 });
+                    alertSuccess('บันทึกสำเร็จ');
                     closeModal('ocLogbookModal');
                     await fetchLogbookData(); renderLogbookCards();
                 } else Swal.fire('ผิดพลาด', res.message, 'error');
@@ -1158,9 +1150,7 @@
             containerO.innerHTML = `<div class="text-center py-5"><i class="fa-solid fa-spinner fa-spin text-2xl text-indigo-600"></i><p class="text-sm mt-2 text-gray-500">กำลังโหลดข้อมูล...</p></div>`;
             
             try {
-                const res = await fetch(GAS_API_URL, {
-                    method: 'POST', body: JSON.stringify({ action: 'getAllPLCTrackingData' })
-                }).then(r => r.json());
+                const res = await wemApi({ action: 'getAllPLCTrackingData' });
                 
                 if (res.status === 'success') {
                     renderTrackingData(res.data);

@@ -98,10 +98,7 @@ function setupUserData() {
         async function fetchSiteVisitData() {
             const container = document.getElementById('cards-container');
             try {
-                const res = await fetch(GAS_API_URL, {
-                    method: 'POST', 
-                    body: JSON.stringify({ action: 'getSiteVisitData', teacherName: currentUser.name })
-                }).then(r => r.json());
+                const res = await wemApi({ action: 'getSiteVisitData', teacherName: currentUser.name });
 
                 if (res.status === 'success') {
                     renderCards(res.data);

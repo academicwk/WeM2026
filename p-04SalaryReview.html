@@ -123,7 +123,7 @@
 
         async function fetchAllUsers() {
             try {
-                const res = await fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify({ action: 'getAllUsers' }) }).then(r => r.json());
+                const res = await wemApi({ action: 'getAllUsers' });
                 if(res.status === 'success') { 
                     allUsers = res.users;
                     const select = document.getElementById('modal-user');
@@ -141,7 +141,7 @@
             const container = document.getElementById('salary-cards-container');
             container.innerHTML = `<div class="text-center py-10"><i class="fa-solid fa-circle-notch fa-spin text-4xl text-navy-800"></i></div>`;
             try {
-                const res = await fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify({ action: 'getSalaryReview' }) }).then(r => r.json());
+                const res = await wemApi({ action: 'getSalaryReview' });
                 if (res.status === 'success') {
                     salaryDataList = res.data || [];
                     renderCards();
@@ -262,12 +262,12 @@
                 Swal.fire('ลืมแนบไฟล์', 'กรุณาอัปโหลดไฟล์ผลการพิจารณา (PDF)', 'warning'); return;
             }
 
-            Swal.fire({ title: 'กำลังบันทึกและอัปโหลดไฟล์...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+            showLoading('กำลังบันทึกและอัปโหลดไฟล์...');
 
             try {
-                const res = await fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify(payload) }).then(r => r.json());
+                const res = await wemApi(payload);
                 if (res.status === 'success') {
-                    Swal.fire({ icon: 'success', title: 'บันทึกสำเร็จ', timer: 1500, showConfirmButton: false });
+                    alertSuccess('บันทึกสำเร็จ');
                     closeSalaryModal();
                     fetchSalaryData();
                 } else { Swal.fire('ผิดพลาด', res.message, 'error'); }
@@ -280,10 +280,9 @@
                 confirmButtonColor: '#ef4444', confirmButtonText: 'ลบเลย', cancelButtonText: 'ยกเลิก'
             }).then((result) => {
                 if (result.isConfirmed) {
-                    Swal.fire({ title: 'กำลังลบ...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-                    fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify({ action: 'deleteSalaryReview', id: id }) })
-                    .then(r => r.json()).then(res => {
-                        if (res.status === 'success') { Swal.fire({ icon: 'success', title: 'ลบสำเร็จ', timer: 1500, showConfirmButton: false }); fetchSalaryData(); } 
+                    showLoading('กำลังลบ...');
+                    wemApi({ action: 'deleteSalaryReview', id: id }).then(res => {
+                        if (res.status === 'success') { alertSuccess('ลบสำเร็จ'); fetchSalaryData(); } 
                         else Swal.fire('ผิดพลาด', res.message, 'error');
                     });
                 }

@@ -223,7 +223,7 @@
         async function fetchTestBankData() {
             const container = document.getElementById('exam-cards-container');
             try {
-                const res = await fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify({ action: 'getTestBank' }) }).then(r => r.json());
+                const res = await wemApi({ action: 'getTestBank' });
                 if (res.status === 'success') {
                     testBankData = res.data;
                     
@@ -259,9 +259,7 @@
                 document.getElementById('sys-answerkey-status-text').className = isOpen ? 'text-xs font-bold text-green-600 w-10' : 'text-xs font-bold text-red-600 w-10';
             }
             
-            fetch(GAS_API_URL, {
-                method: 'POST', body: JSON.stringify({ action: 'saveSetting', menuId: menuId, isEnabled: isOpen })
-            }).then(r=>r.json()).then(res => {
+            wemApi({ action: 'saveSetting', menuId: menuId, isEnabled: isOpen }).then(res => {
                 if(res.status === 'success') {
                     Swal.fire({ icon: 'success', title: 'อัปเดตสถานะสำเร็จ', timer: 1000, showConfirmButton: false, toast: true, position: 'top-end' });
                     fetchTestBankData(); 
@@ -592,14 +590,11 @@
                     b64 = b64.includes(',') ? b64.split(',')[1] : b64;
                     const cleanBase64 = b64.replace(/\s/g, '');
 
-                    fetch(GAS_API_URL, {
-                        method: 'POST',
-                        body: JSON.stringify({
-                            action: 'uploadTestBankFile', id: uploadExamId, teacherName: currentUser.name, base64: cleanBase64, filename: file.name, pageCount: pageCount
-                        })
-                    }).then(r => r.json()).then(res => {
+                    wemApi({
+                        action: 'uploadTestBankFile', id: uploadExamId, teacherName: currentUser.name, base64: cleanBase64, filename: file.name, pageCount: pageCount
+                    }).then(res => {
                         if(res.status === 'success') {
-                            Swal.fire({ icon: 'success', title: 'อัปโหลดสำเร็จ', timer: 1500, showConfirmButton: false });
+                            alertSuccess('อัปโหลดสำเร็จ');
                             fetchTestBankData();
                         } else Swal.fire('ผิดพลาด', res.message, 'error');
                     });
@@ -617,14 +612,11 @@
 
         function submitReview(id, status) {
             const comment = document.getElementById('comment-' + id).value;
-            Swal.fire({ title: 'กำลังบันทึกผลการกลั่นกรอง...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+            showLoading('กำลังบันทึกผลการกลั่นกรอง...');
             
-            fetch(GAS_API_URL, {
-                method: 'POST',
-                body: JSON.stringify({ action: 'reviewTestBank', id: id, reviewStatus: status, reviewComment: comment })
-            }).then(r => r.json()).then(res => {
+            wemApi({ action: 'reviewTestBank', id: id, reviewStatus: status, reviewComment: comment }).then(res => {
                 if(res.status === 'success') {
-                    Swal.fire({ icon: 'success', title: 'บันทึกสำเร็จ', timer: 1500, showConfirmButton: false });
+                    alertSuccess('บันทึกสำเร็จ');
                     fetchTestBankData();
                 } else Swal.fire('ผิดพลาด', res.message, 'error');
             });
@@ -689,14 +681,12 @@
                 return;
             }
 
-            Swal.fire({ title: 'กำลังบันทึกเฉลย...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+            showLoading('กำลังบันทึกเฉลย...');
             const ansJson = JSON.stringify(currentAnswers);
             
-            fetch(GAS_API_URL, {
-                method: 'POST', body: JSON.stringify({ action: 'saveAnswerKey', id: id, answerKeyJson: ansJson })
-            }).then(r=>r.json()).then(res => {
+            wemApi({ action: 'saveAnswerKey', id: id, answerKeyJson: ansJson }).then(res => {
                 if(res.status === 'success') {
-                    Swal.fire({ icon: 'success', title: 'บันทึกสำเร็จ', timer: 1500, showConfirmButton: false });
+                    alertSuccess('บันทึกสำเร็จ');
                     closeModal('answerModal');
                     fetchTestBankData(); 
                 } else Swal.fire('ผิดพลาด', res.message, 'error');

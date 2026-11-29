@@ -270,7 +270,7 @@
         async function fetchAllUsersForSettings() {
             if(allUsersList.length > 0) return;
             try {
-                const res = await fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify({ action: 'getAllUsers' }) }).then(r=>r.json());
+                const res = await wemApi({ action: 'getAllUsers' });
                 if(res.status === 'success') allUsersList = res.users;
             } catch(e) { console.error(e); }
         }
@@ -296,8 +296,7 @@
 
         async function fetchSettingsFromDatabase() {
             try {
-                const response = await fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify({ action: 'getSettings' }) });
-                const result = await response.json();
+                const result = await wemApi({ action: 'getSettings' });
                 if (result.status === 'success' && result.settings) {
                     localStorage.setItem('wem_sys_settings', JSON.stringify(result.settings));
                     applyMenuStates();
@@ -440,9 +439,7 @@
             localStorage.setItem('wem_sys_settings', JSON.stringify(savedSettings));
             applyMenuStates(); 
 
-            fetch(GAS_API_URL, {
-                method: 'POST', body: JSON.stringify({ action: 'saveSetting', menuId: 'sys_version', isEnabled: newVersion })
-            }).then(r => r.json()).then(res => {
+            wemApi({ action: 'saveSetting', menuId: 'sys_version', isEnabled: newVersion }).then(res => {
                 if(res.status === 'success') {
                     Swal.fire({ icon: 'success', title: 'อัปเดตเวอร์ชันสำเร็จ', timer: 1500, showConfirmButton: false, toast: true, position: 'top-end' });
                 }
@@ -455,9 +452,7 @@
             savedSettings[key] = value;
             localStorage.setItem('wem_sys_settings', JSON.stringify(savedSettings));
             
-            fetch(GAS_API_URL, {
-                method: 'POST', body: JSON.stringify({ action: 'saveSetting', menuId: key, isEnabled: value })
-            }).then(r=>r.json()).then(res => {
+            wemApi({ action: 'saveSetting', menuId: key, isEnabled: value }).then(res => {
                 if(res.status === 'success') {
                     Swal.fire({ icon: 'success', title: 'บันทึกรายชื่อสำเร็จ', timer: 1000, showConfirmButton: false, toast: true, position: 'top-end' });
                 }
@@ -470,9 +465,7 @@
             localStorage.setItem('wem_sys_settings', JSON.stringify(savedSettings));
             applyMenuStates(); 
 
-            fetch(GAS_API_URL, {
-                method: 'POST', body: JSON.stringify({ action: 'saveSetting', menuId: id, isEnabled: state })
-            }).catch(err => console.error(err));
+            wemApi({ action: 'saveSetting', menuId: id, isEnabled: state }).catch(err => console.error(err));
         }
 
         function closeSettingsModal() { document.getElementById('settingsModal').classList.add('hidden'); }
@@ -483,8 +476,7 @@
             container.innerHTML = '<div class="col-span-full text-center py-10"><i class="fa-solid fa-spinner fa-spin text-4xl text-navy-800"></i><p class="mt-4 font-medium text-gray-600">กำลังโหลดข้อมูลผู้ใช้งาน...</p></div>';
 
             try {
-                const response = await fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify({ action: 'getAllUsers' }) });
-                const result = await response.json();
+                const result = await wemApi({ action: 'getAllUsers' });
                 if (result.status === 'success') { renderUserCards(result.users); filterUserCards(); }
                 else { container.innerHTML = `<p class="col-span-full text-center text-red-500 py-10">${result.message || 'ไม่สามารถดึงข้อมูลได้'}</p>`; }
             } catch (error) { container.innerHTML = '<p class="col-span-full text-center text-red-500 py-10">เกิดข้อผิดพลาดในการดึงข้อมูล</p>'; }
@@ -591,11 +583,11 @@
                 showCancelButton: true, confirmButtonText: 'ลบ', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#dc2626'
             }).then(async (choice) => {
                 if (!choice.isConfirmed) return;
-                Swal.fire({ title: 'กำลังลบ...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+                showLoading('กำลังลบ...');
                 try {
-                    const res = await fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify({ action: 'deleteUser', id: u.id }) }).then(r => r.json());
+                    const res = await wemApi({ action: 'deleteUser', id: u.id });
                     if (res.status === 'success') {
-                        Swal.fire({ icon: 'success', title: 'ลบเรียบร้อย', timer: 1500, showConfirmButton: false });
+                        alertSuccess('ลบเรียบร้อย');
                         openUserSettingsModal();
                     } else { Swal.fire('ข้อผิดพลาด', res.message, 'error'); }
                 } catch (err) { Swal.fire('ข้อผิดพลาด', 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้', 'error'); }
@@ -617,13 +609,12 @@
                 room: document.getElementById('edit-room').value
             };
 
-            Swal.fire({ title: 'กำลังบันทึกข้อมูล...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+            showLoading('กำลังบันทึกข้อมูล...');
 
-            fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify(data) })
-            .then(res => res.json())
+            wemApi(data)
             .then(res => {
                 if(res.status === 'success') {
-                    Swal.fire({ icon: 'success', title: 'บันทึกสำเร็จ', timer: 1500, showConfirmButton: false });
+                    alertSuccess('บันทึกสำเร็จ');
                     closeEditUserModal();
                     
                     const myUser = JSON.parse(localStorage.getItem('wem_user'));
@@ -671,8 +662,7 @@
             const oldSrc = imgElement.src;
             imgElement.src = "https://i.gifer.com/ZKZg.gif"; 
 
-            fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify({ action: 'uploadImage', id: userId, base64: base64, filename: filename }) })
-            .then(res => res.json()).then(res => {
+            wemApi({ action: 'uploadImage', id: userId, base64: base64, filename: filename }).then(res => {
                 if(res.status === 'success') {
                     imgElement.src = res.imageUrl; 
                     Swal.fire({ icon: 'success', title: 'อัปเดตรูปโปรไฟล์สำเร็จ', timer: 1500, showConfirmButton: false, toast: true, position: 'top-end' });
@@ -701,7 +691,7 @@ async function openTeacherDashboardModal() {
                 // สมมติใช้ตัวแปร defaultYear = 2569 ที่ตั้งไว้ในหน้าเว็บมาดึงข้อมูล
                 const targetYear = typeof defaultYear !== 'undefined' ? defaultYear : 2569;
                 
-                const res = await fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify({ action: 'getTeacherDashboard', year: targetYear }) }).then(r => r.json());
+                const res = await wemApi({ action: 'getTeacherDashboard', year: targetYear });
                 if (res.status === 'success') {
                     renderDashboardCards(res.data);
                 } else {

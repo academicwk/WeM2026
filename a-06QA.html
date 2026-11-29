@@ -497,7 +497,7 @@
                 return;
             }
 
-            Swal.fire({ title: 'กำลังบันทึกข้อมูล...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+            showLoading('กำลังบันทึกข้อมูล...');
 
             const payload = {
                 action: 'savePreQA',
@@ -507,12 +507,9 @@
                 selections: selectedPreQA
             };
 
-            fetch(GAS_API_URL, {
-                method: 'POST',
-                body: JSON.stringify(payload)
-            }).then(r => r.json()).then(res => {
+            wemApi(payload).then(res => {
                 if (res.status === 'success') {
-                    Swal.fire({ icon: 'success', title: 'บันทึกสำเร็จ', showConfirmButton: false, timer: 1500 }).then(() => {
+                    alertSuccess('บันทึกสำเร็จ').then(() => {
                         toggleSection('pre-iqa-container', 'icon-pre-iqa'); // ปิดหน้าต่างเมื่อบันทึกเสร็จ
                     });
                 } else {
