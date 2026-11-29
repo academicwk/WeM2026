@@ -1,7 +1,7 @@
 # ==========================================
 # ส่งโค้ดในโฟลเดอร์ gas/ เข้า Google Apps Script อัตโนมัติ
 # ทำงานเมื่อ: merge เข้า main แล้วมีไฟล์ใน gas/ เปลี่ยน หรือกดรันเองที่แท็บ Actions
-# ขั้นตอน: รันชุดทดสอบ → ตรวจไฟล์ → clasp push → อัปเดต deployment เดิม (URL เดิม)
+# ขั้นตอน: รันชุดทดสอบ → ตรวจไฟล์ → clasp push → ตรวจว่าโค้ดตรงกัน → อัปเดต deployment เดิม (URL เดิม)
 # ต้องมี secret ชื่อ CLASPRC_JSON (เนื้อหาไฟล์ .clasprc.json จากคำสั่ง clasp login)
 # ==========================================
 name: Deploy Apps Script
@@ -49,7 +49,8 @@ jobs:
         run: |
           mkdir -p /tmp/remote
           echo "{\"scriptId\":\"$SCRIPT_ID\",\"rootDir\":\".\"}" > /tmp/remote/.clasp.json
-          (cd /tmp/remote && clasp pull)
+          (cd /tmp/remote && clasp pull 2>&1 | tee /tmp/pull.log)
+          if grep -qiE "error|failed|could not|not logged" /tmp/pull.log; then echo "::error::clasp pull ล้มเหลว: $(tr '\n' ' ' < /tmp/pull.log | cut -c1-400)"; exit 1; fi
           node scripts/gas-preflight.js /tmp/remote gas
 
       - name: ส่งโค้ดเข้า Apps Script
@@ -57,8 +58,20 @@ jobs:
         run: |
           echo "{\"scriptId\":\"$SCRIPT_ID\",\"rootDir\":\".\"}" > .clasp.json
           printf '**/*.md\n' > .claspignore
-          clasp push --force
+          clasp push --force 2>&1 | tee /tmp/push.log
+          echo "::notice::clasp push: $(tr '\n' ' ' < /tmp/push.log | cut -c1-600)"
+          if grep -qiE "error|failed|could not|not logged" /tmp/push.log; then echo "::error::clasp push ล้มเหลว"; exit 1; fi
+
+      - name: ตรวจว่าโค้ดใน Apps Script ตรงกับ GitHub
+        run: |
+          mkdir -p /tmp/verify
+          echo "{\"scriptId\":\"$SCRIPT_ID\",\"rootDir\":\".\"}" > /tmp/verify/.clasp.json
+          (cd /tmp/verify && clasp pull > /dev/null 2>&1)
+          node scripts/gas-verify.js /tmp/verify gas
 
       - name: อัปเดต deployment เดิม (URL ไม่เปลี่ยน)
         working-directory: gas
-        run: clasp deploy --deploymentId "$DEPLOYMENT_ID" --description "GitHub ${GITHUB_SHA::7}"
+        run: |
+          clasp deploy --deploymentId "$DEPLOYMENT_ID" --description "GitHub ${GITHUB_SHA::7}" 2>&1 | tee /tmp/deploy.log
+          echo "::notice::clasp deploy: $(tr '\n' ' ' < /tmp/deploy.log | cut -c1-300)"
+          if grep -qiE "error|failed|could not" /tmp/deploy.log; then echo "::error::clasp deploy ล้มเหลว"; exit 1; fi
