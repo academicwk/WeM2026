@@ -76,7 +76,7 @@
             <!-- <div class="max-w-6xl mx-auto mb-8">
                 <h3 class="text-lg font-bold text-navy-900 mb-3 border-b-2 border-gold-400 pb-1 inline-block"><i class="fa-solid fa-chart-line mr-2 text-gold-500"></i>Dashboard ภาพรวมคลังข้อสอบ</h3>
                 <div id="dashboard-content" class="space-y-4">
-                    <div class="text-center py-5 text-gray-500 font-bold bg-white rounded-xl border border-slate-200"><i class="fa-solid fa-spinner fa-spin text-2xl mb-2"></i><br>กำลังคำนวณข้อมูล...</div>
+                    <div class="text-center py-5 text-gray-500 font-bold bg-white rounded-xl border border-slate-200"><span class="wem-dots mb-2" role="status" aria-label="กำลังโหลด"><span></span><span></span><span></span></span><br>กำลังคำนวณข้อมูล...</div>
                 </div>
             </div> -->
             
@@ -139,7 +139,7 @@
                 </div>
 
                 <div id="exam-cards-container" class="space-y-4 pb-10">
-                    <div class="text-center py-10 text-gray-500 font-bold bg-white rounded-xl border"><i class="fa-solid fa-spinner fa-spin text-3xl mb-3"></i><br>กำลังโหลดข้อมูล...</div>
+                    <div class="text-center py-10 text-gray-500 font-bold bg-white rounded-xl border"><span class="wem-dots mb-3" role="status" aria-label="กำลังโหลด"><span></span><span></span><span></span></span><br>กำลังโหลดข้อมูล...</div>
                 </div>
             </div>
 
@@ -577,7 +577,7 @@
             if (!file) return;
             if (file.type !== "application/pdf") { Swal.fire('ผิดพลาด', 'ต้องเป็นไฟล์ PDF เท่านั้น', 'error'); return; }
 
-            Swal.fire({ title: 'กำลังประมวลผลไฟล์...', text: 'กำลังนับหน้าและเตรียมอัปโหลด', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+            showLoading('กำลังประมวลผลไฟล์...', 'กำลังนับหน้าและเตรียมอัปโหลด');
 
             try {
                 const arrayBuffer = await file.arrayBuffer();

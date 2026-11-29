@@ -6,6 +6,7 @@
 //   - การตั้งค่าธีม Tailwind และชื่อหน้า
 //   - คำขอที่ส่งไป Apps Script (ลำดับ + ข้อมูล)
 //   - ข้อความแจ้งเตือน (SweetAlert) ที่แสดง
+//   (ตัวแสดงกำลังโหลดทุกแบบนับเป็นแบบเดียวกัน เทียบเฉพาะข้อความ เพื่อให้เปลี่ยนรูปแบบกำลังโหลดได้)
 //   - การทำงานที่กดได้ (scenarios) เช่น บันทึก ลบ เปิด/ปิด sidebar
 // ต้องมี Google Chrome และ Node 22 ขึ้นไป
 // ==========================================
@@ -75,7 +76,7 @@ function startServer(root, port) {
 
 // ไลบรารีจาก CDN (เครื่องทดสอบไม่มีอินเทอร์เน็ต) แทนด้วยตัวจำลองที่บันทึกการเรียกใช้
 const STUBS = {
-  sweetalert2: `window.__swal=[];window.Swal={fire(a,b,c){const o=typeof a==='object'?a:{title:a,text:b,icon:c};const s=JSON.parse(JSON.stringify(o,(k,v)=>typeof v==="function"?"[fn]":v));window.__swal.push(Object.keys(s).sort().reduce((a,k)=>(a[k]=s[k],a),{}));if(o.didOpen)try{o.didOpen()}catch(e){};return Promise.resolve({isConfirmed:true,value:true});},showLoading(){window.__swal.push('showLoading')},close(){window.__swal.push('close')},isVisible(){return false},getPopup(){return document.body}};`,
+  sweetalert2: `window.__swal=[];window.Swal={fire(a,b,c){let o=typeof a==='object'?a:{title:a,text:b,icon:c};const dm=typeof o.html==='string'&&o.html.match(/wem-dots[\\s\\S]*?<\\/span><\\/span><\\/div>(?:<div[^>]*>([\\s\\S]*)<\\/div>)?$/);if(dm||(o.didOpen&&String(o.didOpen).includes('showLoading'))){o={loading:o.title,detail:dm?(dm[1]||''):(o.html||o.text||'')};}const s=JSON.parse(JSON.stringify(o,(k,v)=>typeof v==="function"?"[fn]":v));window.__swal.push(Object.keys(s).sort().reduce((a,k)=>(a[k]=s[k],a),{}));if(o.didOpen)try{o.didOpen()}catch(e){};return Promise.resolve({isConfirmed:true,value:true});},showLoading(){},close(){window.__swal.push('close')},isVisible(){return false},getPopup(){return document.body}};`,
   tailwindcss: 'window.tailwind={};',
   'chart.js': 'window.Chart=function(){this.destroy=function(){}};Chart.register=function(){};',
   'chartjs-plugin-datalabels': 'window.ChartDataLabels={};',
@@ -137,8 +138,8 @@ async function main() {
   const sleep = ms => new Promise(r => setTimeout(r, ms));
 
   // บันทึกสถานะหน้า: DOM (ตัดนาฬิกาออก), ธีม, ชื่อหน้า, การแจ้งเตือน
-  const SNAP = `(() => { const c = document.body.cloneNode(true); c.querySelectorAll('script').forEach(s => s.remove()); const clk = c.querySelector('#current-date'); if (clk) clk.textContent = '[clock]';
-    return { title: document.title, url: location.pathname.split('/').pop(), theme: JSON.stringify((window.tailwind||{}).config||null), body: c.innerHTML.replace(/\\s+/g,' '), swal: window.__swal || [] }; })()`;
+  const SNAP = `(() => { const c = document.body.cloneNode(true); c.querySelectorAll('script').forEach(s => s.remove()); c.querySelectorAll('i.fa-spinner, span.wem-dots').forEach(e => e.replaceWith('[loading]')); const clk = c.querySelector('#current-date'); if (clk) clk.textContent = '[clock]';
+    return { title: document.title, url: location.pathname.split('/').pop(), theme: JSON.stringify((window.tailwind||{}).config||null), body: c.innerHTML.replace(/<i class="fa-solid fa-spinner[^>]*><\\/i>|<span class="wem-dots[^"]*"[^>]*><span><\\/span><span><\\/span><span><\\/span><\\/span>/g,'[loading]').replace(/\\s+/g,' '), swal: window.__swal || [] }; })()`;
 
   async function capture(srv, page, user) {
     srv.state.reset();
