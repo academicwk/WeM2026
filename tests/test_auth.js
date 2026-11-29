@@ -37,21 +37,23 @@ t('token ปลอม/ถูกแก้ไข ใช้ไม่ได้', () 
   assert.strictEqual(e.call('getAllUsers', { token: 'abc' }).code, 'AUTH');
 });
 
-t('setupSecurity: เข้ารหัสรหัสผ่านทุกคน + ใส่ Role ตามรายชื่อ', () => {
-  const e = fresh(); e.api.setupSecurity();
+t('setupSecurity: ไม่แตะรหัสผ่าน (ระบบอื่นใช้ร่วม) + ใส่ Role ตามรายชื่อ', () => {
+  const e = fresh(); const passBefore = e.users.rows.map(r => r[3]); e.api.setupSecurity();
   const rows = e.users.rows;
   assert.strictEqual(rows[0][8], 'Role');
-  rows.slice(1).forEach(r => assert.ok(String(r[3]).startsWith('sha256$')));
+  assert.deepStrictEqual(rows.map(r => r[3]), passBefore, 'รหัสผ่านต้องคงเดิม');
   assert.strictEqual(rows[1][8], 'admin'); assert.strictEqual(rows[2][8], 'salary'); assert.ok(!rows[3][8]);
   const before = rows.map(r => r.slice()); e.api.setupSecurity();
   assert.deepStrictEqual(e.users.rows, before, 'รันซ้ำต้องไม่เปลี่ยนอะไร');
 });
 
-t('login ได้ทั้งรหัสเดิมแบบตัวเลข และหลังเข้ารหัส; รหัสผิดเข้าไม่ได้', () => {
+t('login ด้วยรหัสปกติได้ และไม่แปลงรหัสในชีต; รหัสแบบเข้ารหัสที่หลงเหลือยังใช้ได้; รหัสผิดเข้าไม่ได้', () => {
   const e = fresh();
   const r = e.login('peerasin', '1234');       // ยังไม่รัน setup: รหัสเดิมเป็นตัวเลข 1234
   assert.strictEqual(r.status, 'success');
-  assert.ok(String(e.users.rows[1][3]).startsWith('sha256$'), 'ต้องเข้ารหัสทันทีหลัง login');
+  assert.strictEqual(String(e.users.rows[1][3]), '1234', 'ต้องไม่แปลงรหัสผ่านในชีต');
+  e.users.rows[2][3] = e.api.hashPassword_('5678');
+  assert.strictEqual(e.login(String(e.users.rows[2][2]), '5678').status, 'success', 'รหัสแบบเข้ารหัสเดิมยังเข้าได้');
   assert.strictEqual(e.login('peerasin', '1234').status, 'success');
   assert.strictEqual(e.login('peerasin', 'wrong').status, 'error');
   assert.strictEqual(e.login('nobody', '1234').status, 'error');
@@ -110,13 +112,13 @@ t('แอดมินกำหนดสิทธิ์ได้ แต่ถอ�
   assert.deepStrictEqual(e.login('teacher', 'pass').userData.roles, ['plc']);
 });
 
-t('เพิ่มผู้ใช้ใหม่ (รหัสถูกเข้ารหัส, id ต่อเลข) และกัน Username ซ้ำ', () => {
+t('เพิ่มผู้ใช้ใหม่ (รหัสเป็นข้อความปกติ, id ต่อเลข) และกัน Username ซ้ำ', () => {
   const e = fresh(); e.api.setupSecurity();
   const aTok = e.login('peerasin', '1234').userData.token;
   const r = e.call('addUser', { token: aTok, name: 'ครูใหม่', username: 'newbie', password: 'hello', roles: ['salary'] });
   assert.strictEqual(r.status, 'success'); assert.strictEqual(r.id, 4);
   const row = e.users.rows[4];
-  assert.strictEqual(row[2], 'newbie'); assert.ok(String(row[3]).startsWith('sha256$')); assert.strictEqual(row[8], 'salary');
+  assert.strictEqual(row[2], 'newbie'); assert.strictEqual(String(row[3]), 'hello'); assert.strictEqual(row[8], 'salary');
   assert.strictEqual(e.call('addUser', { token: aTok, name: 'x', username: 'NEWBIE', password: 'y' }).status, 'error');
   assert.strictEqual(e.call('addUser', { token: aTok, name: 'x', username: 'z' }).status, 'error', 'ต้องมีรหัสผ่าน');
   assert.strictEqual(e.login('newbie', 'hello').status, 'success');

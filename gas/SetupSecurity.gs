@@ -4,9 +4,9 @@
 // วิธีใช้: เลือกฟังก์ชัน setupSecurity ที่แถบด้านบน แล้วกด "เรียกใช้"
 // สิ่งที่ฟังก์ชันนี้ทำ:
 //   1. เพิ่มคอลัมน์ Role ในชีต Users (ถ้ายังไม่มี) และกำหนดสิทธิ์เริ่มต้นตาม INITIAL_ROLES
-//   2. เข้ารหัสรหัสผ่านทุกคนที่ยังเป็นตัวอักษรธรรมดา
-//   3. สร้างกุญแจลับสำหรับออก token
-// รันซ้ำได้ ไม่เกิดผลเสีย (รหัสที่เข้ารหัสแล้วจะไม่ถูกแตะ และไม่ทับสิทธิ์ที่มีอยู่แล้ว)
+//   2. สร้างกุญแจลับสำหรับออก token
+//   (ไม่เข้ารหัสรหัสผ่าน เพราะระบบอื่นของโรงเรียนอ่านคอลัมน์ Password แบบข้อความปกติ)
+// รันซ้ำได้ ไม่เกิดผลเสีย (ไม่ทับสิทธิ์ที่มีอยู่แล้ว)
 // ==========================================
 
 // สิทธิ์เริ่มต้น อ้างอิงจากรายชื่อที่เคยเขียนไว้ในหน้าเว็บแต่ละหน้า
@@ -22,15 +22,11 @@ function setupSecurity() {
   const ss = SpreadsheetApp.openById(SHEET_ID);
   const info = getUserSheetInfo(ss);
   const colRole = ensureUserColumn_(info, 'Role');
-  let hashed = 0, rolesSet = 0;
+  let rolesSet = 0;
 
   for (let i = 1; i < info.dataRange.length; i++) {
     const row = i + 1;
-    const pass = info.dataRange[i][info.colPass];
-    if (pass !== '' && pass !== null && !isHashedPassword_(pass)) {
-      info.sheet.getRange(row, info.colPass + 1).setValue(hashPassword_(pass));
-      hashed++;
-    }
+    // ไม่เข้ารหัสรหัสผ่านแล้ว: ระบบอื่นของโรงเรียนอ่านคอลัมน์ Password แบบข้อความปกติ
     const name = String(info.dataRange[i][info.colName]).trim();
     const currentRole = info.dataRange[i][colRole];
     if (INITIAL_ROLES[name] && (currentRole === undefined || String(currentRole).trim() === '')) {
@@ -39,7 +35,7 @@ function setupSecurity() {
     }
   }
   getSecret_();
-  Logger.log('เข้ารหัสรหัสผ่าน ' + hashed + ' คน, กำหนดสิทธิ์ ' + rolesSet + ' คน เรียบร้อย');
+  Logger.log('กำหนดสิทธิ์ ' + rolesSet + ' คน เรียบร้อย');
 }
 
 // ใช้กรณีฉุกเฉิน: ทำให้ token ทุกใบใช้ไม่ได้ ทุกคนต้องเข้าสู่ระบบใหม่

@@ -107,7 +107,7 @@ const STUB_SWAL = `window.__swal=[];window.Swal={fire(o){window.__swal.push(type
     await evalJs(`openAddUserModal();document.getElementById('edit-name').value='ครูใหม่ ทดลอง';document.getElementById('edit-username').value='newbie';document.getElementById('edit-password').value='hello123';document.querySelector('.edit-role[value=plc]').checked=true;document.getElementById('editUserForm').requestSubmit();`);
     await sleep(1200);
     const newRow = sheets.Users.rows.find(r => r[2] === 'newbie');
-    check('เพิ่มผู้ใช้ใหม่ลงชีต พร้อมรหัสเข้ารหัสและสิทธิ์ plc', newRow && String(newRow[3]).startsWith('sha256$') && newRow[8] === 'plc', JSON.stringify(newRow));
+    check('เพิ่มผู้ใช้ใหม่ลงชีต พร้อมรหัสผ่านข้อความปกติและสิทธิ์ plc', newRow && String(newRow[3]) === 'hello123' && newRow[8] === 'plc', JSON.stringify(newRow));
     check('การ์ดรีเฟรชเป็น 4 ใบ', (await evalJs(`document.querySelectorAll('.user-card').length`)) === 4);
 
     // แก้ไขโดยไม่ใส่รหัส → รหัสเดิมยังใช้ได้
