@@ -9,9 +9,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="js/wem-api.js"></script>
-    <script>
-        tailwind.config = { theme: { extend: { fontFamily: { sans: ['Sarabun', 'sans-serif'] }, colors: { navy: { 800: '#1e3a8a', 900: '#0f172a' }, gold: { 400: '#fbbf24', 500: '#f59e0b' } } } } }
-    </script>
+    <script src="js/wem-common.js"></script>
 </head>
 <body class="bg-slate-100 font-sans antialiased text-gray-800 flex h-screen overflow-hidden">
 
@@ -262,7 +260,6 @@
     </div>
     
     <script>
-const GAS_API_URL = "https://script.google.com/macros/s/AKfycbzps4XSEOdv9oCOAhiC8K5DAs-p29M9KFzhHEGebcS8W7kYUxaHzoVvKt3Xg9cRXkVU/exec";
         const DEFAULT_PROFILE_IMG = "https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png";
         let currentUser = null;
         let currentUploadingUserId = null;
@@ -273,51 +270,20 @@ const GAS_API_URL = "https://script.google.com/macros/s/AKfycbzps4XSEOdv9oCOAhiC
         async function fetchAllUsersForSettings() {
             if(allUsersList.length > 0) return;
             try {
-                const res = await fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify({ action: 'getAllUsers' }) }).then(r=>r.json());
+                const res = await wemApi({ action: 'getAllUsers' });
                 if(res.status === 'success') allUsersList = res.users;
             } catch(e) { console.error(e); }
         }
 
-        async function loadSidebarComponent() {
-            try {
-                const response = await fetch('sidebar.html');
-                const html = await response.text();
-                document.getElementById('sidebar-container').innerHTML = html;
-            } catch (error) { console.error('Error loading sidebar:', error); }
-        }
 
         function setupUserData() {
-            const userData = localStorage.getItem('wem_user');
-            if (!userData) { window.location.href = "index.html"; return; }
-
-            currentUser = JSON.parse(userData);
-            const fullName = currentUser.name || "";
-            const nameParts = fullName.split(" ");
-            
-            document.getElementById('display-firstname').textContent = nameParts[0] || "ไม่ระบุชื่อ";
-            document.getElementById('display-lastname').textContent = nameParts.slice(1).join(" ") || ""; 
-            document.getElementById('display-position').textContent = currentUser.position || "-";
-            document.getElementById('display-group').textContent = currentUser.group || "-";
-            document.getElementById('display-room').textContent = currentUser.room || "-";
-
-            const sidebarImg = document.getElementById('sidebar-user-img');
-            const sidebarIcon = document.getElementById('sidebar-user-icon');
-            if (currentUser.image && currentUser.image.trim() !== "") {
-                sidebarImg.src = currentUser.image;
-                sidebarImg.classList.remove('hidden');
-                sidebarIcon.classList.add('hidden');
-            }
+            currentUser = initUserProfile();
+            if (!currentUser) return;
 
             if (wemSession.hasRole('admin')) { // สิทธิ์มาจากคอลัมน์ Role ในชีต Users
                 document.getElementById('btn-settings').classList.replace('hidden', 'flex');
                 document.getElementById('btn-user-settings').classList.replace('hidden', 'flex');
             }
-
-            setInterval(() => {
-                const now = new Date();
-                const clockElement = document.getElementById('current-date');
-                if (clockElement) clockElement.textContent = `${now.toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' })} | ${now.toLocaleTimeString('th-TH')}`;
-            }, 1000);
         }
 
         document.addEventListener("DOMContentLoaded", async () => {
@@ -327,27 +293,10 @@ const GAS_API_URL = "https://script.google.com/macros/s/AKfycbzps4XSEOdv9oCOAhiC
             applyMenuStates();
         });
 
-        function toggleSidebar() {
-            document.getElementById('sidebar').classList.toggle('-translate-x-full');
-            document.getElementById('sidebarOverlay').classList.toggle('hidden');
-        }
-        function closeSidebarMobile() {
-            const sidebar = document.getElementById('sidebar');
-            const overlay = document.getElementById('sidebarOverlay');
-            if (sidebar && !sidebar.classList.contains('-translate-x-full') && window.innerWidth < 768) {
-                sidebar.classList.add('-translate-x-full');
-                if(overlay) overlay.classList.add('hidden');
-            }
-        }
-        function handleLogout() {
-            localStorage.removeItem('wem_user');
-            window.location.href = "index.html";
-        }
 
         async function fetchSettingsFromDatabase() {
             try {
-                const response = await fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify({ action: 'getSettings' }) });
-                const result = await response.json();
+                const result = await wemApi({ action: 'getSettings' });
                 if (result.status === 'success' && result.settings) {
                     localStorage.setItem('wem_sys_settings', JSON.stringify(result.settings));
                     applyMenuStates();
@@ -355,24 +304,6 @@ const GAS_API_URL = "https://script.google.com/macros/s/AKfycbzps4XSEOdv9oCOAhiC
             } catch (error) { console.error("โหลดการตั้งค่าล้มเหลว:", error); }
         }
 
-        function applyMenuStates() {
-            const savedSettings = JSON.parse(localStorage.getItem('wem_sys_settings')) || {};
-            
-            const menuLinks = document.querySelectorAll('a[id^="menu-"]');
-            menuLinks.forEach(link => {
-                const id = link.id;
-                const isEnabled = savedSettings[id] !== false;
-                if (!isEnabled) {
-                    link.classList.add('opacity-40', 'pointer-events-none', 'grayscale');
-                } else {
-                    link.classList.remove('opacity-40', 'pointer-events-none', 'grayscale');
-                }
-            });
-
-            const version = savedSettings['sys_version'] || '2.0.1';
-            const versionDisplay = document.getElementById('sidebar-version-display');
-            if(versionDisplay) versionDisplay.textContent = `WeM System Version ${version}`;
-        }
 
        async function openSettingsModal() {
             const modal = document.getElementById('settingsModal');
@@ -508,9 +439,7 @@ const GAS_API_URL = "https://script.google.com/macros/s/AKfycbzps4XSEOdv9oCOAhiC
             localStorage.setItem('wem_sys_settings', JSON.stringify(savedSettings));
             applyMenuStates(); 
 
-            fetch(GAS_API_URL, {
-                method: 'POST', body: JSON.stringify({ action: 'saveSetting', menuId: 'sys_version', isEnabled: newVersion })
-            }).then(r => r.json()).then(res => {
+            wemApi({ action: 'saveSetting', menuId: 'sys_version', isEnabled: newVersion }).then(res => {
                 if(res.status === 'success') {
                     Swal.fire({ icon: 'success', title: 'อัปเดตเวอร์ชันสำเร็จ', timer: 1500, showConfirmButton: false, toast: true, position: 'top-end' });
                 }
@@ -523,9 +452,7 @@ const GAS_API_URL = "https://script.google.com/macros/s/AKfycbzps4XSEOdv9oCOAhiC
             savedSettings[key] = value;
             localStorage.setItem('wem_sys_settings', JSON.stringify(savedSettings));
             
-            fetch(GAS_API_URL, {
-                method: 'POST', body: JSON.stringify({ action: 'saveSetting', menuId: key, isEnabled: value })
-            }).then(r=>r.json()).then(res => {
+            wemApi({ action: 'saveSetting', menuId: key, isEnabled: value }).then(res => {
                 if(res.status === 'success') {
                     Swal.fire({ icon: 'success', title: 'บันทึกรายชื่อสำเร็จ', timer: 1000, showConfirmButton: false, toast: true, position: 'top-end' });
                 }
@@ -538,9 +465,7 @@ const GAS_API_URL = "https://script.google.com/macros/s/AKfycbzps4XSEOdv9oCOAhiC
             localStorage.setItem('wem_sys_settings', JSON.stringify(savedSettings));
             applyMenuStates(); 
 
-            fetch(GAS_API_URL, {
-                method: 'POST', body: JSON.stringify({ action: 'saveSetting', menuId: id, isEnabled: state })
-            }).catch(err => console.error(err));
+            wemApi({ action: 'saveSetting', menuId: id, isEnabled: state }).catch(err => console.error(err));
         }
 
         function closeSettingsModal() { document.getElementById('settingsModal').classList.add('hidden'); }
@@ -551,8 +476,7 @@ const GAS_API_URL = "https://script.google.com/macros/s/AKfycbzps4XSEOdv9oCOAhiC
             container.innerHTML = '<div class="col-span-full text-center py-10"><i class="fa-solid fa-spinner fa-spin text-4xl text-navy-800"></i><p class="mt-4 font-medium text-gray-600">กำลังโหลดข้อมูลผู้ใช้งาน...</p></div>';
 
             try {
-                const response = await fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify({ action: 'getAllUsers' }) });
-                const result = await response.json();
+                const result = await wemApi({ action: 'getAllUsers' });
                 if (result.status === 'success') { renderUserCards(result.users); filterUserCards(); }
                 else { container.innerHTML = `<p class="col-span-full text-center text-red-500 py-10">${result.message || 'ไม่สามารถดึงข้อมูลได้'}</p>`; }
             } catch (error) { container.innerHTML = '<p class="col-span-full text-center text-red-500 py-10">เกิดข้อผิดพลาดในการดึงข้อมูล</p>'; }
@@ -659,11 +583,11 @@ const GAS_API_URL = "https://script.google.com/macros/s/AKfycbzps4XSEOdv9oCOAhiC
                 showCancelButton: true, confirmButtonText: 'ลบ', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#dc2626'
             }).then(async (choice) => {
                 if (!choice.isConfirmed) return;
-                Swal.fire({ title: 'กำลังลบ...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+                showLoading('กำลังลบ...');
                 try {
-                    const res = await fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify({ action: 'deleteUser', id: u.id }) }).then(r => r.json());
+                    const res = await wemApi({ action: 'deleteUser', id: u.id });
                     if (res.status === 'success') {
-                        Swal.fire({ icon: 'success', title: 'ลบเรียบร้อย', timer: 1500, showConfirmButton: false });
+                        alertSuccess('ลบเรียบร้อย');
                         openUserSettingsModal();
                     } else { Swal.fire('ข้อผิดพลาด', res.message, 'error'); }
                 } catch (err) { Swal.fire('ข้อผิดพลาด', 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้', 'error'); }
@@ -685,13 +609,12 @@ const GAS_API_URL = "https://script.google.com/macros/s/AKfycbzps4XSEOdv9oCOAhiC
                 room: document.getElementById('edit-room').value
             };
 
-            Swal.fire({ title: 'กำลังบันทึกข้อมูล...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+            showLoading('กำลังบันทึกข้อมูล...');
 
-            fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify(data) })
-            .then(res => res.json())
+            wemApi(data)
             .then(res => {
                 if(res.status === 'success') {
-                    Swal.fire({ icon: 'success', title: 'บันทึกสำเร็จ', timer: 1500, showConfirmButton: false });
+                    alertSuccess('บันทึกสำเร็จ');
                     closeEditUserModal();
                     
                     const myUser = JSON.parse(localStorage.getItem('wem_user'));
@@ -739,8 +662,7 @@ const GAS_API_URL = "https://script.google.com/macros/s/AKfycbzps4XSEOdv9oCOAhiC
             const oldSrc = imgElement.src;
             imgElement.src = "https://i.gifer.com/ZKZg.gif"; 
 
-            fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify({ action: 'uploadImage', id: userId, base64: base64, filename: filename }) })
-            .then(res => res.json()).then(res => {
+            wemApi({ action: 'uploadImage', id: userId, base64: base64, filename: filename }).then(res => {
                 if(res.status === 'success') {
                     imgElement.src = res.imageUrl; 
                     Swal.fire({ icon: 'success', title: 'อัปเดตรูปโปรไฟล์สำเร็จ', timer: 1500, showConfirmButton: false, toast: true, position: 'top-end' });
@@ -769,7 +691,7 @@ async function openTeacherDashboardModal() {
                 // สมมติใช้ตัวแปร defaultYear = 2569 ที่ตั้งไว้ในหน้าเว็บมาดึงข้อมูล
                 const targetYear = typeof defaultYear !== 'undefined' ? defaultYear : 2569;
                 
-                const res = await fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify({ action: 'getTeacherDashboard', year: targetYear }) }).then(r => r.json());
+                const res = await wemApi({ action: 'getTeacherDashboard', year: targetYear });
                 if (res.status === 'success') {
                     renderDashboardCards(res.data);
                 } else {

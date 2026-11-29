@@ -9,9 +9,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="js/wem-api.js"></script>
-    <script>
-        tailwind.config = { theme: { extend: { fontFamily: { sans: ['Sarabun', 'sans-serif'] }, colors: { navy: { 800: '#1e3a8a', 900: '#0f172a' }, gold: { 400: '#fbbf24', 500: '#f59e0b' } } } } }
-    </script>
+    <script src="js/wem-common.js"></script>
 </head>
 <body class="bg-slate-100 font-sans antialiased text-gray-800 flex h-screen overflow-hidden">
 
@@ -184,7 +182,6 @@
     </div>
 
     <script>
-        const GAS_API_URL = "https://script.google.com/macros/s/AKfycbzps4XSEOdv9oCOAhiC8K5DAs-p29M9KFzhHEGebcS8W7kYUxaHzoVvKt3Xg9cRXkVU/exec";
         
         let currentUser = null;
         let allUsers = []; 
@@ -196,55 +193,13 @@
         const c2_labels = ["2.1 จัดทำข้อมูลสารสนเทศของผู้เรียนและรายวิชา", "2.2 ดำเนินการตามระบบดูแลช่วยเหลือผู้เรียน", "2.3 ปฏิบัติงานวิชาการ และงานอื่น ๆ ของสถานศึกษา", "2.4 ประสานความร่วมมือกับผู้ปกครอง ภาคีเครือข่าย และหรือสถานประกอบการ"];
         const c3_labels = ["3.1 พัฒนาตนเองอย่างเป็นระบบและต่อเนื่อง", "3.2 มีส่วนร่วมในการแลกเปลี่ยนเรียนรู้ทางวิชาชีพ เพื่อแก้ไขปัญหาและพัฒนาการจัดการเรียนรู้", "3.3 นำความรู้ ความสามารถ ทักษะที่ได้จากการพัฒนาตนเองและวิชาชีพมาใช้ในการพัฒนาการจัดการเรียนรู้ การพัฒนาคุณภาพผู้เรียน และการพัฒนานวัตกรรมการจัดการเรียนรู้ที่มีผลต่อคุณภาพผู้เรียน"];
 
-        async function loadSidebarComponent() {
-            try {
-                const response = await fetch('sidebar.html');
-                const html = await response.text();
-                document.getElementById('sidebar-container').innerHTML = html;
-            } catch (error) { console.error('Error loading sidebar:', error); }
-        }
 
         function setupUserData() {
-            const userData = localStorage.getItem('wem_user');
-            if (!userData) { window.location.href = "index.html"; return; }
+            currentUser = initUserProfile();
+            if (!currentUser) return;
 
-            currentUser = JSON.parse(userData);
-            const nameParts = (currentUser.name || "").split(" ");
-            
-            const elFirst = document.getElementById('display-firstname');
-            const elLast = document.getElementById('display-lastname');
-            const elPos = document.getElementById('display-position');
-            const elGroup = document.getElementById('display-group');
-            const elRoom = document.getElementById('display-room');
-            
-            if(elFirst) elFirst.textContent = nameParts[0] || "ไม่ระบุชื่อ";
-            if(elLast) elLast.textContent = nameParts.slice(1).join(" ") || ""; 
-            if(elPos) elPos.textContent = currentUser.position || "-";
-            if(elGroup) elGroup.textContent = currentUser.group || "-";
-            if(elRoom) elRoom.textContent = currentUser.room || "-";
-
-            if (currentUser.image && currentUser.image.trim() !== "") {
-                const imgEl = document.getElementById('sidebar-user-img');
-                const iconEl = document.getElementById('sidebar-user-icon');
-                if(imgEl && iconEl) {
-                    imgEl.src = currentUser.image;
-                    imgEl.classList.remove('hidden');
-                    iconEl.classList.add('hidden');
-                }
-            }
-            setInterval(() => {
-                const now = new Date();
-                const clockElement = document.getElementById('current-date');
-                if (clockElement) clockElement.textContent = `${now.toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' })} | ${now.toLocaleTimeString('th-TH')}`;
-            }, 1000);
         }
 
-        function applyMenuStates() {
-            const savedSettings = JSON.parse(localStorage.getItem('wem_sys_settings')) || {};
-            const version = savedSettings['sys_version'] || '2.0.1';
-            const versionDisplay = document.getElementById('sidebar-version-display');
-            if(versionDisplay) versionDisplay.textContent = `WeM System Version ${version}`;
-        }
 
         document.addEventListener("DOMContentLoaded", async () => {
             await loadSidebarComponent();
@@ -258,7 +213,7 @@
 
         async function fetchAllUsersForPosition() {
             try {
-                const res = await fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify({ action: 'getAllUsers' }) }).then(r => r.json());
+                const res = await wemApi({ action: 'getAllUsers' });
                 if(res.status === 'success') { 
                     allUsers = res.users; 
                 }
@@ -342,17 +297,14 @@
             } catch(e) { return ""; }
         }
         
-        function toggleSidebar() { document.getElementById('sidebar').classList.toggle('-translate-x-full'); document.getElementById('sidebarOverlay').classList.toggle('hidden'); }
 
         
-        function closeSidebarMobile() { const sb = document.getElementById('sidebar'); if (sb && !sb.classList.contains('-translate-x-full') && window.innerWidth < 768) { sb.classList.add('-translate-x-full'); document.getElementById('sidebarOverlay').classList.add('hidden'); } }
-        function handleLogout() { localStorage.removeItem('wem_user'); window.location.href = "index.html"; }
 
         async function fetchIDPlanData() {
             const container = document.getElementById('idplan-cards-container');
             container.innerHTML = `<div class="text-center py-10"><i class="fa-solid fa-spinner fa-spin text-4xl text-navy-800"></i></div>`;
             try {
-                const res = await fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify({ action: 'getIDPlan', name: currentUser.name }) }).then(r => r.json());
+                const res = await wemApi({ action: 'getIDPlan', name: currentUser.name });
                 if (res.status === 'success') {
                     idPlanDataList = res.data || [];
                     renderIDPlanCards();
@@ -552,10 +504,9 @@ function submitIDPlanData() {
 
             Swal.fire({ title: 'กำลังบันทึกและสร้าง PDF...', html: 'กระบวนการนี้อาจใช้เวลา 10-15 วินาที<br>กรุณาอย่าปิดหน้าต่าง', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
 
-            fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify(payload) })
-            .then(r => r.json()).then(res => {
+            wemApi(payload).then(res => {
                 if (res.status === 'success') {
-                    Swal.fire({ icon: 'success', title: 'บันทึกสำเร็จ', timer: 2000, showConfirmButton: false });
+                    alertSuccess('บันทึกสำเร็จ', 2000);
                     closeIDPlanModal();
                     fetchIDPlanData(); 
                 } else { Swal.fire('ผิดพลาด', res.message, 'error'); }
@@ -568,10 +519,9 @@ function submitIDPlanData() {
                 confirmButtonColor: '#ef4444', cancelButtonColor: '#94a3b8', confirmButtonText: 'ใช่, ลบเลย!', cancelButtonText: 'ยกเลิก'
             }).then((result) => {
                 if (result.isConfirmed) {
-                    Swal.fire({ title: 'กำลังลบข้อมูล...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-                    fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify({ action: 'deleteIDPlan', id: id }) })
-                    .then(r => r.json()).then(res => {
-                        if (res.status === 'success') { Swal.fire({ icon: 'success', title: 'ลบสำเร็จ', timer: 1500, showConfirmButton: false }); fetchIDPlanData(); } 
+                    showLoading('กำลังลบข้อมูล...');
+                    wemApi({ action: 'deleteIDPlan', id: id }).then(res => {
+                        if (res.status === 'success') { alertSuccess('ลบสำเร็จ'); fetchIDPlanData(); } 
                         else { Swal.fire('ผิดพลาด', res.message, 'error'); }
                     });
                 }

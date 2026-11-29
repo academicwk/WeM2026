@@ -9,9 +9,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="js/wem-api.js"></script>
-    <script>
-        tailwind.config = { theme: { extend: { fontFamily: { sans: ['Sarabun', 'sans-serif'] }, colors: { navy: { 800: '#1e3a8a', 900: '#0f172a' }, gold: { 400: '#fbbf24', 500: '#f59e0b' } } } } }
-    </script>
+    <script src="js/wem-common.js"></script>
 </head>
 <body class="bg-slate-100 font-sans antialiased text-gray-800 flex h-screen overflow-hidden">
 
@@ -142,7 +140,6 @@
     <input type="file" id="logPdfUploader" accept="application/pdf" class="hidden" onchange="handleLogFileSelect(event)">
 
     <script>
-        const GAS_API_URL = "https://script.google.com/macros/s/AKfycbzps4XSEOdv9oCOAhiC8K5DAs-p29M9KFzhHEGebcS8W7kYUxaHzoVvKt3Xg9cRXkVU/exec";
         
         let currentUser = null;
         let isKindergarten = false; // ตัวแปรแยกอนุบาล/ประถม
@@ -150,32 +147,10 @@
         let tempBase64Plan = ""; 
         let logUploadParams = null; 
 
-        async function loadSidebarComponent() {
-            try {
-                const response = await fetch('sidebar.html');
-                const html = await response.text();
-                document.getElementById('sidebar-container').innerHTML = html;
-            } catch (error) { console.error('Error loading sidebar:', error); }
-        }
 
         function setupUserData() {
-            const userData = localStorage.getItem('wem_user');
-            if (!userData) { window.location.href = "index.html"; return; }
-
-            currentUser = JSON.parse(userData);
-            const nameParts = (currentUser.name || "").split(" ");
-            
-            document.getElementById('display-firstname').textContent = nameParts[0] || "ไม่ระบุชื่อ";
-            document.getElementById('display-lastname').textContent = nameParts.slice(1).join(" ") || ""; 
-            document.getElementById('display-position').textContent = currentUser.position || "-";
-            document.getElementById('display-group').textContent = currentUser.group || "-";
-            document.getElementById('display-room').textContent = currentUser.room || "-";
-
-            if (currentUser.image && currentUser.image.trim() !== "") {
-                document.getElementById('sidebar-user-img').src = currentUser.image;
-                document.getElementById('sidebar-user-img').classList.remove('hidden');
-                document.getElementById('sidebar-user-icon').classList.add('hidden');
-            }
+            currentUser = initUserProfile();
+            if (!currentUser) return;
 
             // 🌟 ตรวจสอบชั้นเรียนเพื่อเปลี่ยนชื่อหัวกระดาษ
             const room = String(currentUser.room || "").trim();
@@ -186,12 +161,6 @@
             } else {
                 document.getElementById('header-title').textContent = "แผนการจัดการเรียนรู้ (ประถมศึกษา)";
             }
-
-            setInterval(() => {
-                const now = new Date();
-                const clockElement = document.getElementById('current-date');
-                if (clockElement) clockElement.textContent = `${now.toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' })} | ${now.toLocaleTimeString('th-TH')}`;
-            }, 1000);
         }
 
         document.addEventListener("DOMContentLoaded", async () => {
@@ -203,33 +172,11 @@
             fetchLessonPlans();
         });
 
-        function applyMenuStates() {
-            const savedSettings = JSON.parse(localStorage.getItem('wem_sys_settings')) || {};
-            const version = savedSettings['sys_version'] || '2.0.1';
-            const versionDisplay = document.getElementById('sidebar-version-display');
-            if(versionDisplay) versionDisplay.textContent = `WeM System Version ${version}`;
-        }
 
-        function toggleSidebar() {
-            document.getElementById('sidebar').classList.toggle('-translate-x-full');
-            document.getElementById('sidebarOverlay').classList.toggle('hidden');
-        }
-        function closeSidebarMobile() {
-            const sidebar = document.getElementById('sidebar');
-            const overlay = document.getElementById('sidebarOverlay');
-            if (sidebar && !sidebar.classList.contains('-translate-x-full') && window.innerWidth < 768) {
-                sidebar.classList.add('-translate-x-full');
-                if(overlay) overlay.classList.add('hidden');
-            }
-        }
-        function handleLogout() {
-            localStorage.removeItem('wem_user');
-            window.location.href = "index.html";
-        }
 
         async function fetchSubjectHeader() {
             try {
-                const res = await fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify({ action: 'getSubjectHeader', name: currentUser.name }) }).then(r => r.json());
+                const res = await wemApi({ action: 'getSubjectHeader', name: currentUser.name });
                 if(res.status === 'success') {
                     document.getElementById('subject-input').value = res.subject || '';
                     document.getElementById('grade-input').value = res.grade || '';
@@ -240,12 +187,9 @@
         function saveHeaderData() {
             const subject = document.getElementById('subject-input').value;
             const grade = document.getElementById('grade-input').value;
-            Swal.fire({ title: 'กำลังบันทึก...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-            fetch(GAS_API_URL, {
-                method: 'POST',
-                body: JSON.stringify({ action: 'saveSubjectHeader', name: currentUser.name, subject, grade })
-            }).then(r => r.json()).then(res => {
-                if(res.status === 'success') Swal.fire({ icon: 'success', title: 'บันทึกข้อมูลหลักสำเร็จ', timer: 1500, showConfirmButton: false });
+            showLoading('กำลังบันทึก...');
+            wemApi({ action: 'saveSubjectHeader', name: currentUser.name, subject, grade }).then(res => {
+                if(res.status === 'success') alertSuccess('บันทึกข้อมูลหลักสำเร็จ');
                 else Swal.fire('ผิดพลาด', res.message, 'error');
             });
         }
@@ -254,7 +198,7 @@
             const container = document.getElementById('unit-cards-container');
             container.innerHTML = `<div class="text-center py-10"><i class="fa-solid fa-spinner fa-spin text-4xl text-navy-800"></i></div>`;
             try {
-                const res = await fetch(GAS_API_URL, { method: 'POST', body: JSON.stringify({ action: 'getLessonPlans', name: currentUser.name }) }).then(r => r.json());
+                const res = await wemApi({ action: 'getLessonPlans', name: currentUser.name });
                 if (res.status === 'success') uploadedData = res.data || {};
                 renderUnitCards();
             } catch (error) { renderUnitCards(); }
@@ -485,23 +429,20 @@
                 return;
             }
 
-            Swal.fire({ title: 'กำลังบันทึกและอัปโหลด...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+            showLoading('กำลังบันทึกและอัปโหลด...');
 
-            fetch(GAS_API_URL, {
-                method: 'POST',
-                body: JSON.stringify({
-                    action: 'uploadLessonPlan',
-                    name: currentUser.name,
-                    subject: subject,
-                    grade: grade,
-                    unit: unit, week: week, fileType: 'plan',
-                    base64: tempBase64Plan, 
-                    filename: "plan.pdf",
-                    unitName: unitName, lessonTitle: lessonTitle
-                })
-            }).then(r => r.json()).then(res => {
+            wemApi({
+                action: 'uploadLessonPlan',
+                name: currentUser.name,
+                subject: subject,
+                grade: grade,
+                unit: unit, week: week, fileType: 'plan',
+                base64: tempBase64Plan, 
+                filename: "plan.pdf",
+                unitName: unitName, lessonTitle: lessonTitle
+            }).then(res => {
                 if (res.status === 'success') {
-                    Swal.fire({ icon: 'success', title: 'สำเร็จ', timer: 1500, showConfirmButton: false });
+                    alertSuccess('สำเร็จ');
                     closePlanModal();
                     
                     uploadedData[`unit_${unit}_week_${week}_plan`] = res.fileUrl;
@@ -535,23 +476,20 @@
             const reader = new FileReader();
             // ส่งไปแบบมี Prefix เสมอ เพื่อให้ฝั่ง GAS ตัดออกเอง
             reader.onload = (ev) => { 
-                Swal.fire({ title: 'กำลังบันทึกและอัปโหลด...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+                showLoading('กำลังบันทึกและอัปโหลด...');
                 
-                fetch(GAS_API_URL, {
-                    method: 'POST',
-                    body: JSON.stringify({
-                        action: 'uploadLessonPlan',
-                        name: currentUser.name,
-                        subject: subject,
-                        grade: grade,
-                        unit: logUploadParams.unit, week: logUploadParams.week, fileType: 'log',
-                        base64: ev.target.result, 
-                        filename: "log.pdf",
-                        unitName: "", lessonTitle: ""
-                    })
-                }).then(r => r.json()).then(res => {
+                wemApi({
+                    action: 'uploadLessonPlan',
+                    name: currentUser.name,
+                    subject: subject,
+                    grade: grade,
+                    unit: logUploadParams.unit, week: logUploadParams.week, fileType: 'log',
+                    base64: ev.target.result, 
+                    filename: "log.pdf",
+                    unitName: "", lessonTitle: ""
+                }).then(res => {
                     if (res.status === 'success') {
-                        Swal.fire({ icon: 'success', title: 'สำเร็จ', timer: 1500, showConfirmButton: false });
+                        alertSuccess('สำเร็จ');
                         uploadedData[`unit_${logUploadParams.unit}_week_${logUploadParams.week}_log`] = res.fileUrl;
                         renderUnitCards();
                     } else Swal.fire('ผิดพลาด', res.message, 'error');

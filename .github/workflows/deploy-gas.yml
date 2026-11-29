@@ -1,6 +1,7 @@
 # ==========================================
 # ส่งโค้ดในโฟลเดอร์ gas/ เข้า Google Apps Script อัตโนมัติ
-# ทำงานเมื่อ: merge เข้า main แล้วมีไฟล์ใน gas/ เปลี่ยน หรือกดรันเองที่แท็บ Actions
+# ทำงานเมื่อ: merge เข้า main, ตรวจอัตโนมัติทุก 10 นาที, หรือกดรันเองที่แท็บ Actions
+#   (การ merge ผ่าน Claude ไม่กระตุ้น workflow จึงใช้การตรวจตามเวลาแทน: ถ้าโค้ดตรงกันอยู่แล้วจะจบทันที)
 # ขั้นตอน: รันชุดทดสอบ → ตรวจไฟล์ → clasp push → ตรวจว่าโค้ดตรงกัน → อัปเดต deployment เดิม (URL เดิม)
 # ต้องมี secret ชื่อ CLASPRC_JSON (เนื้อหาไฟล์ .clasprc.json จากคำสั่ง clasp login)
 # ==========================================
@@ -11,6 +12,8 @@ on:
     branches: [main]
     paths: ['gas/**', 'tests/**', '.github/workflows/deploy-gas.yml']
   workflow_dispatch:
+  schedule:
+    - cron: '*/10 * * * *'
 
 concurrency:
   group: deploy-gas
@@ -31,29 +34,35 @@ jobs:
         with:
           node-version: 22
 
-      - name: รันชุดทดสอบ
-        run: |
-          node tests/test_auth.js
-          node tests/test_identity.js
-
-      - name: ตรวจการตั้งค่า
+      - name: ติดตั้ง clasp และกุญแจ
         env:
           CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
         run: |
-          if [ -z "$CLASPRC_JSON" ]; then echo "❌ ยังไม่ได้เพิ่ม secret CLASPRC_JSON"; exit 1; fi
-          if [ "$SCRIPT_ID" = "PENDING_SCRIPT_ID" ]; then echo "❌ ยังไม่ได้ใส่ SCRIPT_ID ในไฟล์นี้"; exit 1; fi
+          if [ -z "$CLASPRC_JSON" ]; then echo "::error::ยังไม่ได้เพิ่ม secret CLASPRC_JSON"; exit 1; fi
           echo "$CLASPRC_JSON" > ~/.clasprc.json
-          npm install -g @google/clasp@2.4.2
+          npm install -g @google/clasp@2.4.2 > /dev/null
 
-      - name: ดึงสถานะปัจจุบันจาก Apps Script และตรวจไฟล์
+      - name: ดึงโค้ดปัจจุบันจาก Apps Script มาเทียบ
+        id: compare
         run: |
           mkdir -p /tmp/remote
           echo "{\"scriptId\":\"$SCRIPT_ID\",\"rootDir\":\".\"}" > /tmp/remote/.clasp.json
           (cd /tmp/remote && clasp pull 2>&1 | tee /tmp/pull.log)
           if grep -qiE "error|failed|could not|not logged" /tmp/pull.log; then echo "::error::clasp pull ล้มเหลว: $(tr '\n' ' ' < /tmp/pull.log | cut -c1-400)"; exit 1; fi
-          node scripts/gas-preflight.js /tmp/remote gas
+          node scripts/gas-verify.js /tmp/remote gas --check
+
+      - name: รันชุดทดสอบ
+        if: steps.compare.outputs.changed == 'true'
+        run: |
+          node tests/test_auth.js
+          node tests/test_identity.js
+
+      - name: ตรวจไฟล์ก่อนส่ง
+        if: steps.compare.outputs.changed == 'true'
+        run: node scripts/gas-preflight.js /tmp/remote gas
 
       - name: ส่งโค้ดเข้า Apps Script
+        if: steps.compare.outputs.changed == 'true'
         working-directory: gas
         run: |
           echo "{\"scriptId\":\"$SCRIPT_ID\",\"rootDir\":\".\"}" > .clasp.json
@@ -63,6 +72,7 @@ jobs:
           if grep -qiE "error|failed|could not|not logged" /tmp/push.log; then echo "::error::clasp push ล้มเหลว"; exit 1; fi
 
       - name: ตรวจว่าโค้ดใน Apps Script ตรงกับ GitHub
+        if: steps.compare.outputs.changed == 'true'
         run: |
           mkdir -p /tmp/verify
           echo "{\"scriptId\":\"$SCRIPT_ID\",\"rootDir\":\".\"}" > /tmp/verify/.clasp.json
@@ -70,6 +80,7 @@ jobs:
           node scripts/gas-verify.js /tmp/verify gas
 
       - name: อัปเดต deployment เดิม (URL ไม่เปลี่ยน)
+        if: steps.compare.outputs.changed == 'true'
         working-directory: gas
         run: |
           clasp deploy --deploymentId "$DEPLOYMENT_ID" --description "GitHub ${GITHUB_SHA::7}" 2>&1 | tee /tmp/deploy.log
