@@ -1,11 +1,11 @@
 <aside id="sidebar" class="bg-navy-900 w-64 h-full flex flex-col transition-transform duration-300 transform -translate-x-full md:translate-x-0 fixed md:relative z-20 shadow-2xl shrink-0">
-    <div class="flex items-center justify-center py-4 border-b border-navy-800">
+    <div class="flex items-center justify-center py-4 border-b border-white/10">
         <div class="bg-white px-10 py-2 rounded-xl shadow-md flex items-center justify-center">
             <img src="https://img2.pic.in.th/WeM2.png" alt="WeM2" class="h-10 w-auto object-contain">
         </div>
     </div>
 
-    <div class="p-4 border-b border-navy-800">
+    <div class="p-4 border-b border-white/10">
         <div class="flex items-start gap-4">
             <div class="w-12 h-12 rounded-full bg-white flex items-center justify-center shadow-md shrink-0 mt-1 overflow-hidden border border-gray-200">
                 <img id="sidebar-user-img" src="" class="w-full h-full object-cover hidden">
@@ -38,7 +38,7 @@
             <i class="fa-solid fa-building w-5 text-center"></i><span class="font-medium text-sm">บริหารงานทั่วไป</span>
         </a>
         
-        <button id="btn-settings" onclick="if(typeof openSettingsModal === 'function') { openSettingsModal(); closeSidebarMobile(); }" class="hidden items-center gap-3 px-4 py-2 text-gray-300 hover:bg-navy-800 hover:text-white rounded-lg transition-colors w-full text-left mt-3 border-t border-navy-800 pt-3">
+        <button id="btn-settings" onclick="if(typeof openSettingsModal === 'function') { openSettingsModal(); closeSidebarMobile(); }" class="hidden items-center gap-3 px-4 py-2 text-gray-300 hover:bg-navy-800 hover:text-white rounded-lg transition-colors w-full text-left mt-3 border-t border-white/10 pt-3">
             <i class="fa-solid fa-gears w-5 text-center text-gray-400"></i><span class="font-medium text-sm">การตั้งค่าระบบ</span>
         </button>
         <button id="btn-user-settings" onclick="if(typeof openUserSettingsModal === 'function') { openUserSettingsModal(); closeSidebarMobile(); }" class="hidden items-center gap-3 px-4 py-2 text-gray-300 hover:bg-navy-800 hover:text-white rounded-lg transition-colors w-full text-left mt-1">
@@ -46,7 +46,7 @@
         </button>
     </nav>
 
-    <div class="p-4 border-t border-navy-800 text-center">
+    <div class="p-4 border-t border-white/10 text-center">
         <button onclick="if(typeof handleLogout === 'function') handleLogout()" class="flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-red-600 text-white hover:bg-red-700 rounded-lg transition-colors shadow-sm mb-2 text-sm">
             <i class="fa-solid fa-right-from-bracket"></i><span class="font-medium">ออกจากระบบ</span>
         </button>
