@@ -1,38 +1,51 @@
-const SHEET_ID = '1CQn0PbbwGKFCPjiEaukYSaTktD7cTHyLnOoQ_PGhrmw'; 
+// ==========================================
+// WeM Backend: รับคำขอจากหน้าเว็บ ตรวจสิทธิ์ แล้วส่งต่อไปยังระบบย่อย
+// ==========================================
+const SHEET_ID = '1CQn0PbbwGKFCPjiEaukYSaTktD7cTHyLnOoQ_PGhrmw';
 const SHEET_NAME = 'Users';
 
 function doPost(e) {
+  let result;
   try {
     const payload = JSON.parse(e.postData.contents);
-    const action = payload.action;
-    const result = processAction(action, payload);
-    return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+    result = processAction(payload.action, payload);
   } catch (error) {
-    return ContentService.createTextOutput(JSON.stringify({ status: 'error', message: error.toString() })).setMimeType(ContentService.MimeType.JSON);
+    result = { status: 'error', message: error.toString() };
   }
+  return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
 }
 
 function doGet(e) {
   return ContentService.createTextOutput("WeM Backend API is running.").setMimeType(ContentService.MimeType.TEXT);
 }
 
+// รันครั้งเดียวจากหน้า Apps Script เพื่อขอสิทธิ์ Drive / Docs / Sheets
 function setupPermissions() {
   DriveApp.getFoldersByName("WeM_Profiles");
   DriveApp.getFoldersByName("WeM_LessonPlans");
-  
-  // บังคับขอสิทธิ์การเปิดไฟล์ Docs ด้วย ID
-  DocumentApp.openById('1XIEy8rJIlDO0HOof9NS8Dhc8V2DMeagUVwurFiT85ro'); 
-  
+  DocumentApp.openById(PLC_LUNCH_TEMPLATE_ID);
   SpreadsheetApp.getActiveSpreadsheet();
   Logger.log("ได้รับสิทธิ์การเข้าถึงแบบเต็มรูปแบบเรียบร้อยแล้ว");
 }
 
 // ==========================================
-// ตารางคำสั่ง: คำสั่ง → ฟังก์ชันที่ทำงาน และสิทธิ์ที่ต้องมี
-//   public = ไม่ต้องเข้าสู่ระบบ, user = ผู้ใช้ที่เข้าสู่ระบบแล้วทุกคน
-//   admin / salary / plc / testbank = ต้องมีสิทธิ์นั้น (admin ทำได้ทุกอย่าง)
+// ตารางคำสั่ง
+//   auth  : public = ไม่ต้องเข้าสู่ระบบ, user = ผู้ใช้ที่เข้าสู่ระบบแล้วทุกคน
+//           admin / salary / plc / testbank = ต้องมีสิทธิ์นั้น (admin ทำได้ทุกอย่าง)
+//   self  : ฟิลด์ที่ต้องเป็นของ "ผู้ใช้ที่เข้าสู่ระบบ" เสมอ ระบบจะใส่ค่าจาก token ทับค่าที่หน้าเว็บส่งมา
+//           เช่น { name: 'name' } = data.name ← ชื่อผู้ใช้, { username: 'username' } = data.username ← Username
+//   owner : แก้ไข/ลบรายการตาม id ได้เฉพาะเจ้าของ (ชื่ออยู่ในคอลัมน์ col ของชีต sheet) ยกเว้น admin
 // ==========================================
-const ROUTES = {
+const SELF_NAME = { name: 'name' };
+
+// สร้างตารางตอนเรียกใช้ครั้งแรก (ไม่สร้างตอนโหลดไฟล์ เพราะฟังก์ชันอยู่คนละไฟล์ ลำดับโหลดไฟล์จึงไม่มีผล)
+let routesCache_ = null;
+function routes_() {
+  if (!routesCache_) routesCache_ = buildRoutes_();
+  return routesCache_;
+}
+
+function buildRoutes_() { return {
   login:                { auth: 'public',   fn: handleLogin },
 
   // ผู้ใช้งาน
@@ -48,12 +61,12 @@ const ROUTES = {
   saveSetting:          { auth: 'admin',    fn: handleSaveSetting },
 
   // แผนการสอน
-  saveSubjectHeader:    { auth: 'user',     fn: handleSaveSubjectHeader },
-  getSubjectHeader:     { auth: 'user',     fn: handleGetSubjectHeader },
-  getLessonPlans:       { auth: 'user',     fn: handleGetLessonPlans },
-  uploadLessonPlan:     { auth: 'user',     fn: handleUploadLessonPlan },
+  saveSubjectHeader:    { auth: 'user',     fn: handleSaveSubjectHeader, self: SELF_NAME },
+  getSubjectHeader:     { auth: 'user',     fn: handleGetSubjectHeader,  self: SELF_NAME },
+  getLessonPlans:       { auth: 'user',     fn: handleGetLessonPlans,    self: SELF_NAME },
+  uploadLessonPlan:     { auth: 'user',     fn: handleUploadLessonPlan,  self: SELF_NAME },
 
-  // PLC
+  // PLC (ทำงานเป็นกลุ่ม ผู้เสนอแผนเลือกจากรายชื่อได้)
   getPLCPlanLunch:      { auth: 'user',     fn: handleGetPLCPlanLunch },
   savePLCPlanLunch:     { auth: 'user',     fn: handleSavePLCPlanLunch },
   getPLCPlanOpenClass:  { auth: 'user',     fn: handleGetPLCPlanOpenClass },
@@ -64,15 +77,15 @@ const ROUTES = {
   getAllPLCTrackingData:{ auth: 'plc',      fn: (data, ss) => handleGetAllPLCTrackingData(ss) },
 
   // วิจัย / สื่อ / ID Plan
-  getResearch:          { auth: 'user',     fn: handleGetResearch },
-  saveResearch:         { auth: 'user',     fn: handleSaveResearch },
-  deleteResearch:       { auth: 'user',     fn: handleDeleteResearch },
-  getMedia:             { auth: 'user',     fn: handleGetMedia },
-  saveMedia:            { auth: 'user',     fn: handleSaveMedia },
-  deleteMedia:          { auth: 'user',     fn: handleDeleteMedia },
-  getIDPlan:            { auth: 'user',     fn: handleGetIDPlan },
-  saveIDPlan:           { auth: 'user',     fn: handleSaveIDPlan },
-  deleteIDPlan:         { auth: 'user',     fn: handleDeleteIDPlan },
+  getResearch:          { auth: 'user',     fn: handleGetResearch,    self: SELF_NAME },
+  saveResearch:         { auth: 'user',     fn: handleSaveResearch,   self: SELF_NAME, owner: { sheet: 'Research', col: 1 } },
+  deleteResearch:       { auth: 'user',     fn: handleDeleteResearch,                  owner: { sheet: 'Research', col: 1 } },
+  getMedia:             { auth: 'user',     fn: handleGetMedia,       self: SELF_NAME },
+  saveMedia:            { auth: 'user',     fn: handleSaveMedia,      self: SELF_NAME, owner: { sheet: 'Media', col: 1 } },
+  deleteMedia:          { auth: 'user',     fn: handleDeleteMedia,                     owner: { sheet: 'Media', col: 1 } },
+  getIDPlan:            { auth: 'user',     fn: handleGetIDPlan,      self: SELF_NAME },
+  saveIDPlan:           { auth: 'user',     fn: handleSaveIDPlan,     self: SELF_NAME, owner: { sheet: 'IDPlan', col: 1 } },
+  deleteIDPlan:         { auth: 'user',     fn: handleDeleteIDPlan,                    owner: { sheet: 'IDPlan', col: 1 } },
 
   // Dashboard
   getTeacherDashboard:  { auth: 'admin',    fn: handleGetTeacherDashboard },
@@ -83,23 +96,31 @@ const ROUTES = {
   deleteSalaryReview:   { auth: 'salary',   fn: handleDeleteSalaryReview },
 
   // QA
-  savePreQA:            { auth: 'user',     fn: handleSavePreQA },
-  getPreQAData:         { auth: 'user',     fn: handleGetPreQAData },
+  savePreQA:            { auth: 'user',     fn: handleSavePreQA,    self: { username: 'username', name: 'name' } },
+  getPreQAData:         { auth: 'user',     fn: handleGetPreQAData, self: { username: 'username' } },
 
   // คลังข้อสอบ
   getTestBank:          { auth: 'user',     fn: handleGetTestBank },
-  uploadTestBankFile:   { auth: 'user',     fn: handleUploadTestBankFile },
+  uploadTestBankFile:   { auth: 'user',     fn: handleUploadTestBankFile, self: { teacherName: 'name' } },
   reviewTestBank:       { auth: 'testbank', fn: handleReviewTestBank },
   saveAnswerKey:        { auth: 'user',     fn: handleSaveAnswerKey },
 
   // หลักสูตร / เยี่ยมบ้าน / โครงการ
   getCurriculumData:    { auth: 'user',     fn: handleGetCurriculumData },
-  getSiteVisitData:     { auth: 'user',     fn: handleGetSiteVisit },
-  getProjectData:       { auth: 'user',     fn: handleGetProjectData }
-};
+  getSiteVisitData:     { auth: 'user',     fn: handleGetSiteVisit,   self: { teacherName: 'name' } },
+  getProjectData:       { auth: 'user',     fn: handleGetProjectData, self: { teacherName: 'name' } }
+}; }
+
+// คืน true ถ้ารายการ id นี้ไม่ใช่ของผู้ใช้ (ไม่พบรายการ = ปล่อยให้ระบบย่อยแจ้งเอง)
+function isNotOwner_(ss, owner, id, session) {
+  if (!id || hasRole_(session, 'admin')) return false;
+  const sheet = ss.getSheetByName(owner.sheet);
+  const found = sheet && findRow_(sheet, r => sameId_(r[0], id));
+  return !!found && String(found.values[owner.col]) !== String(session.name);
+}
 
 function processAction(action, data) {
-  const route = ROUTES[action];
+  const route = routes_()[action];
   if (!route) return { status: 'error', message: 'Invalid action request (ไม่พบคำสั่งนี้ในระบบ)' };
 
   let session = null;
@@ -112,146 +133,11 @@ function processAction(action, data) {
   }
   delete data.token;
 
+  if (route.self) Object.keys(route.self).forEach(field => { data[field] = session[route.self[field]]; });
+
   const ss = SpreadsheetApp.openById(SHEET_ID);
+  if (route.owner && isNotOwner_(ss, route.owner, data.id, session)) {
+    return { status: 'error', code: 'FORBIDDEN', message: 'แก้ไขหรือลบได้เฉพาะข้อมูลของตัวเอง' };
+  }
   return route.fn(data, ss, session);
-}
-
-// 🌟 เพิ่มฟังก์ชันใหม่สำหรับการเยี่ยมบ้าน 🌟
-function handleGetSiteVisit(data, ss) {
-  try {
-    const sheet = ss.getSheetByName("SiteVisit");
-    if (!sheet) return { status: 'error', message: "ไม่พบชีท SiteVisit ในฐานข้อมูล" };
-    
-    const sheetData = sheet.getDataRange().getValues();
-    if (sheetData.length < 2) return { status: 'success', data: [] }; // ไม่มีข้อมูล
-    
-    const headers = sheetData[0];
-    const rows = sheetData.slice(1);
-    const teacherName = data.teacherName; 
-    
-    // หาตำแหน่งคอลัมน์จากชื่อหัวข้อ
-    const idxId = headers.indexOf("รหัสนักเรียน");
-    const idxNum = headers.indexOf("เลขที่"); // 🌟 เพิ่มค้นหาคอลัมน์เลขที่
-    const idxPrefix = headers.indexOf("คำนำหน้า");
-    const idxFName = headers.indexOf("ชื่อ");
-    const idxLName = headers.indexOf("นามสกุล");
-    const idxFormat = headers.indexOf("รูปแบบการเยี่ยมบ้าน");
-    const idxPdf = headers.indexOf("ลิงก์ไฟล์ PDF");
-    const idxTeacher = headers.indexOf("ชื่อ-สกุล ครูผู้เยี่ยม");
-
-    let result = [];
-    
-    // วนลูปกรองเฉพาะข้อมูลที่ชื่อครูตรงกับผู้ใช้งานระบบ
-    rows.forEach(row => {
-      if (idxTeacher !== -1 && row[idxTeacher] === teacherName) {
-        result.push({
-          studentId: idxId !== -1 ? row[idxId] : "",
-          studentNumber: idxNum !== -1 ? row[idxNum] : "", // 🌟 ดึงข้อมูลเลขที่
-          prefix: idxPrefix !== -1 ? row[idxPrefix] : "",
-          firstName: idxFName !== -1 ? row[idxFName] : "",
-          lastName: idxLName !== -1 ? row[idxLName] : "",
-          visitFormat: idxFormat !== -1 ? row[idxFormat] : "",
-          pdfUrl: idxPdf !== -1 ? row[idxPdf] : ""
-        });
-      }
-    });
-    
-    return { status: 'success', data: result };
-  } catch (error) {
-    return { status: 'error', message: error.toString() };
-  }
-}
-
-// ฟังก์ชันสำหรับอัปโหลดภาพพื้นหลังหน้า Login
-function handleUploadBackground(data) {
-  try {
-    const folderIterator = DriveApp.getFoldersByName("WeM_System_Files");
-    let folder = folderIterator.hasNext() ? folderIterator.next() : DriveApp.createFolder("WeM_System_Files");
-    try { folder.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch(e) {}
-    
-    const blob = Utilities.newBlob(Utilities.base64Decode(data.base64.split(',')[1]), MimeType.JPEG, data.filename);
-    const file = folder.createFile(blob);
-    
-    // 🌟 แก้ไขรูปแบบลิงก์ตรงนี้ เพื่อให้ใช้แสดงผลบนหน้าเว็บ (<img> หรือ background) ได้โดยตรง
-    const fileUrl = "https://drive.google.com/thumbnail?id=" + file.getId() + "&sz=w1920";
-    
-    return { status: 'success', imageUrl: fileUrl };
-  } catch (e) {
-    return { status: 'error', message: e.toString() };
-  }
-}
-
-// 🌟 ฟังก์ชันดึงข้อมูลหลักสูตรสถานศึกษา
-function handleGetCurriculumData(data, ss) {
-  try {
-    const sheet = ss.getSheetByName("Curriculum");
-    if (!sheet) return { status: 'error', message: "ไม่พบชีท Curriculum ในฐานข้อมูล" };
-    
-    const sheetData = sheet.getDataRange().getValues();
-    if (sheetData.length < 2) return { status: 'success', data: [] }; 
-    
-    const headers = sheetData[0];
-    const rows = sheetData.slice(1);
-    
-    const idxName = headers.indexOf("ชื่อหลักสูตร");
-    const idxLevel = headers.indexOf("ระดับการศึกษา");
-    const idxYear = headers.indexOf("พุทธศักราช");
-    const idxPdf = headers.indexOf("ไฟล์หลักสูตร");
-
-    let result = [];
-    
-    rows.forEach(row => {
-      if (idxName !== -1 && row[idxName]) { // ดึงเฉพาะบรรทัดที่มีชื่อหลักสูตร
-        result.push({
-          name: row[idxName],
-          level: idxLevel !== -1 ? row[idxLevel] : "",
-          year: idxYear !== -1 ? row[idxYear] : "",
-          pdfUrl: idxPdf !== -1 ? row[idxPdf] : ""
-        });
-      }
-    });
-    
-    return { status: 'success', data: result };
-  } catch (error) {
-    return { status: 'error', message: error.toString() };
-  }
-}
-
-// 🌟 ฟังก์ชันดึงข้อมูลระบบบริหารโครงการ
-function handleGetProjectData(data, ss) {
-  try {
-    const sheet = ss.getSheetByName("Project");
-    if (!sheet) return { status: 'error', message: "ไม่พบชีท Project ในฐานข้อมูล" };
-    
-    const sheetData = sheet.getDataRange().getValues();
-    if (sheetData.length < 2) return { status: 'success', data: [] }; 
-    
-    const headers = sheetData[0].map(h => String(h).trim()); 
-    const rows = sheetData.slice(1);
-    const teacherName = data.teacherName; // ดึงชื่อผู้ใช้งานที่ล็อกอิน
-    
-    const idxGroup = headers.indexOf("กลุ่มบริหารงาน");
-    const idxProject = headers.indexOf("โครงการ/กิจกรรม");
-    const idxReport = headers.indexOf("ไฟล์รายงาน");
-    const idxEval = headers.indexOf("ผลการประเมิน");
-    const idxOwner = headers.indexOf("ผู้รับผิดชอบโครงการ");
-
-    let result = [];
-    
-    rows.forEach(row => {
-      // กรองเฉพาะบรรทัดที่ชื่อผู้รับผิดชอบตรงกับคนที่ล็อกอิน
-      if (idxOwner !== -1 && String(row[idxOwner]).trim() === String(teacherName).trim()) { 
-        result.push({
-          group: idxGroup !== -1 ? row[idxGroup] : "",
-          projectName: idxProject !== -1 ? row[idxProject] : "",
-          reportUrl: idxReport !== -1 ? row[idxReport] : "",
-          evalUrl: idxEval !== -1 ? row[idxEval] : ""
-        });
-      }
-    });
-    
-    return { status: 'success', data: result };
-  } catch (error) {
-    return { status: 'error', message: error.toString() };
-  }
 }

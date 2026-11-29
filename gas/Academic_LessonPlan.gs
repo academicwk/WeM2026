@@ -1,127 +1,77 @@
+// ==========================================
+// ระบบแผนการสอนและบันทึกหลังสอน (ชีต SubjectData, LessonPlans)
+// ==========================================
+const LESSON_HEADERS = ['รหัสอ้างอิง', 'ชื่อ-สกุล', 'รายวิชา', 'ระดับชั้น', 'หน่วยที่', 'สัปดาห์ที่', 'ลิงก์แผนการสอน', 'ลิงก์บันทึกหลังสอน', 'ชื่อหน่วยการเรียนรู้', 'ชื่อเรื่อง', 'วันเวลาที่บันทึก'];
+
+// ---------- รายวิชา / ระดับชั้น ของครู ----------
+
 function handleSaveSubjectHeader(data, ss) {
-  const { name, subject, grade } = data;
-  let sheetHeader = ss.getSheetByName('SubjectData');
-  if(!sheetHeader) sheetHeader = ss.insertSheet('SubjectData').appendRow(['ชื่อ-สกุล', 'รายวิชา', 'ระดับชั้น']);
-  
-  const range = sheetHeader.getDataRange().getValues();
-  let found = false;
-  for(let i=1; i<range.length; i++) {
-    if(String(range[i][0]) === String(name)) {
-      sheetHeader.getRange(i+1, 2).setValue(subject);
-      sheetHeader.getRange(i+1, 3).setValue(grade);
-      found = true; break;
-    }
-  }
-  if(!found) sheetHeader.appendRow([name, subject, grade]);
+  const sheet = getSheet_(ss, 'SubjectData', ['ชื่อ-สกุล', 'รายวิชา', 'ระดับชั้น']);
+  const found = findRow_(sheet, r => sameId_(r[0], data.name));
+  if (found) sheet.getRange(found.row, 2, 1, 2).setValues([[data.subject, data.grade]]);
+  else sheet.appendRow([data.name, data.subject, data.grade]);
   return { status: 'success' };
 }
 
 function handleGetSubjectHeader(data, ss) {
-  const { name } = data;
-  let sheetHeader = ss.getSheetByName('SubjectData');
-  if(sheetHeader) {
-    const range = sheetHeader.getDataRange().getValues();
-    for(let i=1; i<range.length; i++) {
-      if(String(range[i][0]) === String(name)) {
-        return { status: 'success', subject: range[i][1], grade: range[i][2] };
-      }
-    }
-  }
-  return { status: 'success', subject: '', grade: '' };
+  const sheet = ss.getSheetByName('SubjectData');
+  const found = sheet && findRow_(sheet, r => sameId_(r[0], data.name));
+  return found
+    ? { status: 'success', subject: found.values[1], grade: found.values[2] }
+    : { status: 'success', subject: '', grade: '' };
 }
 
+// ---------- แผนการสอน ----------
+
+// คืนค่าเป็น { unit_1_week_2_plan: ลิงก์, ..._log, ..._unitName, ..._title }
 function handleGetLessonPlans(data, ss) {
-  const { name } = data;
-  let sheetPlans = ss.getSheetByName('LessonPlans');
-  
-  if (!sheetPlans) {
-    sheetPlans = ss.insertSheet('LessonPlans');
-    sheetPlans.appendRow(['รหัสอ้างอิง', 'ชื่อ-สกุล', 'รายวิชา', 'ระดับชั้น', 'หน่วยที่', 'สัปดาห์ที่', 'ลิงก์แผนการสอน', 'ลิงก์บันทึกหลังสอน', 'ชื่อหน่วยการเรียนรู้', 'ชื่อเรื่อง', 'วันเวลาที่บันทึก']);
+  let sheet = ss.getSheetByName('LessonPlans');
+  if (!sheet) {
+    getSheet_(ss, 'LessonPlans', LESSON_HEADERS);
     return { status: 'success', data: {} };
   }
-  
-  const plansRange = sheetPlans.getDataRange().getValues();
-  let userUploads = {};
-  
-  for (let i = 1; i < plansRange.length; i++) {
-    if (String(plansRange[i][1]) === String(name)) {
-      const unit = plansRange[i][4]; 
-      const week = plansRange[i][5]; 
-      userUploads[`unit_${unit}_week_${week}_plan`] = plansRange[i][6] || '';
-      userUploads[`unit_${unit}_week_${week}_log`] = plansRange[i][7] || '';
-      userUploads[`unit_${unit}_week_${week}_unitName`] = plansRange[i][8] || '';
-      userUploads[`unit_${unit}_week_${week}_title`] = plansRange[i][9] || '';
-    }
-  }
-  return { status: 'success', data: userUploads };
+  const uploads = {};
+  sheet.getDataRange().getValues().slice(1).forEach(r => {
+    if (String(r[1]) !== String(data.name)) return;
+    const key = `unit_${r[4]}_week_${r[5]}`;
+    uploads[key + '_plan'] = r[6] || '';
+    uploads[key + '_log'] = r[7] || '';
+    uploads[key + '_unitName'] = r[8] || '';
+    uploads[key + '_title'] = r[9] || '';
+  });
+  return { status: 'success', data: uploads };
 }
 
 function handleUploadLessonPlan(data, ss) {
   try {
     const { name, subject, grade, unit, week, fileType, base64, unitName, lessonTitle } = data;
-    let sheetPlans = ss.getSheetByName('LessonPlans');
-    
-    if (!sheetPlans) {
-      sheetPlans = ss.insertSheet('LessonPlans');
-      sheetPlans.appendRow(['รหัสอ้างอิง', 'ชื่อ-สกุล', 'รายวิชา', 'ระดับชั้น', 'หน่วยที่', 'สัปดาห์ที่', 'ลิงก์แผนการสอน', 'ลิงก์บันทึกหลังสอน', 'ชื่อหน่วยการเรียนรู้', 'ชื่อเรื่อง', 'วันเวลาที่บันทึก']);
+    let sheet = ss.getSheetByName('LessonPlans');
+    if (!sheet) {
+      sheet = getSheet_(ss, 'LessonPlans', LESSON_HEADERS);
       SpreadsheetApp.flush();
     }
 
-    const folderIterator = DriveApp.getFoldersByName("WeM_LessonPlans");
-    let folder = folderIterator.hasNext() ? folderIterator.next() : DriveApp.createFolder("WeM_LessonPlans");
-    try { folder.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch(e) {}
-
-    const typeStr = fileType === 'plan' ? 'Plan' : 'Log';
-    const sysFilename = `Unit${unit}_Week${week}_${typeStr}_${name}.pdf`;
-
-    // 🌟 ส่วนที่แก้ไข: ดักจับและทำความสะอาด Base64 ให้ถูกต้องเสมอ
-    let mimeType = 'application/pdf';
-    let base64Data = base64;
-    if (base64.indexOf('base64,') !== -1) {
-      mimeType = base64.substring(base64.indexOf(':') + 1, base64.indexOf(';'));
-      base64Data = base64.split('base64,')[1];
-    }
-    
-    // แปลงไฟล์และบันทึกลง Drive
-    const blob = Utilities.newBlob(Utilities.base64Decode(base64Data), mimeType, sysFilename);
-    const file = folder.createFile(blob);
-    
-    const directUrl = "https://drive.google.com/file/d/" + file.getId() + "/view";
+    const isPlan = fileType === 'plan';
+    const filename = `Unit${unit}_Week${week}_${isPlan ? 'Plan' : 'Log'}_${name}.pdf`;
+    const file = saveBase64File_(getFolder_('WeM_LessonPlans'), base64, base64Mime_(base64, 'application/pdf'), filename);
+    const url = fileViewUrl_(file.getId());
     const rowKey = `${name}_${unit}_${week}`;
-    const plansRange = sheetPlans.getDataRange().getValues();
-    let foundIndex = -1;
 
-    for (let i = 1; i < plansRange.length; i++) {
-      if (plansRange[i][0] === rowKey) {
-        foundIndex = i + 1;
-        break;
-      }
-    }
-
-    if (foundIndex !== -1) {
-      sheetPlans.getRange(foundIndex, 3).setValue(subject);
-      sheetPlans.getRange(foundIndex, 4).setValue(grade);
-      
-      if (fileType === 'plan') {
-        sheetPlans.getRange(foundIndex, 7).setValue(directUrl);
-        sheetPlans.getRange(foundIndex, 9).setValue(unitName);
-        sheetPlans.getRange(foundIndex, 10).setValue(lessonTitle);
+    const found = findRow_(sheet, r => r[0] === rowKey);
+    if (found) {
+      sheet.getRange(found.row, 3, 1, 2).setValues([[subject, grade]]);
+      if (isPlan) {
+        sheet.getRange(found.row, 7).setValue(url);
+        sheet.getRange(found.row, 9, 1, 2).setValues([[unitName, lessonTitle]]);
       } else {
-        sheetPlans.getRange(foundIndex, 8).setValue(directUrl);
+        sheet.getRange(found.row, 8).setValue(url);
       }
-      sheetPlans.getRange(foundIndex, 11).setValue(new Date()); 
+      sheet.getRange(found.row, 11).setValue(new Date());
     } else {
-      sheetPlans.appendRow([
-        rowKey, name, subject, grade, unit, week, 
-        fileType === 'plan' ? directUrl : '', 
-        fileType === 'log' ? directUrl : '', 
-        fileType === 'plan' ? unitName : '', 
-        fileType === 'plan' ? lessonTitle : '', 
-        new Date()
-      ]);
+      sheet.appendRow([rowKey, name, subject, grade, unit, week,
+        isPlan ? url : '', fileType === 'log' ? url : '', isPlan ? unitName : '', isPlan ? lessonTitle : '', new Date()]);
     }
-
-    return { status: 'success', fileUrl: directUrl, unitName, lessonTitle };
+    return { status: 'success', fileUrl: url, unitName, lessonTitle };
   } catch (e) {
     return { status: 'error', message: 'ไม่สามารถอัปโหลดไฟล์ได้: ' + e.toString() };
   }
