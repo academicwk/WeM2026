@@ -1,58 +1,25 @@
 // ==========================================
-// ฟังก์ชันสำหรับระบบตั้งค่า (เปิด-ปิดเมนู และ เวอร์ชัน)
+// ระบบตั้งค่า: เปิด-ปิดเมนู, เวอร์ชัน, ภาพพื้นหลังหน้าเข้าสู่ระบบ (ชีต Settings)
 // ==========================================
 
-// 1. ดึงการตั้งค่าทั้งหมดจาก Sheet
+// คืนค่าทุกการตั้งค่า { menuId: ค่า } (ค่าเป็นได้ทั้ง true/false และข้อความ)
 function handleGetSettings(ss) {
-  try {
-    let sheet = ss.getSheetByName('Settings');
-    if (!sheet) return { status: 'success', settings: {} };
-    
-    const data = sheet.getDataRange().getValues();
-    let settings = {};
-    
-    // เริ่มที่ i=1 เพื่อข้ามหัวตาราง
-    for (let i = 1; i < data.length; i++) {
-      settings[data[i][0]] = data[i][1]; // โหลดข้อมูลมาทั้ง True/False และ ข้อความ (เวอร์ชัน)
-    }
-    
-    return { status: 'success', settings: settings };
-  } catch (e) {
-    return { status: 'error', message: e.toString() };
-  }
+  const sheet = ss.getSheetByName('Settings');
+  const settings = {};
+  if (sheet) sheet.getDataRange().getValues().slice(1).forEach(r => { settings[r[0]] = r[1]; });
+  return { status: 'success', settings: settings };
 }
 
-// 2. บันทึกการตั้งค่าลง Sheet (รองรับทั้งเปิด-ปิด และ การพิมพ์ข้อความ)
 function handleSaveSetting(data, ss) {
-  try {
-    let sheet = ss.getSheetByName('Settings'); 
-    
-    // ถ้ายังไม่มีชีท Settings ให้สร้างใหม่
-    if (!sheet) {
-      sheet = ss.insertSheet('Settings');
-      sheet.appendRow(['menuId', 'isEnabled/Value']);
-    }
-    
-    const range = sheet.getDataRange().getValues();
-    let found = false;
-    
-    for (let i = 1; i < range.length; i++) {
-      // ค้นหาว่ามี ID นี้อยู่ในตารางหรือยัง (เช่น sys_version หรือ menu-acad-1)
-      if (String(range[i][0]) === String(data.menuId)) {
-        // อัปเดตค่าใหม่ทับลงไป
-        sheet.getRange(i + 1, 2).setValue(data.isEnabled);
-        found = true;
-        break;
-      }
-    }
-    
-    // ถ้ายังไม่เคยมี ID นี้ ให้เพิ่มบรรทัดใหม่
-    if (!found) {
-      sheet.appendRow([data.menuId, data.isEnabled]);
-    }
-    
-    return { status: 'success', message: 'บันทึกสำเร็จ' };
-  } catch (error) {
-    return { status: 'error', message: error.toString() };
-  }
+  const sheet = getSheet_(ss, 'Settings', ['menuId', 'isEnabled/Value']);
+  const found = findRow_(sheet, r => sameId_(r[0], data.menuId));
+  if (found) sheet.getRange(found.row, 2).setValue(data.isEnabled);
+  else sheet.appendRow([data.menuId, data.isEnabled]);
+  return { status: 'success', message: 'บันทึกสำเร็จ' };
+}
+
+function handleUploadBackground(data) {
+  const file = saveBase64File_(getFolder_('WeM_System_Files'), data.base64, MimeType.JPEG, data.filename);
+  // ลิงก์แบบ thumbnail ใช้แสดงผลเป็นรูปบนหน้าเว็บได้โดยตรง
+  return { status: 'success', imageUrl: "https://drive.google.com/thumbnail?id=" + file.getId() + "&sz=w1920" };
 }
