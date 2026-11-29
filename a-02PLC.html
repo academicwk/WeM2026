@@ -337,6 +337,37 @@
         </div>
     </div>
     
+    <!-- Modal: ให้ Feedback -->
+    <div id="giveFeedbackModal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl w-full max-w-md p-6 shadow-2xl relative">
+            <button onclick="closeModal('giveFeedbackModal')" class="absolute top-4 right-4 text-gray-400 hover:text-red-500"><i class="fa-solid fa-xmark text-xl"></i></button>
+            <h3 class="text-lg font-bold text-navy-900 mb-1"><i class="fa-solid fa-comment-dots text-amber-500 mr-2"></i>ให้ Feedback</h3>
+            <p id="fb-target" class="text-xs text-gray-500 mb-4 border-b pb-2"></p>
+            <input type="hidden" id="fb-proposer"><input type="hidden" id="fb-cycle">
+            <label class="text-sm font-bold text-gray-700 block mb-1">คะแนน <span class="text-red-500 text-xs">*</span></label>
+            <div class="flex items-center gap-3 mb-4">
+                <div id="fb-stars" class="flex gap-1 text-2xl text-amber-400">
+                    <button type="button" onclick="setFbStars(1)"></button><button type="button" onclick="setFbStars(2)"></button><button type="button" onclick="setFbStars(3)"></button><button type="button" onclick="setFbStars(4)"></button><button type="button" onclick="setFbStars(5)"></button>
+                </div>
+                <span id="fb-stars-text" class="text-xs text-gray-500"></span>
+            </div>
+            <label class="text-sm font-bold text-gray-700 block mb-1">ความคิดเห็น <span class="text-red-500 text-xs">*</span></label>
+            <textarea id="fb-comment" rows="6" class="w-full border border-gray-300 p-2.5 rounded-lg text-sm outline-none focus:border-amber-500" placeholder="เขียนความคิดเห็นต่อการสอน..."></textarea>
+            <p class="text-[11px] text-gray-400 mt-1"><i class="fa-solid fa-user-secret mr-1"></i>เจ้าของวิดีโอจะไม่เห็นชื่อผู้เขียน</p>
+            <button onclick="submitFeedback()" class="w-full mt-5 bg-amber-500 hover:bg-amber-600 text-white py-3 rounded-xl font-bold shadow-md transition-colors"><i class="fa-solid fa-paper-plane mr-2"></i>ส่ง Feedback</button>
+        </div>
+    </div>
+
+    <!-- Modal: ดู Feedback -->
+    <div id="viewFeedbackModal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl w-full max-w-lg p-6 shadow-2xl relative flex flex-col max-h-[85vh]">
+            <button onclick="closeModal('viewFeedbackModal')" class="absolute top-4 right-4 text-gray-400 hover:text-red-500"><i class="fa-solid fa-xmark text-xl"></i></button>
+            <h3 id="vf-title" class="text-lg font-bold text-navy-900 mb-3 border-b pb-2"></h3>
+            <div id="vf-summary" class="text-center mb-4"></div>
+            <div id="vf-list" class="space-y-2 overflow-y-auto"></div>
+        </div>
+    </div>
+    
     <script>
         
         let currentUser = null;
@@ -759,6 +790,7 @@
                     allLogbooks.ocLogbooks = res.data.openClassLogbooks;
                 }
             } catch (e) { console.error(e); }
+            await fetchOpenClassVideos();
         }
 
         function renderLogbookCards() {
@@ -870,7 +902,7 @@
                         const isOld = c.cycle < OC_FIRST_OPEN_CYCLE;
                         let views = '';
                         if (isSaved) {
-                            if (s.key === 'do') views = (isMyPlan ? link(logData.pdfUrl, green, 'fa-file-pdf', 'แผน C') : '') + link(logData.mediaUrl, red, 'fa-play', 'ดูวิดีโอ');
+                            if (s.key === 'do') views = link(logData.pdfUrl, green, 'fa-file-pdf', 'แผน C') + link(logData.mediaUrl, red, 'fa-play', 'ดูวิดีโอ') + (isMyPlan ? '' : ocFeedbackBtn(plan.proposer, c.cycle, logData.mediaUrl, linkCls));
                             else if (s.key === 'plan') views = link(logData.pdfUrl, green, 'fa-file-pdf', isOld ? 'ดู Logbook' : 'แผน A') + link(logData.planBUrl, green, 'fa-file-pdf', 'แผน B') + link(logData.mediaUrl, green, 'fa-image', 'ภาพ');
                             else views = link(logData.pdfUrl, green, 'fa-file-pdf', isOld ? 'ดู Logbook' : 'แบบสะท้อนผล') + link(logData.mediaUrl, green, 'fa-image', 'ภาพ');
                         }
@@ -886,7 +918,8 @@
                                 if (before) uploadBtn = `<span class="w-full py-1.5 bg-slate-100 text-slate-400 text-[11px] font-bold rounded border border-slate-200 flex justify-center items-center gap-1.5 cursor-not-allowed"><i class="fa-solid fa-lock"></i>ต้องส่งวงรอบที่ ${before.cycle} ขั้น ${OC_STEP_NAMES[before.step]} ก่อน</span>`;
                                 else uploadBtn = `<button onclick="openOcLogbookModal('${plan.proposer}', ${c.cycle}, '${s.key}')" class="${linkCls} bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm"><i class="fa-solid ${isSaved ? 'fa-pen' : 'fa-upload'}"></i>${isSaved ? 'แก้ไข' : 'อัปโหลด'}</button>`;
                             }
-                            actionBtn = `<div class="flex flex-wrap w-full gap-1.5">${views}${uploadBtn}</div>`;
+                            const fbView = s.key === 'see' ? ocViewFeedbackBtn(c.cycle, linkCls) : '';
+                            actionBtn = `<div class="flex flex-wrap w-full gap-1.5">${views}${uploadBtn}${fbView}</div>`;
                         } else {
                             actionBtn = `<div class="flex flex-wrap w-full gap-1.5">${views || note(s.key === 'do' ? 'ยังไม่มีวิดีโอ' : 'ยังไม่ส่งงาน')}</div>`;
                         }
@@ -923,11 +956,144 @@
                 ` + otherCards.join('');
             }
 
+            finalHtml += ocOtherDeptSectionHtml();
             container.innerHTML = finalHtml;
+            renderOtherDeptCards();
             
             let percent = Math.round((mySavedCount / 18) * 100);
             document.getElementById('oc-progress-text').textContent = `${mySavedCount}/18 ครั้ง (${percent}%) (เฉพาะของคุณ)`;
             document.getElementById('oc-progress-bar').style.width = `${percent}%`;
+        }
+
+
+        // ================= Feedback วิดีโอขั้น Do / วิดีโอต่างกลุ่มสาระ =================
+        let ocVideos = { videos: [], myGiven: [], myReceived: [] };
+        let ocOtherDeptOpen = false, ocOtherDeptTeacher = '';
+        let ocFbStars = 0;
+
+        async function fetchOpenClassVideos() {
+            try {
+                const res = await wemApi({ action: 'getOpenClassVideos' });
+                if (res.status === 'success') ocVideos = res.data;
+            } catch (e) { console.error(e); }
+        }
+
+        const escHtml = t => String(t == null ? '' : t).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+        const jsArg = t => `decodeURIComponent('${encodeURIComponent(t)}')`;
+        const starsHtml = (n, size = '') => [1, 2, 3, 4, 5].map(i => `<i class="fa-${i <= Math.round(n) ? 'solid' : 'regular'} fa-star text-amber-400 ${size}"></i>`).join('');
+
+        function ocMyGiven(proposer, cycle) { return ocVideos.myGiven.find(f => f.proposer === proposer && f.cycle === parseInt(cycle)); }
+
+        // ปุ่ม "ให้ Feedback" (ถ้าเคยให้แล้วจะแสดงดาวที่ให้ไว้)
+        function ocFeedbackBtn(proposer, cycle, mediaUrl, cls) {
+            if (!mediaUrl || proposer === currentUser.name) return '';
+            const mine = ocMyGiven(proposer, cycle);
+            return `<button onclick="openGiveFeedback(${jsArg(proposer)}, ${cycle})" class="${cls} ${mine ? 'bg-amber-100 text-amber-700 hover:bg-amber-200' : 'bg-amber-500 text-white hover:bg-amber-600'}"><i class="fa-solid fa-comment-dots"></i>${mine ? 'แก้ Feedback (' + mine.rating + '★)' : 'ให้ Feedback'}</button>`;
+        }
+
+        // ปุ่ม "ดู Feedback (จำนวน)" บนการ์ด See ของตัวเอง
+        function ocViewFeedbackBtn(cycle, cls) {
+            const n = ocVideos.myReceived.filter(f => f.cycle === parseInt(cycle)).length;
+            return `<button onclick="openViewFeedback(${cycle})" class="${cls} bg-amber-100 text-amber-700 hover:bg-amber-200"><i class="fa-solid fa-star"></i>ดู Feedback (${n})</button>`;
+        }
+
+        function openGiveFeedback(proposer, cycle) {
+            const mine = ocMyGiven(proposer, cycle);
+            document.getElementById('fb-proposer').value = proposer;
+            document.getElementById('fb-cycle').value = cycle;
+            document.getElementById('fb-target').textContent = `${proposer} · วงรอบที่ ${cycle}`;
+            document.getElementById('fb-comment').value = mine ? mine.comment : '';
+            setFbStars(mine ? mine.rating : 0);
+            document.getElementById('giveFeedbackModal').classList.remove('hidden');
+        }
+
+        function setFbStars(n) {
+            ocFbStars = n;
+            document.querySelectorAll('#fb-stars button').forEach((b, i) => {
+                b.innerHTML = `<i class="fa-${i < n ? 'solid' : 'regular'} fa-star"></i>`;
+            });
+            document.getElementById('fb-stars-text').textContent = n ? `${n} ดาว` : 'ยังไม่ได้ให้คะแนน';
+        }
+
+        function submitFeedback() {
+            const proposer = document.getElementById('fb-proposer').value;
+            const cycle = document.getElementById('fb-cycle').value;
+            const comment = document.getElementById('fb-comment').value.trim();
+            if (!ocFbStars) { Swal.fire('ข้อมูลไม่ครบ', 'กรุณาให้คะแนน 1–5 ดาว', 'warning'); return; }
+            if (!comment) { Swal.fire('ข้อมูลไม่ครบ', 'กรุณาเขียนความคิดเห็น', 'warning'); return; }
+            showLoading('กำลังบันทึก Feedback...');
+            wemApi({ action: 'saveOpenClassFeedback', proposer: proposer, cycle: cycle, rating: ocFbStars, comment: comment }).then(async res => {
+                if (res.status === 'success') {
+                    alertSuccess('บันทึก Feedback สำเร็จ');
+                    closeModal('giveFeedbackModal');
+                    await fetchOpenClassVideos(); renderOpenClassLogbooks();
+                } else Swal.fire('ผิดพลาด', res.message, 'error');
+            });
+        }
+
+        // แสดง Feedback ที่ได้รับ (ไม่มีชื่อผู้เขียน)
+        function openViewFeedback(cycle) {
+            const list = ocVideos.myReceived.filter(f => f.cycle === parseInt(cycle));
+            const avg = list.length ? list.reduce((a, f) => a + f.rating, 0) / list.length : 0;
+            document.getElementById('vf-title').textContent = `Feedback วิดีโอวงรอบที่ ${cycle}`;
+            document.getElementById('vf-summary').innerHTML = list.length
+                ? `<div class="text-3xl font-bold text-navy-900">${avg.toFixed(1)}</div><div class="text-lg">${starsHtml(avg)}</div><div class="text-xs text-gray-500 mt-1">คะแนนเฉลี่ยจาก ${list.length} คน</div>`
+                : '<div class="text-sm text-gray-500 py-2">ยังไม่มี Feedback</div>';
+            document.getElementById('vf-list').innerHTML = list.map(f => `
+                <div class="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                    <div class="text-xs mb-1">${starsHtml(f.rating)}</div>
+                    <p class="text-sm text-gray-700 whitespace-pre-line break-words">${escHtml(f.comment)}</p>
+                </div>`).join('');
+            document.getElementById('viewFeedbackModal').classList.remove('hidden');
+        }
+
+        // ---- ส่วน "ดูวิดีโอการสอนต่างกลุ่มสาระการเรียนรู้" ----
+        function ocOtherDeptSectionHtml() {
+            const others = ocVideos.videos.filter(v => v.department !== myDepartment);
+            const byDept = {};
+            others.forEach(v => { (byDept[v.department || 'ไม่ระบุ'] = byDept[v.department || 'ไม่ระบุ'] || new Set()).add(v.proposer); });
+            const options = Object.keys(byDept).sort().map(d => `<optgroup label="${escHtml(d)}">` +
+                [...byDept[d]].sort().map(n => `<option value="${escHtml(n)}" ${n === ocOtherDeptTeacher ? 'selected' : ''}>${escHtml(n)}</option>`).join('') + '</optgroup>').join('');
+            return `
+                <div class="col-span-full mt-4">
+                    <button type="button" onclick="toggleOtherDept()" class="w-full flex items-center justify-between gap-2 bg-white border border-teal-200 hover:border-teal-400 rounded-xl px-4 py-3 transition-colors">
+                        <span class="flex items-center gap-2 font-bold text-gray-700"><i class="fa-solid fa-people-group text-teal-500 text-lg"></i>ดูวิดีโอการสอนต่างกลุ่มสาระการเรียนรู้</span>
+                        <i class="fa-solid fa-chevron-down text-gray-400 transition-transform ${ocOtherDeptOpen ? 'rotate-180' : ''}"></i>
+                    </button>
+                    <div class="${ocOtherDeptOpen ? '' : 'hidden'} mt-3">
+                        ${others.length ? `<select id="oc-xdept-select" onchange="selectOtherDeptTeacher(this.value)" class="w-full md:w-96 border border-gray-300 p-2 rounded-lg text-sm outline-none focus:border-teal-500 bg-white">
+                            <option value="">-- เลือกครูผู้สอน --</option>${options}
+                        </select>` : '<p class="text-sm text-gray-500">ยังไม่มีวิดีโอจากกลุ่มสาระอื่น</p>'}
+                        <div id="oc-xdept-cards" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 mt-3"></div>
+                    </div>
+                </div>`;
+        }
+
+        function toggleOtherDept() { ocOtherDeptOpen = !ocOtherDeptOpen; renderOpenClassLogbooks(); }
+        function selectOtherDeptTeacher(name) { ocOtherDeptTeacher = name; renderOtherDeptCards(); }
+
+        function renderOtherDeptCards() {
+            const box = document.getElementById('oc-xdept-cards');
+            if (!box) return;
+            const linkCls = 'flex-1 min-w-[30%] py-1.5 text-[11px] font-bold rounded flex justify-center items-center gap-1 transition-colors';
+            const list = ocVideos.videos.filter(v => v.proposer === ocOtherDeptTeacher && v.department !== myDepartment).sort((a, b) => a.cycle - b.cycle);
+            box.innerHTML = list.map(v => `
+                <div class="bg-emerald-50 border-emerald-300 border p-3 rounded-xl flex flex-col justify-between transition-all hover:shadow-md gap-3 h-full">
+                    <div class="flex items-center gap-3 overflow-hidden">
+                        <div class="shrink-0 w-8 text-center"><i class="fa-brands fa-youtube text-red-500 text-3xl"></i></div>
+                        <div class="truncate">
+                            <h5 class="text-sm font-bold text-navy-900 leading-tight">วงรอบที่ ${v.cycle} (ขั้น Do)</h5>
+                            <p class="text-[10px] text-gray-500 mt-0.5 truncate">MT: ${escHtml(v.proposer)} · ${escHtml(v.department)}</p>
+                        </div>
+                    </div>
+                    <div class="w-full border-t border-emerald-300 pt-2 mt-auto">
+                        <div class="flex flex-wrap w-full gap-1.5">
+                            ${v.pdfUrl ? `<a href="${v.pdfUrl}" target="_blank" class="${linkCls} bg-emerald-100 text-emerald-700 hover:bg-emerald-200"><i class="fa-solid fa-file-pdf"></i>แผน C</a>` : ''}
+                            <a href="${v.mediaUrl}" target="_blank" class="${linkCls} bg-red-100 text-red-600 hover:bg-red-200"><i class="fa-solid fa-play"></i>ดูวิดีโอ</a>
+                            ${ocFeedbackBtn(v.proposer, v.cycle, v.mediaUrl, linkCls)}
+                        </div>
+                    </div>
+                </div>`).join('');
         }
 
         function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
