@@ -128,7 +128,7 @@ function handleGetPLCLogbookData(data, ss) {
     openClassPlans: plcRows_(ss, 'PLC_OpenClass_Plans').filter(r => r[2] === data.department)
       .map(r => ({ proposer: r[1], cycles: JSON.parse(r[4]) })),
     openClassLogbooks: plcRows_(ss, 'OpenClass PLC Logbook').filter(r => r[1] === data.department)
-      .map(r => ({ proposer: r[2], cycle: r[3], step: r[4], pdfUrl: r[5], mediaUrl: r[6] }))
+      .map(r => ({ proposer: r[2], cycle: r[3], step: r[4], pdfUrl: r[5], mediaUrl: r[6], planBUrl: r[8] || "" }))
   } };
 }
 
@@ -152,15 +152,60 @@ function handleSaveLunchLogbook(data, ss) {
   return { status: 'success', message: 'บันทึกสำเร็จ' };
 }
 
+// Open Class Logbook
+// ไฟล์แต่ละขั้น (วงรอบ 4–6): PdfUrl = แผน A / แผน C / แบบสะท้อนผล, MediaUrl = ภาพกิจกรรม / ลิงก์ YouTube,
+// PlanBUrl = แผน B (ร่องรอยการปรับแก้แผน) เฉพาะขั้น Plan
+const OC_STEPS = ['plan', 'do', 'see'];
+const OC_FIRST_OPEN_CYCLE = 4; // วงรอบ 1–3 ปิดการส่งแล้ว (ดูได้อย่างเดียว)
+const OC_STEP_NAMES = { plan: 'Plan', do: 'Do', see: 'See' };
+
+// ขั้นที่ต้องส่งก่อนขั้นนี้ แต่ยังไม่ได้ส่ง (คืน null ถ้าส่งได้)
+function ocMissingBefore_(ss, sheet, proposer, cycle, step) {
+  const plans = plcRows_(ss, 'PLC_OpenClass_Plans').filter(r => r[1] === proposer);
+  const planCycles = plans.length ? JSON.parse(plans[plans.length - 1][4] || "[]") : [];
+  const order = [];
+  planCycles.map(c => parseInt(c.cycle)).filter(c => c >= OC_FIRST_OPEN_CYCLE).sort((a, b) => a - b)
+    .forEach(c => OC_STEPS.forEach(st => order.push({ cycle: c, step: st })));
+  const idx = order.findIndex(o => o.cycle === parseInt(cycle) && o.step === step);
+  if (idx === -1) return { message: `ไม่พบวงรอบที่ ${cycle} ในแผน Open Class ของคุณ` };
+  const rows = sheet.getDataRange().getValues().slice(1);
+  const sent = o => rows.some(r => r[2] === proposer && sameId_(r[3], o.cycle) && r[4] === o.step);
+  const missing = order.slice(0, idx).find(o => !sent(o));
+  return missing ? { message: `ต้องส่งวงรอบที่ ${missing.cycle} ขั้น ${OC_STEP_NAMES[missing.step]} ก่อน` } : null;
+}
+
 function handleSaveOpenClassLogbook(data, ss) {
-  const sheet = getSheet_(ss, 'OpenClass PLC Logbook', ['ID', 'Department', 'Proposer', 'Cycle', 'Step', 'PdfUrl', 'MediaUrl', 'Timestamp']);
-  const files = saveLogbookFiles_(data, `OC_${data.proposer}_C${data.cycle}_${data.step}`, false);
-  const mediaUrl = files.imgUrl || data.ytUrl || ""; // ขั้น Do ใช้ลิงก์ YouTube
-  const timestamp = new Date().toISOString();
+  const sheet = getSheet_(ss, 'OpenClass PLC Logbook', ['ID', 'Department', 'Proposer', 'Cycle', 'Step', 'PdfUrl', 'MediaUrl', 'Timestamp', 'PlanBUrl']);
+  if (OC_STEPS.indexOf(data.step) === -1) return { status: 'error', message: 'ขั้นตอนไม่ถูกต้อง' };
+  if (parseInt(data.cycle) < OC_FIRST_OPEN_CYCLE) return { status: 'error', message: 'วงรอบที่ 1–3 ปิดการส่งแล้ว (ดูได้อย่างเดียว)' };
 
   const found = findRow_(sheet, r => r[2] === data.proposer && sameId_(r[3], data.cycle) && r[4] === data.step);
-  if (found) sheet.getRange(found.row, 6, 1, 3).setValues([[files.pdfUrl || found.values[5], mediaUrl || found.values[6], timestamp]]);
-  else sheet.appendRow([Utilities.getUuid(), data.department, data.proposer, data.cycle, data.step, files.pdfUrl, mediaUrl, timestamp]);
+  if (!found) {
+    const missing = ocMissingBefore_(ss, sheet, data.proposer, data.cycle, data.step);
+    if (missing) return { status: 'error', message: missing.message };
+  }
+
+  // คอลัมน์ PlanBUrl (เพิ่มต่อท้ายถ้ายังไม่มี)
+  const headers = sheet.getDataRange().getValues()[0];
+  let colB = headers.indexOf('PlanBUrl');
+  if (colB === -1) { colB = headers.length; sheet.getRange(1, colB + 1).setValue('PlanBUrl'); }
+
+  const base = `OC_${data.proposer}_C${data.cycle}_${data.step}`;
+  const files = saveLogbookFiles_(data, base, false);
+  const folder = getFolder_('WeM_PLC_Logbooks', false);
+  const planBUrl = data.planBBase64 ? fileViewUrl_(saveBase64File_(folder, data.planBBase64, "application/pdf", base + '_PlanB.pdf').getId()) : "";
+  const mediaUrl = files.imgUrl || data.ytUrl || "";
+  const timestamp = new Date().toISOString();
+
+  if (found) {
+    sheet.getRange(found.row, 6, 1, 3).setValues([[files.pdfUrl || found.values[5], mediaUrl || found.values[6], timestamp]]);
+    if (planBUrl) sheet.getRange(found.row, colB + 1).setValue(planBUrl);
+  } else {
+    const row = [Utilities.getUuid(), data.department, data.proposer, data.cycle, data.step, files.pdfUrl, mediaUrl, timestamp];
+    while (row.length < colB) row.push("");
+    row[colB] = planBUrl;
+    sheet.appendRow(row);
+  }
   return { status: 'success', message: 'บันทึกสำเร็จ' };
 }
 
