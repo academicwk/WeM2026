@@ -89,8 +89,8 @@ function handleSavePLCPlanOpenClass(data, ss) {
     plcReplace_(body, '<<PROPOSER>>', proposer);
     plcReplace_(body, '<<DEPT>>', department);
     plcReplace_(body, '<<MEMBERS>>', memberLines_(members));
-    // 3 วงรอบ แต่ละวงรอบมีขั้น Plan / Do / See
-    for (let i = 1; i <= 3; i++) {
+    // 6 วงรอบ (ภาคเรียนที่ 1: วงรอบ 1–3, ภาคเรียนที่ 2: วงรอบ 4–6) แต่ละวงรอบมีขั้น Plan / Do / See
+    for (let i = 1; i <= 6; i++) {
       const c = (cycles || []).find(x => parseInt(x.cycle) === i);
       const plan = c && c.plan, act = c && c.do, see = c && c.see;
       plcReplace_(body, `<<C${i}_P_D>>`, plan ? plan.dateThai : "-");
