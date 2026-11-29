@@ -1,0 +1,64 @@
+# ==========================================
+# ส่งโค้ดในโฟลเดอร์ gas/ เข้า Google Apps Script อัตโนมัติ
+# ทำงานเมื่อ: merge เข้า main แล้วมีไฟล์ใน gas/ เปลี่ยน หรือกดรันเองที่แท็บ Actions
+# ขั้นตอน: รันชุดทดสอบ → ตรวจไฟล์ → clasp push → อัปเดต deployment เดิม (URL เดิม)
+# ต้องมี secret ชื่อ CLASPRC_JSON (เนื้อหาไฟล์ .clasprc.json จากคำสั่ง clasp login)
+# ==========================================
+name: Deploy Apps Script
+
+on:
+  push:
+    branches: [main]
+    paths: ['gas/**', 'tests/**', '.github/workflows/deploy-gas.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-gas
+  cancel-in-progress: false
+
+env:
+  SCRIPT_ID: PENDING_SCRIPT_ID
+  # ส่วนกลางของ URL Web App ที่หน้าเว็บเรียกอยู่ (https://script.google.com/macros/s/<ตรงนี้>/exec)
+  DEPLOYMENT_ID: AKfycbzps4XSEOdv9oCOAhiC8K5DAs-p29M9KFzhHEGebcS8W7kYUxaHzoVvKt3Xg9cRXkVU
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: รันชุดทดสอบ
+        run: |
+          node tests/test_auth.js
+          node tests/test_identity.js
+
+      - name: ตรวจการตั้งค่า
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: |
+          if [ -z "$CLASPRC_JSON" ]; then echo "❌ ยังไม่ได้เพิ่ม secret CLASPRC_JSON"; exit 1; fi
+          if [ "$SCRIPT_ID" = "PENDING_SCRIPT_ID" ]; then echo "❌ ยังไม่ได้ใส่ SCRIPT_ID ในไฟล์นี้"; exit 1; fi
+          echo "$CLASPRC_JSON" > ~/.clasprc.json
+          npm install -g @google/clasp@2.4.2
+
+      - name: ดึงสถานะปัจจุบันจาก Apps Script และตรวจไฟล์
+        run: |
+          mkdir -p /tmp/remote
+          echo "{\"scriptId\":\"$SCRIPT_ID\",\"rootDir\":\".\"}" > /tmp/remote/.clasp.json
+          (cd /tmp/remote && clasp pull)
+          node scripts/gas-preflight.js /tmp/remote gas
+
+      - name: ส่งโค้ดเข้า Apps Script
+        working-directory: gas
+        run: |
+          echo "{\"scriptId\":\"$SCRIPT_ID\",\"rootDir\":\".\"}" > .clasp.json
+          printf '**/*.md\n' > .claspignore
+          clasp push --force
+
+      - name: อัปเดต deployment เดิม (URL ไม่เปลี่ยน)
+        working-directory: gas
+        run: clasp deploy --deploymentId "$DEPLOYMENT_ID" --description "GitHub ${GITHUB_SHA::7}"
