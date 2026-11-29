@@ -27,67 +27,93 @@ function setupPermissions() {
   Logger.log("ได้รับสิทธิ์การเข้าถึงแบบเต็มรูปแบบเรียบร้อยแล้ว");
 }
 
+// ==========================================
+// ตารางคำสั่ง: คำสั่ง → ฟังก์ชันที่ทำงาน และสิทธิ์ที่ต้องมี
+//   public = ไม่ต้องเข้าสู่ระบบ, user = ผู้ใช้ที่เข้าสู่ระบบแล้วทุกคน
+//   admin / salary / plc / testbank = ต้องมีสิทธิ์นั้น (admin ทำได้ทุกอย่าง)
+// ==========================================
+const ROUTES = {
+  login:                { auth: 'public',   fn: handleLogin },
+
+  // ผู้ใช้งาน
+  getAllUsers:          { auth: 'user',     fn: handleGetAllUsers },
+  updateUser:           { auth: 'admin',    fn: handleUpdateUser },
+  addUser:              { auth: 'admin',    fn: handleAddUser },
+  deleteUser:           { auth: 'admin',    fn: handleDeleteUser },
+  uploadImage:          { auth: 'admin',    fn: handleUploadImage },
+  uploadBackground:     { auth: 'admin',    fn: (data) => handleUploadBackground(data) },
+
+  // ตั้งค่าระบบ
+  getSettings:          { auth: 'user',     fn: (data, ss) => handleGetSettings(ss) },
+  saveSetting:          { auth: 'admin',    fn: handleSaveSetting },
+
+  // แผนการสอน
+  saveSubjectHeader:    { auth: 'user',     fn: handleSaveSubjectHeader },
+  getSubjectHeader:     { auth: 'user',     fn: handleGetSubjectHeader },
+  getLessonPlans:       { auth: 'user',     fn: handleGetLessonPlans },
+  uploadLessonPlan:     { auth: 'user',     fn: handleUploadLessonPlan },
+
+  // PLC
+  getPLCPlanLunch:      { auth: 'user',     fn: handleGetPLCPlanLunch },
+  savePLCPlanLunch:     { auth: 'user',     fn: handleSavePLCPlanLunch },
+  getPLCPlanOpenClass:  { auth: 'user',     fn: handleGetPLCPlanOpenClass },
+  savePLCPlanOpenClass: { auth: 'user',     fn: handleSavePLCPlanOpenClass },
+  getPLCLogbookData:    { auth: 'user',     fn: handleGetPLCLogbookData },
+  saveLunchLogbook:     { auth: 'user',     fn: handleSaveLunchLogbook },
+  saveOpenClassLogbook: { auth: 'user',     fn: handleSaveOpenClassLogbook },
+  getAllPLCTrackingData:{ auth: 'plc',      fn: (data, ss) => handleGetAllPLCTrackingData(ss) },
+
+  // วิจัย / สื่อ / ID Plan
+  getResearch:          { auth: 'user',     fn: handleGetResearch },
+  saveResearch:         { auth: 'user',     fn: handleSaveResearch },
+  deleteResearch:       { auth: 'user',     fn: handleDeleteResearch },
+  getMedia:             { auth: 'user',     fn: handleGetMedia },
+  saveMedia:            { auth: 'user',     fn: handleSaveMedia },
+  deleteMedia:          { auth: 'user',     fn: handleDeleteMedia },
+  getIDPlan:            { auth: 'user',     fn: handleGetIDPlan },
+  saveIDPlan:           { auth: 'user',     fn: handleSaveIDPlan },
+  deleteIDPlan:         { auth: 'user',     fn: handleDeleteIDPlan },
+
+  // Dashboard
+  getTeacherDashboard:  { auth: 'admin',    fn: handleGetTeacherDashboard },
+
+  // เลื่อนเงินเดือน (ดูของตัวเองได้ทุกคน, เพิ่ม/ลบ ต้องมีสิทธิ์ salary)
+  getSalaryReview:      { auth: 'user',     fn: handleGetSalaryReview },
+  saveSalaryReview:     { auth: 'salary',   fn: handleSaveSalaryReview },
+  deleteSalaryReview:   { auth: 'salary',   fn: handleDeleteSalaryReview },
+
+  // QA
+  savePreQA:            { auth: 'user',     fn: handleSavePreQA },
+  getPreQAData:         { auth: 'user',     fn: handleGetPreQAData },
+
+  // คลังข้อสอบ
+  getTestBank:          { auth: 'user',     fn: handleGetTestBank },
+  uploadTestBankFile:   { auth: 'user',     fn: handleUploadTestBankFile },
+  reviewTestBank:       { auth: 'testbank', fn: handleReviewTestBank },
+  saveAnswerKey:        { auth: 'user',     fn: handleSaveAnswerKey },
+
+  // หลักสูตร / เยี่ยมบ้าน / โครงการ
+  getCurriculumData:    { auth: 'user',     fn: handleGetCurriculumData },
+  getSiteVisitData:     { auth: 'user',     fn: handleGetSiteVisit },
+  getProjectData:       { auth: 'user',     fn: handleGetProjectData }
+};
+
 function processAction(action, data) {
+  const route = ROUTES[action];
+  if (!route) return { status: 'error', message: 'Invalid action request (ไม่พบคำสั่งนี้ในระบบ)' };
+
+  let session = null;
+  if (route.auth !== 'public') {
+    session = verifyToken_(data.token);
+    if (!session) return { status: 'error', code: 'AUTH', message: 'กรุณาเข้าสู่ระบบใหม่อีกครั้ง' };
+    if (route.auth !== 'user' && !hasRole_(session, route.auth)) {
+      return { status: 'error', code: 'FORBIDDEN', message: 'คุณไม่มีสิทธิ์ใช้งานส่วนนี้' };
+    }
+  }
+  delete data.token;
+
   const ss = SpreadsheetApp.openById(SHEET_ID);
-  
-  if (action === 'login') return handleLogin(data, ss);
-  if (action === 'getAllUsers') return handleGetAllUsers(ss);
-  if (action === 'updateUser') return handleUpdateUser(data, ss);
-  if (action === 'uploadImage') return handleUploadImage(data, ss);
-  if (action === 'uploadBackground') return handleUploadBackground(data);
-  
-  if (action === 'getSettings') return handleGetSettings(ss);
-  if (action === 'saveSetting') return handleSaveSetting(data, ss);
-
-  if (action === 'saveSubjectHeader') return handleSaveSubjectHeader(data, ss);
-  if (action === 'getSubjectHeader') return handleGetSubjectHeader(data, ss);
-  if (action === 'getLessonPlans') return handleGetLessonPlans(data, ss);
-  if (action === 'uploadLessonPlan') return handleUploadLessonPlan(data, ss);
-
-  // --- โซนระบบ PLC ---
-  if (action === 'getPLCPlanLunch') return handleGetPLCPlanLunch(data, ss);
-  if (action === 'savePLCPlanLunch') return handleSavePLCPlanLunch(data, ss);
-  if (action === 'getPLCPlanOpenClass') return handleGetPLCPlanOpenClass(data, ss);
-  if (action === 'savePLCPlanOpenClass') return handleSavePLCPlanOpenClass(data, ss);
-  if (action === 'getPLCLogbookData') return handleGetPLCLogbookData(data, ss);
-  if (action === 'saveLunchLogbook') return handleSaveLunchLogbook(data, ss);
-  if (action === 'saveOpenClassLogbook') return handleSaveOpenClassLogbook(data, ss);
-  
-  if (action === 'getResearch') return handleGetResearch(data, ss);
-  if (action === 'saveResearch') return handleSaveResearch(data, ss);
-  if (action === 'deleteResearch') return handleDeleteResearch(data, ss);
-
-  if (action === 'getMedia') return handleGetMedia(data, ss);
-  if (action === 'saveMedia') return handleSaveMedia(data, ss);
-  if (action === 'deleteMedia') return handleDeleteMedia(data, ss);
-
-  if (action === 'getIDPlan') return handleGetIDPlan(data, ss);
-  if (action === 'saveIDPlan') return handleSaveIDPlan(data, ss);
-  if (action === 'deleteIDPlan') return handleDeleteIDPlan(data, ss);
-
-  if (action === 'getTeacherDashboard') return handleGetTeacherDashboard(data, ss);
-
-  if (action === 'getSalaryReview') return handleGetSalaryReview(data, ss);
-  if (action === 'saveSalaryReview') return handleSaveSalaryReview(data, ss);
-  if (action === 'deleteSalaryReview') return handleDeleteSalaryReview(data, ss);
-  
-  if (action === 'savePreQA') return handleSavePreQA(data, ss);
-  if (action === 'getPreQAData') return handleGetPreQAData(data, ss);
-
-  if (action === 'getAllPLCTrackingData') return handleGetAllPLCTrackingData(ss);
-  
-  if (action === 'getTestBank') return handleGetTestBank(data, ss);
-  if (action === 'uploadTestBankFile') return handleUploadTestBankFile(data, ss);
-  if (action === 'reviewTestBank') return handleReviewTestBank(data, ss);
-  if (action === 'saveAnswerKey') return handleSaveAnswerKey(data, ss);
-  
-  // 🌟 เพิ่มเงื่อนไขสำหรับระบบหลักสูตรสถานศึกษา
-  if (action === 'getCurriculumData') return handleGetCurriculumData(data, ss);
-  // 🌟 เพิ่มเงื่อนไขสำหรับระบบรายงานการเยี่ยมบ้าน 🌟
-  if (action === 'getSiteVisitData') return handleGetSiteVisit(data, ss);
-  // 🌟 เพิ่มเงื่อนไขสำหรับระบบบริหารโครงการ
-  if (action === 'getProjectData') return handleGetProjectData(data, ss);
-  return { status: 'error', message: 'Invalid action request (ไม่พบคำสั่งนี้ในระบบ)' };
+  return route.fn(data, ss, session);
 }
 
 // 🌟 เพิ่มฟังก์ชันใหม่สำหรับการเยี่ยมบ้าน 🌟

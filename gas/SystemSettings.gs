@@ -1,15 +1,3 @@
-function handleGetSettings(ss) {
-  let sheetSettings = ss.getSheetByName('Settings');
-  let settingsData = {};
-  if (sheetSettings) {
-    const range = sheetSettings.getDataRange().getValues();
-    for (let i = 1; i < range.length; i++) {
-      settingsData[range[i][0]] = (range[i][1] === true || range[i][1] === 'true');
-    }
-  }
-  return { status: 'success', settings: settingsData };
-}
-
 // ==========================================
 // ฟังก์ชันสำหรับระบบตั้งค่า (เปิด-ปิดเมนู และ เวอร์ชัน)
 // ==========================================

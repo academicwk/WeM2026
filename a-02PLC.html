@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="js/wem-api.js"></script>
     <!-- เพิ่มไลบรารี pdf-lib สำหรับรวมไฟล์ภาพและ PDF -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
     <script>
@@ -389,8 +390,7 @@
             }
 
             // 🌟 เช็คแอดมิน เพื่อเปิดปุ่ม "กำกับติดตาม"
-            const adminNames = ["นายพีระศิน ไชยศร", "นางสาววรรณธการ ศรประสิทธิ์"];
-            if (adminNames.includes(currentUser.name)) {
+            if (wemSession.hasRole('plc')) { // ผู้มีสิทธิ์ plc (กำหนดในเมนู "การตั้งค่าผู้ใช้งาน")
                 const trackingBtn = document.getElementById('btn-plc-tracking');
                 if (trackingBtn) trackingBtn.classList.remove('hidden');
             }

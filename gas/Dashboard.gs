@@ -24,9 +24,11 @@ function handleGetTeacherDashboard(data, ss) {
       // 🌟 เพิ่มระบบ Open Class PLC (เป้า 18, คอลัมน์ที่ 2 คือ Proposer)
       { key: 'openClassPLC', sheetName: 'OpenClass PLC Logbook', type: 'single', target: 18, nameColIdx: 2, yearColIdx: null },
       // ระบบอื่นๆ (ถ้ามีใช้งาน)
-      { key: 'research', sheetName: 'Research', type: 'single', target: 1, nameColIdx: 1, yearColIdx: 2 },
-      { key: 'media', sheetName: 'Media', type: 'single', target: 1, nameColIdx: 1, yearColIdx: 2 },
-      { key: 'testBank', sheetName: 'TestBank', type: 'single', target: 1, nameColIdx: 1, yearColIdx: 2 }
+      // คอลัมน์ปีของ Research และ Media อยู่ลำดับที่ 3 (0=id, 1=name, 2=semester, 3=year)
+      { key: 'research', sheetName: 'Research', type: 'single', target: 1, nameColIdx: 1, yearColIdx: 3 },
+      { key: 'media', sheetName: 'Media', type: 'single', target: 1, nameColIdx: 1, yearColIdx: 3 },
+      // ชีต TestBank ไม่มีคอลัมน์ปี จึงนับทุกรายการของครูคนนั้น
+      { key: 'testBank', sheetName: 'TestBank', type: 'single', target: 1, nameColIdx: 1, yearColIdx: null }
     ];
 
     // ดึงรายชื่อครูทั้งหมด (ไม่เอาบุคลากรทางการศึกษา)
