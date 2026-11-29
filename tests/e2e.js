@@ -18,12 +18,17 @@ const sheets = {
 const gas = load(sheets);
 gas.api.setupSecurity();
 const apiLog = [];
+let legacyMode = false; // จำลอง Apps Script รุ่นเดิม (ไม่มี token)
 
 http.createServer((req, res) => {
   if (req.url === '/gasapi' && req.method === 'POST') {
     let body = ''; req.on('data', c => body += c); req.on('end', () => {
       const data = JSON.parse(body); apiLog.push({ action: data.action, hasToken: !!data.token });
-      const out = gas.api.processAction(data.action, data);
+      let out;
+      if (legacyMode) {
+        // รุ่นเดิม: login ส่งข้อมูลผู้ใช้โดยไม่มี token/roles และคำสั่งอื่นไม่ตรวจสิทธิ์
+        out = data.action === 'login' ? { status: 'success', userData: { username: data.username, name: 'นายพีระศิน ไชยศร' } } : { status: 'success', settings: {}, users: [], data: [] };
+      } else out = gas.api.processAction(data.action, data);
       res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }); res.end(JSON.stringify(out));
     }); return;
   }
@@ -37,7 +42,7 @@ http.createServer((req, res) => {
 const STUB_SWAL = `window.__swal=[];window.Swal={fire(o){window.__swal.push(typeof o==='string'?{title:o}:o);return Promise.resolve({isConfirmed:true});},showLoading(){},close(){}};`;
 
 (async () => {
-  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=9333', '--user-data-dir=/tmp/chrome-e2e', 'about:blank'], { stdio: 'ignore' });
+  const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--remote-debugging-port=9333', '--user-data-dir=/tmp/chrome-e2e-' + Date.now(), 'about:blank'], { stdio: 'ignore' });
   let wsUrl;
   for (let i = 0; i < 50 && !wsUrl; i++) { await new Promise(r => setTimeout(r, 200)); try { const l = await (await fetch('http://127.0.0.1:9333/json')).json(); wsUrl = l.find(t => t.type === 'page').webSocketDebuggerUrl; } catch (e) {} }
   const ws = new WebSocket(wsUrl); await new Promise(r => ws.onopen = r);
@@ -61,14 +66,25 @@ const STUB_SWAL = `window.__swal=[];window.Swal={fire(o){window.__swal.push(type
   const loginAs = async (u, p) => { await go('index.html'); await evalJs(`document.getElementById('username').value='${u}';document.getElementById('password').value='${p}';document.getElementById('loginForm').requestSubmit();`); await sleep(1500); };
 
   try {
+    // 0. หน้าเว็บใหม่ + Apps Script รุ่นเดิม ต้องยังใช้งานได้ (merge หน้าเว็บก่อนได้)
+    legacyMode = true;
+    await loginAs('peerasin', '1234');
+    await go('main.html'); await sleep(800);
+    check('ใช้กับ Apps Script รุ่นเดิมได้: เข้าสู่ระบบแล้วอยู่หน้า main', (await url()).endsWith('main.html'), await url());
+    await go('a-01LessonPlan.html');
+    check('ใช้กับ Apps Script รุ่นเดิมได้: เปิดหน้าอื่นได้ไม่ถูกเด้งออก', (await url()).endsWith('a-01LessonPlan.html'), await url());
+    legacyMode = false; await evalJs(`localStorage.clear()`);
+
     // 1. ผู้ใช้ที่ค้างจากระบบเดิม (ไม่มี token) ถูกพาไปเข้าสู่ระบบใหม่
     await go('index.html');
     await evalJs(`localStorage.setItem('wem_user', JSON.stringify({name:'นายพีระศิน ไชยศร', username:'peerasin'}))`);
     await go('main.html');
-    check('เซสชันเดิมที่ไม่มี token ถูกส่งกลับหน้าเข้าสู่ระบบ', (await url()).endsWith('index.html'), await url());
+    await sleep(800);
+    check('เซสชันเดิมที่ไม่มี token ถูกส่งกลับหน้าเข้าสู่ระบบ (หลัง Apps Script อัปเดต)', (await url()).endsWith('index.html'), await url());
     check('หน้าเข้าสู่ระบบแสดงฟอร์ม', await evalJs(`!document.getElementById('loginCard').classList.contains('hidden')`));
 
     // 2. แอดมินเข้าสู่ระบบ
+    apiLog.length = 0;
     await loginAs('peerasin', '1234');
     check('แอดมินเข้าสู่ระบบแล้วไปหน้า main', (await url()).endsWith('main.html'), await url());
     const u = await evalJs(`JSON.parse(localStorage.getItem('wem_user'))`);
@@ -129,6 +145,7 @@ const STUB_SWAL = `window.__swal=[];window.Swal={fire(o){window.__swal.push(type
     check('ล้างข้อมูลผู้ใช้ในเครื่อง', (await evalJs(`localStorage.getItem('wem_user')`)) === null);
 
     // 7. ทุกหน้าเปิดได้ไม่มี error
+    apiLog.length = 0;
     await loginAs('peerasin', '1234');
     for (const p of ['a-01LessonPlan.html','a-02PLC.html','a-03Research.html','a-04Media.html','a-05IDPlan.html','a-06QA.html','a-07TestBank.html','a-08Curriculum.html','bud-01Project.html','p-03SiteVisit.html','p-04SalaryReview.html']) {
       await evalJs(`window.__errs=[]`);

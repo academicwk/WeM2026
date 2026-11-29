@@ -13,11 +13,6 @@
   const nativeFetch = window.fetch.bind(window);
   let expiring = false;
 
-  const isLoginPage = () => {
-    const page = location.pathname.split('/').pop();
-    return page === '' || page === LOGIN_PAGE;
-  };
-
   const wemSession = {
     user() {
       try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || null; } catch (e) { return null; }
@@ -45,12 +40,8 @@
   };
   window.wemSession = wemSession;
 
-  // ผู้ที่เข้าสู่ระบบไว้ก่อนอัปเดต (ยังไม่มี token) ต้องเข้าสู่ระบบใหม่หนึ่งครั้ง
-  const saved = wemSession.user();
-  if (saved && !saved.token) {
-    localStorage.removeItem(STORAGE_KEY);
-    if (!isLoginPage()) { window.location.replace(LOGIN_PAGE); return; }
-  }
+  // ผู้ที่เข้าสู่ระบบไว้ก่อนอัปเดต (ยังไม่มี token) ใช้งานต่อได้จนกว่าเซิร์ฟเวอร์จะตอบว่าต้องเข้าสู่ระบบใหม่
+  // ทำให้ merge หน้าเว็บก่อนหรือหลังอัปเดต Apps Script ก็ได้ ไม่ต้องทำพร้อมกันเป๊ะ
 
   window.fetch = async function (input, init) {
     const url = typeof input === 'string' ? input : (input && input.url) || '';
