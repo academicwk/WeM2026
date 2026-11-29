@@ -171,30 +171,16 @@
                         viewUrl = `https://drive.google.com/file/d/${fileId}/view`;
                     }
 
-                    const card = document.createElement('div');
-                    card.className = "bg-white rounded-xl shadow-sm border border-slate-200 p-3 flex flex-col sm:flex-row items-center gap-3 hover:shadow-md transition-shadow relative overflow-hidden";
-                    card.innerHTML = `
-                        <div class="absolute left-0 top-0 bottom-0 w-1.5 bg-blue-500"></div>
-                        <div class="w-10 h-10 bg-blue-50 text-blue-600 rounded-lg flex items-center justify-center text-xl shrink-0 shadow-inner ml-2">
-                            <i class="fa-solid fa-flask"></i>
-                        </div>
-                        <div class="flex-1 text-left w-full flex items-center gap-2 overflow-hidden">
-                            <span class="bg-slate-100 px-2 py-1 rounded text-[11px] font-bold text-gray-600 shrink-0 border border-slate-200">${item.semester}/${item.year}</span>
-                            <h4 class="font-bold text-navy-900 text-sm md:text-base leading-tight truncate" title="${item.title}">${item.title}</h4>
-                        </div>
-                        <div class="flex items-center gap-2 shrink-0 w-full sm:w-auto justify-end mt-2 sm:mt-0">
-                            <button onclick="openResearchModal('${item.id}')" class="w-9 h-9 bg-white hover:bg-gold-500 hover:text-navy-900 text-gray-600 border border-gray-200 rounded-lg flex items-center justify-center transition-all shadow-sm" title="แก้ไขข้อมูล">
-                                <i class="fa-solid fa-pen text-xs"></i>
-                            </button>
-                            <a href="${viewUrl}" target="_blank" class="w-9 h-9 bg-green-500 hover:bg-green-600 text-white rounded-lg flex items-center justify-center shadow-md transition-colors" title="เปิดดูไฟล์ PDF">
-                                <i class="fa-solid fa-file-pdf text-xs"></i>
-                            </a>
-                            <button onclick="deleteResearchData('${item.id}')" class="w-9 h-9 bg-white hover:bg-red-500 hover:text-white text-red-400 border border-red-200 rounded-lg flex items-center justify-center transition-all shadow-sm" title="ลบข้อมูล">
-                                <i class="fa-solid fa-trash text-xs"></i>
-                            </button>
-                        </div>
-                    `;
-                    container.appendChild(card);
+                container.appendChild(wemRowCard({
+                    icon: 'fa-solid fa-flask', iconTone: 'amber',
+                    title: item.title, meta: `ภาคเรียน ${item.semester}/${item.year}`,
+                    status: item.pdfUrl ? { text: 'ส่งแล้ว', tone: 'success' } : { text: 'ยังไม่มีไฟล์', tone: 'warning' },
+                    actions: [
+                        { label: 'เปิดไฟล์', icon: 'fa-solid fa-file-pdf', href: viewUrl || '', kind: 'primary' },
+                        { label: 'แก้ไข', icon: 'fa-solid fa-pen', onclick: `openResearchModal('${item.id}')` },
+                        { label: 'ลบ', icon: 'fa-solid fa-trash', onclick: `deleteResearchData('${item.id}')`, kind: 'danger' }
+                    ]
+                }));
                 });
             }
 

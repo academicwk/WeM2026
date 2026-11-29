@@ -1,8 +1,10 @@
 // ==========================================
 // ทดสอบเทียบหน้าเว็บ "ก่อน" และ "หลัง" แก้โค้ด (golden master ฝั่งหน้าเว็บ)
 // วิธีใช้: node tests/frontend_golden.js [git ref ของโค้ดเดิม = main]
+//   SKIP_BODY=1 = ไม่เทียบหน้าตา (ใช้ตอนตั้งใจเปลี่ยนหน้าตา) แต่ยังเทียบปุ่ม/ลิงก์, API และการแจ้งเตือน
 // เปิดทุกหน้าใน Chrome ทั้งโค้ดเดิมและโค้ดใหม่ กับ Apps Script จำลองชุดเดียวกัน แล้วเทียบ:
 //   - หน้าตา (DOM ทั้งหมดใน <body> หลังโหลดเสร็จ)
+//   - ปุ่มและลิงก์ทั้งหมดในหน้า (คำสั่ง onclick และลิงก์เปิดไฟล์)
 //   - การตั้งค่าธีม Tailwind และชื่อหน้า
 //   - คำขอที่ส่งไป Apps Script (ลำดับ + ข้อมูล)
 //   - ข้อความแจ้งเตือน (SweetAlert) ที่แสดง
@@ -139,7 +141,7 @@ async function main() {
 
   // บันทึกสถานะหน้า: DOM (ตัดนาฬิกาออก), ธีม, ชื่อหน้า, การแจ้งเตือน
   const SNAP = `(() => { const c = document.body.cloneNode(true); c.querySelectorAll('script').forEach(s => s.remove()); c.querySelectorAll('i.fa-spinner, span.wem-dots').forEach(e => e.replaceWith('[loading]')); const clk = c.querySelector('#current-date'); if (clk) clk.textContent = '[clock]';
-    return { title: document.title, url: location.pathname.split('/').pop(), theme: JSON.stringify((window.tailwind||{}).config||null), body: c.innerHTML.replace(/<i class="fa-solid fa-spinner[^>]*><\\/i>|<span class="wem-dots[^"]*"[^>]*><span><\\/span><span><\\/span><span><\\/span><\\/span>/g,'[loading]').replace(/\\s+/g,' '), swal: window.__swal || [] }; })()`;
+    return { title: document.title, url: location.pathname.split('/').pop(), theme: JSON.stringify((window.tailwind||{}).config||null), body: c.innerHTML.replace(/<i class="fa-solid fa-spinner[^>]*><\\/i>|<span class="wem-dots[^"]*"[^>]*><span><\\/span><span><\\/span><span><\\/span><\\/span>/g,'[loading]').replace(/\\s+/g,' '), swal: window.__swal || [], actions: [...document.querySelectorAll('[onclick], a[target=_blank]')].map(e => e.getAttribute('onclick') || e.getAttribute('href')).filter(v => v && v !== '#').sort() }; })()`;
 
   async function capture(srv, page, user) {
     srv.state.reset();
@@ -173,7 +175,7 @@ async function main() {
       if (b.errors.length > a.errors.length) problems.push('JS error ใหม่: ' + b.errors.filter(e => !a.errors.includes(e)).join(' | '));
       a.steps.forEach((sa, i) => {
         const sb = b.steps[i] || {};
-        ['title', 'url', 'theme', 'body'].forEach(k => { if (sa.snap[k] !== (sb.snap || {})[k]) problems.push(`${sa.step}: ${k} ต่างกัน` + (k === 'body' ? firstDiff(sa.snap.body, (sb.snap || {}).body) : ` (${sa.snap[k]} → ${(sb.snap || {})[k]})`)); });
+        ['title', 'url', 'theme', 'body', 'actions'].filter(k => !(process.env.SKIP_BODY && k === 'body')).forEach(k => { if (JSON.stringify(sa.snap[k]) !== JSON.stringify((sb.snap || {})[k])) problems.push(`${sa.step}: ${k} ต่างกัน` + (k === 'body' ? firstDiff(sa.snap.body, (sb.snap || {}).body) : k === 'actions' ? ` ขาด: ${JSON.stringify(sa.snap.actions.filter(x => !(sb.snap || {}).actions.includes(x)))} เพิ่ม: ${JSON.stringify(((sb.snap || {}).actions || []).filter(x => !sa.snap.actions.includes(x)))}` : ` (${sa.snap[k]} → ${(sb.snap || {})[k]})`)); });
         if (JSON.stringify(sa.snap.swal) !== JSON.stringify((sb.snap || {}).swal)) problems.push(`${sa.step}: การแจ้งเตือนต่างกัน ${JSON.stringify(sa.snap.swal).slice(0, 200)} → ${JSON.stringify((sb.snap || {}).swal).slice(0, 200)}`);
         if (JSON.stringify(sa.api) !== JSON.stringify(sb.api)) problems.push(`${sa.step}: คำขอ API ต่างกัน ${JSON.stringify(sa.api).slice(0, 200)} → ${JSON.stringify(sb.api).slice(0, 200)}`);
         if (JSON.stringify(sa.ret) !== JSON.stringify(sb.ret)) problems.push(`${sa.step}: ผลลัพธ์ต่างกัน ${JSON.stringify(sa.ret)} → ${JSON.stringify(sb.ret)}`);

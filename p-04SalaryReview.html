@@ -166,42 +166,16 @@
             }
 
             viewData.forEach(item => {
-                let badgeStyle = item.term === 'ครึ่งปีแรก' 
-                    ? 'bg-blue-50 border-blue-200 text-blue-700' 
-                    : 'bg-orange-50 border-orange-200 text-orange-700';
-                let iconColor = item.term === 'ครึ่งปีแรก' ? 'text-blue-500' : 'text-orange-500';
-
-                const card = document.createElement('div');
-                card.className = "bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-col md:flex-row items-center relative overflow-hidden group hover:shadow-md hover:border-emerald-300 transition-all gap-4";
-                card.innerHTML = `
-                    <div class="absolute left-0 top-0 bottom-0 w-1.5 bg-emerald-500"></div>
-                    
-                    <div class="flex items-center gap-4 ml-2 w-full md:flex-1 overflow-hidden">
-                        <div class="w-10 h-10 bg-emerald-50 text-emerald-600 rounded-full flex items-center justify-center text-xl shrink-0"><i class="fa-solid fa-file-invoice-dollar"></i></div>
-                        <div class="truncate">
-                            <h4 class="font-bold text-navy-900 text-sm md:text-base leading-tight truncate">${item.name}</h4>
-                            <p class="text-[11px] text-gray-500 mt-0.5">ผลการพิจารณา</p>
-                        </div>
-                    </div>
-
-                    <div class="${badgeStyle} px-4 py-2 rounded-lg border flex justify-center items-center w-full md:w-[250px] shrink-0">
-                        <p class="text-xs font-bold whitespace-nowrap">
-                            <i class="fa-regular fa-calendar ${iconColor} mr-1.5"></i> 
-                            ${item.term} / ปีงบประมาณ พ.ศ. ${item.year}
-                        </p>
-                    </div>
-
-                    <div class="flex items-center gap-2 w-full md:w-[220px] justify-end shrink-0 pr-1">
-                        <a href="${item.pdfUrl || '#'}" target="_blank" class="px-4 py-2 bg-navy-900 hover:bg-navy-800 text-white text-xs font-bold rounded-lg flex justify-center items-center gap-1.5 transition-colors shadow-sm ${!item.pdfUrl ? 'opacity-50 pointer-events-none' : ''}">
-                            <i class="fa-solid fa-file-pdf"></i> ดูผลพิจารณา
-                        </a>
-                        ${isAdmin ? `
-                        <button onclick="openSalaryModal('${item.id}')" class="w-9 h-9 bg-amber-50 hover:bg-amber-100 text-amber-600 border border-amber-200 rounded-lg flex justify-center items-center transition-colors shadow-sm" title="แก้ไข"><i class="fa-solid fa-pen"></i></button>
-                        <button onclick="deleteSalaryData('${item.id}')" class="w-9 h-9 bg-red-50 hover:bg-red-100 text-red-500 border border-red-200 rounded-lg flex justify-center items-center transition-colors shadow-sm" title="ลบ"><i class="fa-solid fa-trash"></i></button>
-                        ` : ''}
-                    </div>
-                `;
-                container.appendChild(card);
+                container.appendChild(wemRowCard({
+                    icon: 'fa-solid fa-file-invoice-dollar', iconTone: 'emerald',
+                    title: item.name, meta: 'ผลการพิจารณาเลื่อนเงินเดือน',
+                    status: { text: `${item.term} / ปีงบประมาณ พ.ศ. ${item.year}`, tone: item.term === 'ครึ่งปีแรก' ? 'info' : 'warning' },
+                    actions: [
+                        { label: 'ดูผลพิจารณา', icon: 'fa-solid fa-file-pdf', href: item.pdfUrl || '', kind: 'primary' },
+                        isAdmin && { label: 'แก้ไข', icon: 'fa-solid fa-pen', onclick: `openSalaryModal('${item.id}')` },
+                        isAdmin && { label: 'ลบ', icon: 'fa-solid fa-trash', onclick: `deleteSalaryData('${item.id}')`, kind: 'danger' }
+                    ]
+                }));
             });
         }
 

@@ -126,3 +126,67 @@ function applyMenuStates() {
   const versionDisplay = document.getElementById('sidebar-version-display');
   if (versionDisplay) versionDisplay.textContent = `WeM System Version ${savedSettings['sys_version'] || '2.0.1'}`;
 }
+
+// ---------- การ์ดแถวมาตรฐาน (แบบ ข. ป้ายสถานะ) ----------
+// ใช้แสดงรายการในทุกระบบ เช่น
+//   container.appendChild(wemRowCard({
+//     icon: 'fa-solid fa-flask', iconTone: 'amber', title: 'ชื่อเรื่อง', meta: 'ภาคเรียน 1/2569',
+//     status: { text: 'ส่งแล้ว', tone: 'success' },
+//     actions: [
+//       { label: 'เปิดไฟล์', icon: 'fa-solid fa-file-pdf', href: url, kind: 'primary', disabledLabel: 'ยังไม่มีไฟล์' },
+//       { label: 'แก้ไข', icon: 'fa-solid fa-pen', onclick: "openModal('id')" },
+//       { label: 'ลบ', icon: 'fa-solid fa-trash', onclick: "deleteData('id')", kind: 'danger' }
+//     ],
+//     extra: '<div>ส่วนเพิ่มเติมใต้แถว</div>'
+//   }));
+// tone ของป้าย: success (เขียว), warning (ทอง), danger (แดง), info (ฟ้า), neutral (เทา) หรือส่ง className เอง
+const WEM_TONES = {
+  success: 'bg-green-100 text-green-800', warning: 'bg-amber-100 text-amber-800', danger: 'bg-red-100 text-red-800',
+  info: 'bg-blue-100 text-blue-800', neutral: 'bg-slate-100 text-slate-700'
+};
+const WEM_ICON_TONES = {
+  amber: 'bg-amber-50 text-amber-600', blue: 'bg-blue-50 text-blue-600', emerald: 'bg-emerald-50 text-emerald-600',
+  green: 'bg-green-50 text-green-600', indigo: 'bg-indigo-50 text-indigo-600', slate: 'bg-slate-100 text-slate-500'
+};
+const WEM_BUTTONS = {
+  primary: 'bg-navy-900 text-white border-navy-900 hover:bg-navy-800',
+  secondary: 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50',
+  danger: 'bg-white text-red-600 border-red-200 hover:bg-red-50',
+  disabled: 'bg-slate-100 text-slate-400 border-slate-200 cursor-default'
+};
+
+function wemButton(a) {
+  if (a.html) return a.html; // ปุ่มพิเศษที่หน้าสร้างเอง
+  const base = 'inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border text-[13px] font-semibold whitespace-nowrap transition-colors';
+  const icon = a.icon ? `<i class="${a.icon}" aria-hidden="true"></i>` : '';
+  const title = a.title ? ` title="${a.title}"` : '';
+  // ลิงก์ที่ยังไม่มีไฟล์ → ปุ่มสีเทากดไม่ได้ พร้อมข้อความบอก
+  if (a.disabled || (a.href !== undefined && !a.href)) {
+    return `<span class="${base} ${WEM_BUTTONS.disabled}" aria-disabled="true"${title}>${a.disabledIcon ? `<i class="${a.disabledIcon}" aria-hidden="true"></i>` : icon}${a.disabledLabel || a.label}</span>`;
+  }
+  const cls = `${base} ${WEM_BUTTONS[a.kind || 'secondary']}`;
+  if (a.href) return `<a href="${a.href}" target="_blank" class="${cls}"${title}>${icon}${a.label}</a>`;
+  return `<button type="button" onclick="${a.onclick}" class="${cls}"${title}>${icon}${a.label}</button>`;
+}
+
+function wemRowCard(o) {
+  const card = document.createElement('div');
+  card.className = 'bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 hover:border-slate-300 transition-colors' + (o.className ? ' ' + o.className : '');
+  const status = o.status
+    ? `<span class="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${o.status.className || WEM_TONES[o.status.tone || 'neutral']}">${o.status.text}</span>` : '';
+  const actions = (o.actions || []).filter(Boolean);
+  card.innerHTML = `
+    <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+      <div class="flex items-center gap-3 flex-1 min-w-0">
+        <div class="w-11 h-11 rounded-full flex items-center justify-center text-lg shrink-0 ${WEM_ICON_TONES[o.iconTone || 'blue']}"><i class="${o.icon}" aria-hidden="true"></i></div>
+        <div class="flex-1 min-w-0">
+          <p class="font-bold text-navy-900 text-[15px] sm:text-base leading-snug">${o.title}</p>
+          ${o.meta ? `<p class="text-xs text-slate-500 mt-0.5 leading-relaxed">${o.meta}</p>` : ''}
+        </div>
+        ${status}
+      </div>
+      ${actions.length ? `<div class="flex flex-wrap gap-2 sm:justify-end sm:shrink-0">${actions.map(wemButton).join('')}</div>` : ''}
+    </div>
+    ${o.extra || ''}`;
+  return card;
+}

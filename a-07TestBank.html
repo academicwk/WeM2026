@@ -467,8 +467,6 @@
                 }
                 else { statusBadge = item.reviewStatus || 'กำลังกลั่นกรอง'; statusColor = 'bg-amber-100 text-amber-700 border-amber-300'; }
 
-                const card = document.createElement('div');
-                card.className = "bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-5 hover:shadow-md transition-shadow relative overflow-hidden";
                 
                 let reviewBoxHtml = '';
                 if (canReview) {
@@ -486,7 +484,7 @@
                 }
 
                 let ansSection = "";
-                let exportBtn = "";
+                let exportBtn = null;
                 
                 let qCountText = String(item.questionCount || '');
                 let isSelectType = qCountText.includes('เลือกตอบ');
@@ -505,7 +503,7 @@
 
                     if (isSuperAdmin && hasAns) {
                         let ansDataStr = encodeURIComponent(item.answerKey || '{}');
-                        exportBtn = `<button onclick="exportAnswerKeyCSV('${ansDataStr}', '${item.subjectName}', '${item.grade}')" class="flex-1 md:w-auto px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-sm font-bold flex items-center justify-center transition-colors text-sm" title="ส่งออกเฉลยเป็น Excel"><i class="fa-solid fa-file-excel mr-2"></i>ส่งออกเฉลย</button>`;
+                        exportBtn = { label: 'ส่งออกเฉลย', icon: 'fa-solid fa-file-excel', onclick: `exportAnswerKeyCSV('${ansDataStr}', '${item.subjectName}', '${item.grade}')`, title: 'ส่งออกเฉลยเป็น Excel' };
                     }
 
                     ansSection = `
@@ -515,55 +513,22 @@
                     `;
                 }
 
-                const leftBarColor = item.reviewStatus === 'อนุมัติ' ? 'bg-green-500' : (item.reviewStatus === 'ปรับปรุง' ? 'bg-red-500' : 'bg-blue-500');
+                const statusTone = { 'อนุมัติ': 'success', 'ปรับปรุง': 'danger', 'รอส่งไฟล์': 'neutral' }[statusBadge] || 'warning';
+                const commentBox = item.reviewComment ? `<div class="mt-3 ${commentBg} p-3 rounded-lg border ${commentBorder}"><p class="text-sm ${commentTitle} font-bold"><i class="fa-solid fa-comment-dots mr-1.5 ${commentIcon}"></i>กรรมการ:</p><p class="text-sm ${commentText} mt-1 whitespace-pre-wrap">${item.reviewComment}</p></div>` : '';
 
-                card.innerHTML = `
-                    <div class="absolute left-0 top-0 bottom-0 w-1.5 ${leftBarColor}"></div>
-                    <div class="flex-1 w-full pl-3">
-                        <div class="flex flex-wrap items-center gap-2 mb-2">
-                            <span class="px-2.5 py-1 bg-blue-50 text-blue-700 text-xs font-bold rounded-md border border-blue-200 shadow-sm">${item.subjectCode}</span>
-                            <span class="px-2.5 py-1 bg-purple-50 text-purple-700 text-xs font-bold rounded-md border border-purple-200 shadow-sm">${item.grade}</span>
-                            <span class="px-2.5 py-1 ${statusColor} text-xs font-bold rounded-md border shadow-sm">${statusBadge}</span>
-                        </div>
-                        <h4 class="font-bold text-navy-900 text-xl leading-tight mb-2">${item.subjectName}</h4>
-                        <div class="space-y-1">
-                            <p class="text-sm text-gray-600"><span class="font-bold text-gray-500">ประเภท:</span> ${item.examType}</p>
-                            <p class="text-sm text-gray-600"><span class="font-bold text-gray-500">รูปแบบ:</span> ${item.examFormat} (${item.questionCount} ข้อ)</p>
-                            
-                            <div class="text-sm text-navy-900 font-bold mt-1 flex items-start gap-1.5">
-                                <i class="fa-solid fa-chalkboard-user text-gold-500 mt-1"></i>
-                                <span class="whitespace-pre-wrap leading-tight">ครูผู้สอน:\n${item.teacherName}</span>
-                            </div>
-                        </div>
-                        
-                        ${ansSection}
-
-                        ${item.reviewComment ? `<div class="mt-3 ${commentBg} p-3 rounded-lg border${commentBorder}"><p class="text-sm ${commentTitle} font-bold"><i class="fa-solid fa-comment-dots mr-1.5 ${commentIcon}"></i>กรรมการ:</p><p class="text-sm ${commentText} mt-1 whitespace-pre-wrap">${item.reviewComment}</p></div>` : ''}
-                    </div>
-                    
-                    <div class="flex flex-col gap-3 shrink-0 w-full md:w-auto mt-4 md:mt-0">
-                        <div class="flex items-center justify-between md:justify-end gap-3 text-sm font-bold text-gray-600 bg-gray-50 px-4 py-2.5 rounded-xl border border-gray-200 shadow-sm">
-                            <span><i class="fa-solid fa-file-pdf text-red-500 mr-2 text-lg"></i>จำนวนหน้า:</span>
-                            <span class="text-navy-900 text-lg">${item.pageCount ? item.pageCount : '-'}</span>
-                        </div>
-                        
-                        <div class="flex flex-wrap gap-2">
-                            ${isSystemOpen && isMyExam ? `
-                                <button onclick="triggerUploadExam('${item.id}')" class="flex-1 md:w-auto px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl shadow-sm font-bold flex items-center justify-center transition-colors text-sm" title="อัปโหลดไฟล์ (PDF เท่านั้น)"><i class="fa-solid fa-upload mr-2"></i>อัปโหลดข้อสอบ</button>
-                            ` : ''}
-                            
-                            ${item.pdfUrl ? `<a href="${item.pdfUrl}" target="_blank" class="w-11 h-11 bg-green-500 hover:bg-green-600 text-white rounded-xl shadow-sm flex items-center justify-center transition-colors shrink-0" title="ดูไฟล์ข้อสอบ"><i class="fa-solid fa-eye text-lg"></i></a>` : ''}
-                            
-                            ${canReview ? `
-                                <button onclick="toggleReviewBox('${item.id}')" class="flex-1 md:w-auto px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm font-bold flex items-center justify-center transition-colors text-sm"><i class="fa-solid fa-list-check mr-2"></i>กลั่นกรอง</button>
-                            ` : ''}
-                            
-                            ${exportBtn}
-                        </div>
-                    </div>
-                    ${reviewBoxHtml}
-                `;
-                container.appendChild(card);
+                container.appendChild(wemRowCard({
+                    icon: 'fa-solid fa-file-lines', iconTone: 'indigo',
+                    title: item.subjectName,
+                    meta: `${item.subjectCode} · ${item.grade} · ${item.examType} · ${item.examFormat} (${item.questionCount} ข้อ) · จำนวนหน้า ${item.pageCount ? item.pageCount : '-'}<br>ครูผู้สอน: ${item.teacherName}`,
+                    status: { text: statusBadge, tone: statusTone },
+                    actions: [
+                        isSystemOpen && isMyExam && { label: 'อัปโหลดข้อสอบ', icon: 'fa-solid fa-upload', onclick: `triggerUploadExam('${item.id}')`, kind: 'primary', title: 'อัปโหลดไฟล์ (PDF เท่านั้น)' },
+                        item.pdfUrl && { label: 'ดูไฟล์ข้อสอบ', icon: 'fa-solid fa-eye', href: item.pdfUrl },
+                        canReview && { label: 'กลั่นกรอง', icon: 'fa-solid fa-list-check', onclick: `toggleReviewBox('${item.id}')` },
+                        exportBtn
+                    ],
+                    extra: ansSection + commentBox + reviewBoxHtml
+                }));
             });
         }
 
