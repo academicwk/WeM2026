@@ -14,7 +14,7 @@
 <body class="font-sans antialiased m-0 p-0">
     
     <!-- 🌟 สร้าง Div ธรรมดาคลุมทั้งหน้าจอเพื่อแสดงภาพพื้นหลัง -->
-    <div style="background-image: url('https://img1.pic.in.th/images/WeMBG.jpg'); background-size: cover; background-position: center; background-repeat: no-repeat; background-attachment: fixed; background-color: #0f172a;" class="min-h-screen w-full flex items-center justify-center p-4">
+    <div id="loginBg" style="background-image: url('https://img1.pic.in.th/images/WeMBG.jpg'); background-size: cover; background-position: center; background-repeat: no-repeat; background-attachment: fixed; background-color: #0f172a;" class="min-h-screen w-full flex items-center justify-center p-4">
         
         <!-- กล่องเข้าสู่ระบบ -->
         <div id="loginCard" class="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden hidden relative z-10">
@@ -59,6 +59,24 @@
     </div> <!-- ปิด Div พื้นหลัง -->
 
     <script>
+        // ภาพพื้นหลังหน้าเข้าสู่ระบบ: ผู้ดูแลระบบตั้งได้ที่ "การตั้งค่าระบบ" (ไม่ตั้ง = ภาพเดิม)
+        (function loadLoginBackground() {
+            const bg = document.getElementById('loginBg');
+            const apply = url => { if (url) bg.style.backgroundImage = `url('${url}')`; };
+            let cached = '';
+            try { cached = localStorage.getItem('wem_login_bg') || ''; } catch (e) {}
+            apply(cached);
+            wemApi({ action: 'getLoginBackground' }).then(res => {
+                if (!res || res.status !== 'success') return;
+                const url = res.url || 'https://img1.pic.in.th/images/WeMBG.jpg';
+                try { res.url ? localStorage.setItem('wem_login_bg', res.url) : localStorage.removeItem('wem_login_bg'); } catch (e) {}
+                if (url === cached) return;
+                const img = new Image();               // โหลดภาพให้เสร็จก่อนค่อยสลับ ไม่ให้จอว่าง
+                img.onload = () => apply(url);
+                img.src = url;
+            }).catch(() => {});
+        })();
+
 
         document.addEventListener("DOMContentLoaded", () => {
             const savedUser = localStorage.getItem('wem_user');
