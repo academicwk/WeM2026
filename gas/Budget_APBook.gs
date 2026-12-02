@@ -327,10 +327,12 @@ function apRenderDoc_(doc, blocks) {
     el.setAttributes(a);
     return el;
   };
+  // Google Docs ไม่รับข้อความว่าง → ใช้ช่องว่าง 1 ตัวแทน, และ setText() ไม่คืนค่า จึงห้ามต่อคำสั่ง
+  const nz = t => (t === undefined || t === null || String(t) === '') ? ' ' : String(t);
   const para = (text, o) => {
     o = o || {};
     let p;
-    if (first) { p = first.setText(text); first = null; } else p = body.appendParagraph(text);
+    if (first) { p = first; p.setText(nz(text)); first = null; } else p = body.appendParagraph(nz(text));
     style(p, o);
     p.setAlignment(ALIGN[o.align] || H.LEFT).setLineSpacing(1.15).setSpacingBefore(o.before || 0).setSpacingAfter(o.after === undefined ? 2 : o.after)
       .setIndentStart(o.left || 0).setIndentFirstLine((o.left || 0) + (o.indent ? 36 : 0));
@@ -339,8 +341,8 @@ function apRenderDoc_(doc, blocks) {
   const cellText = (cell, text, o) => {
     const lines = String(text).split('\n');
     const p0 = cell.getChild(0).asParagraph();
-    p0.setText(lines[0]);
-    for (let i = 1; i < lines.length; i++) cell.appendParagraph(lines[i]);
+    p0.setText(nz(lines[0]));
+    for (let i = 1; i < lines.length; i++) cell.appendParagraph(nz(lines[i]));
     for (let i = 0; i < cell.getNumChildren(); i++) {
       const p = cell.getChild(i).asParagraph();
       style(p, o);
@@ -349,8 +351,8 @@ function apRenderDoc_(doc, blocks) {
     cell.setPaddingTop(3).setPaddingBottom(3).setPaddingLeft(5).setPaddingRight(5);
   };
   const table = (rows, widths, borders) => {
-    if (first) { first.setText(''); first = null; }
-    const t = body.appendTable(rows.map(r => r.map(() => '')));
+    first = null;   // ย่อหน้าว่างแรกเก็บไว้ตามเดิม
+    const t = body.appendTable(rows.map(r => r.map(() => ' ')));
     if (!borders) t.setBorderWidth(0); else t.setBorderWidth(0.75).setBorderColor('#94a3b8');
     (widths || []).forEach((w, i) => t.setColumnWidth(i, w));
     return t;
@@ -373,8 +375,8 @@ function apRenderDoc_(doc, blocks) {
       case 'p': para(b.text, { size: b.size, bold: b.bold, indent: b.indent, left: b.left, before: b.before, after: b.after, align: b.align || 'justify' }); break;
       case 'list': b.lines.forEach(s => para(s, { left: b.left, align: 'justify' })); break;
       case 'space': for (let i = 0; i < b.n; i++) para('', {}); break;
-      case 'hr': if (first) { first.setText(''); first = null; } body.appendHorizontalRule(); break;
-      case 'break': if (first) { first.setText(''); first = null; } body.appendPageBreak(); break;
+      case 'hr': first = null; body.appendHorizontalRule(); break;
+      case 'break': first = null; body.appendPageBreak(); break;
       case 'kv': {
         const t = table(b.rows, b.widths, false);
         b.rows.forEach((r, i) => { cellText(t.getCell(i, 0), r[0], { bold: b.boldLabel }); cellText(t.getCell(i, 1), r[1], {}); });
