@@ -135,6 +135,7 @@ function createSim(gasDir, initialSheets, opts = {}) {
     },
     MimeType: { PDF: 'application/pdf', JPEG: 'image/jpeg' },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] ?? null, setProperty: (k, v) => { props[k] = v; } }) },
+    LockService: { getScriptLock: () => ({ tryLock: () => true, waitLock: () => {}, releaseLock: () => {} }) },
     CacheService: { getScriptCache: () => ({ get: k => cache[k] ?? null, put: (k, v) => { cache[k] = v; }, remove: k => { delete cache[k]; } }) },
     SpreadsheetApp: { openById: () => spreadsheet, getActiveSpreadsheet: () => spreadsheet, flush() {} },
     ContentService: { MimeType: { JSON: 'json', TEXT: 'text' }, createTextOutput: t => ({ _t: t, setMimeType() { return this; } }) },

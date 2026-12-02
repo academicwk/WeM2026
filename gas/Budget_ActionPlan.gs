@@ -23,7 +23,13 @@ const AP_HEADERS = {
 // สถานะรายงาน (คอลัมน์ "สถานะ" ใน AP_Reports)
 const AP_REPORT_STATUS = { DRAFT: 'กำลังกรอก', SUBMITTED: 'ส่งรายงานแล้ว' };
 
-const apSheet_ = (ss, name) => getSheet_(ss, name, AP_HEADERS[name]);
+// คืนชีต AP_* พร้อมหัวตาราง: สร้างถ้ายังไม่มี และเติมหัวตารางถ้าชีตว่าง (เช่น ถูกสร้างค้างไว้จากการทำงานที่ถูกตัดกลางคัน)
+function apSheet_(ss, name) {
+  const headers = AP_HEADERS[name];
+  const sheet = ss.getSheetByName(name) || ss.insertSheet(name);
+  if (sheet.getLastRow() === 0) sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+  return sheet;
+}
 
 // ปีการศึกษาจากรหัสโครงการ: A6801 → 2568
 function apYearFromId_(id) {
@@ -162,6 +168,19 @@ function apCriteria2568_() {
 // ---------- นำเข้าปีการศึกษา 2568 จากชีต Project (อ่านอย่างเดียว) ----------
 // รันซ้ำได้: โครงการที่นำเข้าแล้วจะถูกข้าม
 function handleImportApLegacy(data, ss, session) {
+  // กันกดนำเข้าซ้อนกัน
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) return { status: 'error', message: 'มีการนำเข้าข้อมูลอยู่ กรุณารอสักครู่แล้วลองใหม่' };
+  try {
+    return importApLegacy_(ss, session);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function importApLegacy_(ss, session) {
+  // เตรียมชีตทั้ง 5 ก่อน (ซ่อมชีตที่ไม่มีหัวตาราง)
+  Object.keys(AP_HEADERS).forEach(name => apSheet_(ss, name));
   const src = ss.getSheetByName('Project');
   if (!src) return { status: 'error', message: 'ไม่พบชีต Project' };
   const values = src.getDataRange().getValues();

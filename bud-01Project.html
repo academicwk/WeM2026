@@ -267,12 +267,14 @@
                 </div>` : ''}`;
         }
 
+        const failAlert = err => Swal.fire('เชื่อมต่อไม่สำเร็จ', 'ไม่สามารถติดต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่อีกครั้ง' + (err && err.message ? `<br><small class="text-gray-400">${esc(err.message)}</small>` : ''), 'error');
+
         function saveYear(payload, okText) {
             showLoading('กำลังบันทึก...');
             return wemApi(Object.assign({ action: 'saveApYear' }, payload)).then(async res => {
                 if (res.status === 'success') { alertSuccess(okText || 'บันทึกสำเร็จ'); await loadYears(payload.year); }
                 else Swal.fire('ผิดพลาด', res.message, 'error');
-            });
+            }).catch(failAlert);
         }
 
         function addYear() {
@@ -296,7 +298,7 @@
                     wemApi({ action: 'importApLegacy' }).then(async res => {
                         if (res.status === 'success') { await Swal.fire('นำเข้าสำเร็จ', res.message, 'success'); await loadYears(2568); }
                         else Swal.fire('ผิดพลาด', res.message, 'error');
-                    });
+                    }).catch(failAlert);
                 });
         }
     </script>
