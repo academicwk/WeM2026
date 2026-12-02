@@ -8,6 +8,8 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <!-- pdf-lib: รวมไฟล์แนบต่อท้ายเล่มรายงาน -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
     <script src="js/wem-api.js"></script>
     <script src="js/wem-common.js"></script>
 </head>
@@ -231,10 +233,55 @@
                     status: { text: p.status, tone: tone },
                     actions: [
                         { label: 'เล่มรายงาน', icon: 'fa-solid fa-file-pdf', href: p.reportUrl || '', kind: 'primary', disabledLabel: 'ยังไม่มีเล่ม' },
-                        { label: 'ผลการประเมิน', icon: 'fa-solid fa-file-pdf', href: p.evalUrl || '', disabledLabel: 'ยังไม่มีผลประเมิน' }
+                        { label: 'ผลการประเมิน', icon: 'fa-solid fa-file-pdf', href: p.evalUrl || '', disabledLabel: 'ยังไม่มีผลประเมิน' },
+                        { label: 'เล่มรายงาน (ตัวอย่าง)', icon: 'fa-solid fa-book', onclick: `buildBook('${p.id}', 'report')`, title: 'สร้างเล่มรายงานแบบใหม่ด้วยระบบ' },
+                        p.status.indexOf('ประเมิน') === 0 ? { label: 'แบบประเมิน (ตัวอย่าง)', icon: 'fa-solid fa-table-list', onclick: `buildBook('${p.id}', 'eval')`, title: 'สร้างแบบประเมินแบบใหม่ด้วยระบบ' } : null
                     ]
                 }));
             });
+        }
+
+        // ---------- เล่ม PDF ที่ระบบสร้าง (ทดลอง) ----------
+        const b64ToBytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+
+        // รวมเล่มจากหลังบ้าน + ไฟล์แนบ (PDF ต่อหน้า / ภาพวางกลางหน้า A4)
+        async function mergeBook(res) {
+            const { PDFDocument } = PDFLib;
+            const book = await PDFDocument.load(b64ToBytes(res.base64));
+            const skipped = (res.skipped || []).slice();
+            for (const a of (res.attachments || [])) {
+                try {
+                    const bytes = b64ToBytes(a.base64);
+                    if (a.mime === 'application/pdf') {
+                        const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
+                        (await book.copyPages(src, src.getPageIndices())).forEach(pg => book.addPage(pg));
+                    } else {
+                        const img = a.mime === 'image/png' ? await book.embedPng(bytes) : await book.embedJpg(bytes);
+                        const page = book.addPage([595.28, 841.89]);
+                        const k = Math.min(515 / img.width, 760 / img.height, 1);
+                        page.drawImage(img, { x: (595.28 - img.width * k) / 2, y: (841.89 - img.height * k) / 2, width: img.width * k, height: img.height * k });
+                    }
+                } catch (e) { skipped.push(a.label); }
+            }
+            return { bytes: await book.save(), skipped: skipped };
+        }
+
+        async function buildBook(id, kind) {
+            const label = kind === 'eval' ? 'แบบประเมิน' : 'เล่มรายงาน';
+            showLoading(`กำลังสร้าง${label}...`, 'ใช้เวลาประมาณ 10–30 วินาที');
+            try {
+                const res = await wemApi({ action: 'buildApBook', id: id, kind: kind });
+                if (res.status !== 'success') return Swal.fire('สร้างไม่สำเร็จ', res.message || '', 'error');
+                const merged = await mergeBook(res);
+                const url = URL.createObjectURL(new Blob([merged.bytes], { type: 'application/pdf' }));
+                const note = merged.skipped.length ? `<p class="text-xs text-amber-700 mt-2">รวมไฟล์แนบไม่ได้: ${esc(merged.skipped.join(', '))}</p>` : '';
+                Swal.fire({
+                    icon: 'success', title: `${label}พร้อมแล้ว`, showConfirmButton: false, showCloseButton: true,
+                    html: `<p class="text-sm text-gray-600 mb-3">${esc(id)} ${esc(res.name || '')}</p>
+                        <a href="${url}" target="_blank" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-green-600 text-white font-bold hover:bg-green-700"><i class="fa-solid fa-file-pdf"></i>เปิด PDF</a>
+                        <a href="${url}" download="${esc(label)}_${esc(id)}.pdf" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-bold hover:bg-slate-50 ml-2"><i class="fa-solid fa-download"></i>ดาวน์โหลด</a>${note}`
+                });
+            } catch (err) { failAlert(err); }
         }
 
         // ---------- ③ ตั้งค่าปีการศึกษา (งานงบประมาณ) ----------

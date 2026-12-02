@@ -111,6 +111,7 @@ function buildRoutes_() { return {
   saveApYear:           { auth: 'budget',   fn: handleSaveApYear },
   getApProjects:        { auth: 'user',     fn: handleGetApProjects },
   importApLegacy:       { auth: 'admin',    fn: handleImportApLegacy },
+  buildApBook:          { auth: 'user',     fn: handleBuildApBook },
   saveDevPlan:          { auth: 'budget',   fn: handleSaveDevPlan,    self: { editor: 'name' } },
   deleteDevPlan:        { auth: 'budget',   fn: handleDeleteDevPlan },
   saveAnswerKey:        { auth: 'user',     fn: handleSaveAnswerKey },
