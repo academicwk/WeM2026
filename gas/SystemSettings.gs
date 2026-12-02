@@ -18,6 +18,13 @@ function handleSaveSetting(data, ss) {
   return { status: 'success', message: 'บันทึกสำเร็จ' };
 }
 
+// ภาพพื้นหลังหน้าเข้าสู่ระบบ: หน้า login เรียกได้ก่อนเข้าสู่ระบบ จึงส่งกลับเฉพาะลิงก์ภาพ
+function handleGetLoginBackground(ss) {
+  const sheet = ss.getSheetByName('Settings');
+  const found = sheet && findRow_(sheet, r => r[0] === 'loginBackground');
+  return { status: 'success', url: found ? String(found.values[1] || '') : '' };
+}
+
 function handleUploadBackground(data) {
   const file = saveBase64File_(getFolder_('WeM_System_Files'), data.base64, MimeType.JPEG, data.filename);
   // ลิงก์แบบ thumbnail ใช้แสดงผลเป็นรูปบนหน้าเว็บได้โดยตรง

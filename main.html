@@ -338,6 +338,26 @@
             `;
             container.appendChild(versionDiv);
 
+            // 1.1 ภาพพื้นหลังหน้าเข้าสู่ระบบ
+            const bgUrl = savedSettings['loginBackground'] || LOGIN_BG_DEFAULT;
+            const bgDiv = document.createElement('div');
+            bgDiv.className = 'mb-6 p-4 bg-slate-50 rounded-xl border border-slate-200 shadow-sm';
+            bgDiv.innerHTML = `
+                <label class="block text-sm font-bold text-navy-900 mb-2"><i class="fa-solid fa-image text-indigo-600 mr-2"></i>ภาพพื้นหลังหน้าเข้าสู่ระบบ</label>
+                <div class="flex flex-col sm:flex-row gap-3 sm:items-center">
+                    <img id="login-bg-preview" src="${bgUrl}" alt="ภาพพื้นหลังปัจจุบัน" class="w-full sm:w-48 h-28 object-cover rounded-lg border border-slate-300 bg-navy-900">
+                    <div class="flex flex-col gap-2 flex-1">
+                        <p class="text-xs text-gray-500">${savedSettings['loginBackground'] ? 'ใช้ภาพที่ตั้งไว้' : 'ใช้ภาพเดิมของระบบ'} · รองรับ JPG/PNG ระบบย่อให้กว้างไม่เกิน 1920 px</p>
+                        <input type="file" id="login-bg-input" accept="image/jpeg,image/png" class="hidden" onchange="uploadLoginBackground(this)">
+                        <div class="flex gap-2">
+                            <button onclick="document.getElementById('login-bg-input').click()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-bold shadow-sm transition-colors"><i class="fa-solid fa-upload mr-1"></i>เลือกภาพใหม่</button>
+                            ${savedSettings['loginBackground'] ? '<button onclick="resetLoginBackground()" class="bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 px-4 py-2 rounded-lg text-sm font-bold transition-colors"><i class="fa-solid fa-rotate-left mr-1"></i>กลับไปใช้ภาพเดิม</button>' : ''}
+                        </div>
+                    </div>
+                </div>
+            `;
+            container.appendChild(bgDiv);
+
 // 2. ตั้งค่าหัวหน้าสายชั้น (รวบอนุบาล และตัดบุคลากรทางการศึกษาออก)
             let rawGrades = allUsersList.map(u => {
                 if (!u.Room || u.Room === "-") return null;
@@ -428,6 +448,53 @@
                 });
                 container.appendChild(zoneDiv);
             }
+        }
+
+        // ---------- ภาพพื้นหลังหน้าเข้าสู่ระบบ ----------
+        const LOGIN_BG_DEFAULT = 'https://img1.pic.in.th/images/WeMBG.jpg';
+        const LOGIN_BG_MAX_PX = 1920;
+
+        function saveLoginBackgroundSetting(url) {
+            return wemApi({ action: 'saveSetting', menuId: 'loginBackground', isEnabled: url }).then(res => {
+                if (res.status !== 'success') throw new Error(res.message || 'บันทึกไม่สำเร็จ');
+                const saved = JSON.parse(localStorage.getItem('wem_sys_settings')) || {};
+                saved['loginBackground'] = url;
+                localStorage.setItem('wem_sys_settings', JSON.stringify(saved));
+                try { url ? localStorage.setItem('wem_login_bg', url) : localStorage.removeItem('wem_login_bg'); } catch (e) {}
+            });
+        }
+
+        async function uploadLoginBackground(input) {
+            const file = input.files[0];
+            input.value = '';
+            if (!file) return;
+            if (!/^image\/(jpeg|png)$/.test(file.type)) { Swal.fire('ไฟล์ไม่ถูกต้อง', 'กรุณาเลือกภาพ JPG หรือ PNG', 'warning'); return; }
+            showLoading('กำลังอัปโหลดภาพพื้นหลัง...');
+            try {
+                // ย่อภาพให้กว้างไม่เกิน 1920 px แล้วแปลงเป็น JPG
+                const bmp = await createImageBitmap(file);
+                const scale = Math.min(1, LOGIN_BG_MAX_PX / bmp.width);
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.round(bmp.width * scale); canvas.height = Math.round(bmp.height * scale);
+                canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
+                const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+                const res = await wemApi({ action: 'uploadBackground', base64: dataUrl, filename: 'LoginBackground_' + Date.now() + '.jpg' });
+                if (res.status !== 'success') throw new Error(res.message || 'อัปโหลดไม่สำเร็จ');
+                await saveLoginBackgroundSetting(res.imageUrl);
+                alertSuccess('เปลี่ยนภาพพื้นหลังสำเร็จ');
+                openSettingsModal();
+            } catch (err) {
+                Swal.fire('ผิดพลาด', err.message || 'อัปโหลดภาพไม่สำเร็จ', 'error');
+            }
+        }
+
+        function resetLoginBackground() {
+            Swal.fire({ title: 'กลับไปใช้ภาพเดิม?', text: 'หน้าเข้าสู่ระบบจะกลับไปใช้ภาพพื้นหลังเดิมของระบบ', icon: 'question', showCancelButton: true, confirmButtonText: 'ยืนยัน', cancelButtonText: 'ยกเลิก' }).then(r => {
+                if (!r.isConfirmed) return;
+                showLoading('กำลังบันทึก...');
+                saveLoginBackgroundSetting('').then(() => { alertSuccess('กลับไปใช้ภาพเดิมแล้ว'); openSettingsModal(); })
+                    .catch(err => Swal.fire('ผิดพลาด', err.message, 'error'));
+            });
         }
 
         function saveSystemVersion() {

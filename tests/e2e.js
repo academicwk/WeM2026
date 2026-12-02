@@ -1,5 +1,7 @@
 // ทดสอบหน้าเว็บจริงใน Chrome + โค้ด GAS จริงในระบบจำลอง
 const http = require('http'), fs = require('fs'), path = require('path'), { spawn } = require('child_process');
+// คำสั่งที่หน้าเข้าสู่ระบบเรียกได้โดยไม่มี token
+const PUBLIC_ACTIONS = ['login', 'getLoginBackground'];
 const { load, makeSheet } = require('./gas_harness');
 const ROOT = path.join(__dirname, '..');
 const PORT = 8765, API = `http://localhost:${PORT}/gasapi`;
@@ -91,7 +93,7 @@ const STUB_SWAL = `window.__swal=[];window.Swal={fire(o){window.__swal.push(type
     check('มี token และ roles เก็บไว้', !!u.token && u.roles.includes('admin'));
     await sleep(800);
     check('ปุ่มตั้งค่าผู้ใช้แสดงสำหรับแอดมิน', await evalJs(`document.getElementById('btn-user-settings').classList.contains('flex')`));
-    check('ทุกคำขอไป GAS แนบ token (ยกเว้น login)', apiLog.filter(a => a.action !== 'login').every(a => a.hasToken), JSON.stringify(apiLog));
+    check('ทุกคำขอไป GAS แนบ token (ยกเว้นคำสั่งสาธารณะ login / getLoginBackground)', apiLog.filter(a => !PUBLIC_ACTIONS.includes(a.action)).every(a => a.hasToken), JSON.stringify(apiLog));
 
     // 3. หน้าจัดการผู้ใช้
     await evalJs(`openUserSettingsModal()`); await sleep(800);
@@ -154,7 +156,7 @@ const STUB_SWAL = `window.__swal=[];window.Swal={fire(o){window.__swal.push(type
       const ok = (await url()).endsWith(p);
       check(`เปิดหน้า ${p} ได้ (ยังอยู่ในระบบ)`, ok, await url());
     }
-    check('ไม่มีคำขอใดถูกปฏิเสธว่าไม่มี token', apiLog.filter(a => a.action !== 'login').every(a => a.hasToken));
+    check('ไม่มีคำขอใดถูกปฏิเสธว่าไม่มี token', apiLog.filter(a => !PUBLIC_ACTIONS.includes(a.action)).every(a => a.hasToken));
   } catch (e) { console.log('ERROR', e.message); process.exitCode = 1; }
   console.log(`\nผ่าน ${passed} ข้อ`);
   chrome.kill(); process.exit();

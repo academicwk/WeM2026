@@ -58,6 +58,7 @@ function buildRoutes_() { return {
 
   // ตั้งค่าระบบ
   getSettings:          { auth: 'user',     fn: (data, ss) => handleGetSettings(ss) },
+  getLoginBackground:   { auth: 'public',   fn: (data, ss) => handleGetLoginBackground(ss) },
   saveSetting:          { auth: 'admin',    fn: handleSaveSetting },
 
   // แผนการสอน
