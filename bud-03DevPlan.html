@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>แผนพัฒนาการศึกษาของสถานศึกษา | WeM</title>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="js/wem-api.js"></script>
+    <script src="js/wem-common.js"></script>
+</head>
+<body class="bg-slate-100 font-sans antialiased text-gray-800 flex h-screen overflow-hidden">
+
+    <div id="sidebar-container" class="h-full flex shrink-0"></div>
+
+    <main class="flex-1 flex flex-col h-full relative w-full">
+        <header class="h-20 bg-white shadow-sm flex items-center justify-between px-6 z-10 shrink-0 border-b border-gray-200">
+            <div class="flex items-center gap-4">
+                <button onclick="toggleSidebar()" class="md:hidden text-navy-900 focus:outline-none text-2xl shrink-0"><i class="fa-solid fa-bars"></i></button>
+                <a href="main.html#zone-budget" class="w-10 h-10 bg-slate-100 hover:bg-navy-800 hover:text-white rounded-full flex items-center justify-center text-navy-900 transition-colors shadow-sm border border-gray-200 shrink-0" title="กลับหน้าวิชาการ">
+                    <i class="fa-solid fa-arrow-left text-lg"></i>
+                </a>
+                <div class="border-l-4 border-gold-500 pl-3 py-1">
+                    <h2 class="text-xl font-bold text-navy-900 leading-none">แผนพัฒนาการศึกษาของสถานศึกษา</h2>
+                    <p class="text-xs font-medium text-gray-500 mt-1.5">ระบบบริหารงานงบประมาณ (Budget)</p>
+                </div>
+            </div>
+            <div class="hidden sm:flex items-center text-lg text-green-900 font-medium gap-2 shrink-0">
+                <img src="https://img2.pic.in.th/4d3a830f3eb506411.png" alt="Icon" border="0" class="h-12 w-auto object-contain">
+                <span id="current-date"></span>
+            </div>
+        </header>
+
+        <div class="flex-1 p-4 md:p-6 overflow-y-auto bg-slate-50 relative">
+            <div class="max-w-5xl mx-auto pb-10">
+                <div id="devplan-toolbar" class="hidden mb-4 flex justify-end">
+                    <button onclick="openDevPlanModal()" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2.5 rounded-xl text-sm font-bold shadow-sm transition-colors"><i class="fa-solid fa-plus mr-1"></i>เพิ่มแผนพัฒนาการศึกษา</button>
+                </div>
+                <div id="devplan-container" class="grid grid-cols-1 gap-4">
+                    <div class="col-span-full text-center py-10"><span class="wem-dots mb-3" role="status" aria-label="กำลังโหลด"><span></span><span></span><span></span></span><p class="text-gray-500 font-medium">กำลังโหลดข้อมูล...</p></div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Modal: เพิ่ม/แก้ไขแผนพัฒนาการศึกษา (เฉพาะสิทธิ์ budget / admin) -->
+    <div id="devPlanModal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl w-full max-w-md p-6 shadow-2xl relative">
+            <button onclick="closeDevPlanModal()" class="absolute top-4 right-4 text-gray-400 hover:text-red-500"><i class="fa-solid fa-xmark text-xl"></i></button>
+            <h3 id="dp-modal-title" class="text-lg font-bold text-navy-900 mb-4 border-b pb-2"><i class="fa-solid fa-map-location-dot text-green-600 mr-2"></i>เพิ่มแผนพัฒนาการศึกษา</h3>
+            <input type="hidden" id="dp-id">
+            <div class="space-y-4">
+                <div>
+                    <label class="text-sm font-bold text-gray-700 block mb-1">ชื่อแผน <span class="text-red-500 text-xs">*</span></label>
+                    <input type="text" id="dp-title" class="w-full border border-gray-300 p-2.5 rounded-lg text-sm outline-none focus:border-green-500" placeholder="เช่น แผนพัฒนาการศึกษาของสถานศึกษา">
+                </div>
+                <div>
+                    <label class="text-sm font-bold text-gray-700 block mb-1">ช่วงปีงบประมาณ (พ.ศ.) <span class="text-red-500 text-xs">*</span></label>
+                    <div class="flex items-center gap-2">
+                        <input type="number" id="dp-start" min="2500" max="2700" class="w-full border border-gray-300 p-2.5 rounded-lg text-sm outline-none focus:border-green-500" placeholder="เริ่ม เช่น 2567">
+                        <span class="text-gray-500">–</span>
+                        <input type="number" id="dp-end" min="2500" max="2700" class="w-full border border-gray-300 p-2.5 rounded-lg text-sm outline-none focus:border-green-500" placeholder="สิ้นสุด เช่น 2570">
+                    </div>
+                </div>
+                <div>
+                    <label class="text-sm font-bold text-gray-700 block mb-1">ไฟล์แผน (PDF) <span id="dp-file-req" class="text-red-500 text-xs">*</span></label>
+                    <input type="file" id="dp-file" accept="application/pdf" class="w-full border p-2 rounded-lg text-sm bg-slate-50">
+                    <p id="dp-file-note" class="hidden text-[11px] text-gray-500 mt-1">ไม่เลือกไฟล์ = ใช้ไฟล์เดิม</p>
+                </div>
+            </div>
+            <button onclick="submitDevPlan()" class="w-full mt-6 bg-green-600 hover:bg-green-700 text-white py-3 rounded-xl font-bold shadow-md transition-colors"><i class="fa-solid fa-save mr-2"></i>บันทึก</button>
+        </div>
+    </div>
+
+    <script>
+        let currentUser = null;
+        let canManage = false;
+        let devPlans = [];
+
+        document.addEventListener("DOMContentLoaded", async () => {
+            await loadSidebarComponent();
+            setupUserData();
+            applyMenuStates();
+            fetchDevPlans();
+        });
+
+        function setupUserData() {
+            currentUser = initUserProfile();
+            if (!currentUser) return;
+            canManage = window.wemSession ? wemSession.hasRole('budget') : false;
+            document.getElementById('devplan-toolbar').classList.toggle('hidden', !canManage);
+        }
+
+        async function fetchDevPlans() {
+            const container = document.getElementById('devplan-container');
+            try {
+                const res = await wemApi({ action: 'getDevPlans' });
+                if (res.status === 'success') { devPlans = res.data || []; renderCards(); }
+                else container.innerHTML = `<div class="col-span-full bg-red-50 text-red-600 p-6 rounded-xl text-center border border-red-200 font-bold"><i class="fa-solid fa-circle-exclamation text-2xl mb-2"></i><br>${res.message || 'โหลดข้อมูลไม่สำเร็จ'}</div>`;
+            } catch (error) {
+                container.innerHTML = `<div class="col-span-full bg-red-50 text-red-600 p-6 rounded-xl text-center border border-red-200 font-bold"><i class="fa-solid fa-wifi text-2xl mb-2"></i><br>ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้</div>`;
+            }
+        }
+
+        function renderCards() {
+            const container = document.getElementById('devplan-container');
+            container.innerHTML = '';
+            if (devPlans.length === 0) {
+                container.innerHTML = `
+                    <div class="col-span-full bg-white border border-slate-200 rounded-2xl p-10 text-center shadow-sm">
+                        <i class="fa-solid fa-map-location-dot text-4xl text-gray-300 mb-3"></i>
+                        <h4 class="text-lg font-bold text-navy-900">ยังไม่มีแผนพัฒนาการศึกษาของสถานศึกษา</h4>
+                    </div>`;
+                return;
+            }
+            devPlans.forEach(item => {
+                const years = item.startYear === item.endYear ? `${item.startYear}` : `${item.startYear}–${item.endYear}`;
+                container.appendChild(wemRowCard({
+                    icon: 'fa-solid fa-map-location-dot', iconTone: 'green',
+                    title: item.title, meta: item.updatedBy ? `บันทึกโดย ${item.updatedBy}` : '',
+                    status: { text: `ปีงบประมาณ พ.ศ. ${years}`, tone: 'success' },
+                    actions: [
+                        { label: 'เปิดไฟล์แผน', icon: 'fa-solid fa-file-pdf', href: item.pdfUrl || '', kind: 'primary', disabledLabel: 'ไม่มีไฟล์' },
+                        canManage && { label: 'แก้ไข', icon: 'fa-solid fa-pen', onclick: `openDevPlanModal('${item.id}')`, kind: 'secondary' },
+                        canManage && { label: 'ลบ', icon: 'fa-solid fa-trash', onclick: `deleteDevPlan('${item.id}')`, kind: 'danger' }
+                    ]
+                }));
+            });
+        }
+
+        function openDevPlanModal(id) {
+            const item = id ? devPlans.find(p => String(p.id) === String(id)) : null;
+            document.getElementById('dp-id').value = item ? item.id : '';
+            document.getElementById('dp-title').value = item ? item.title : 'แผนพัฒนาการศึกษาของสถานศึกษา';
+            document.getElementById('dp-start').value = item ? item.startYear : '';
+            document.getElementById('dp-end').value = item ? item.endYear : '';
+            document.getElementById('dp-file').value = '';
+            document.getElementById('dp-file-req').classList.toggle('hidden', !!item);
+            document.getElementById('dp-file-note').classList.toggle('hidden', !item);
+            document.getElementById('dp-modal-title').innerHTML = `<i class="fa-solid fa-map-location-dot text-green-600 mr-2"></i>${item ? 'แก้ไข' : 'เพิ่ม'}แผนพัฒนาการศึกษา`;
+            document.getElementById('devPlanModal').classList.remove('hidden');
+        }
+        function closeDevPlanModal() { document.getElementById('devPlanModal').classList.add('hidden'); }
+
+        function submitDevPlan() {
+            const id = document.getElementById('dp-id').value;
+            const title = document.getElementById('dp-title').value.trim();
+            const startYear = parseInt(document.getElementById('dp-start').value);
+            const endYear = parseInt(document.getElementById('dp-end').value);
+            const file = document.getElementById('dp-file').files[0];
+            if (!title || !startYear || !endYear) { Swal.fire('ข้อมูลไม่ครบ', 'กรุณาระบุชื่อแผนและช่วงปีงบประมาณ', 'warning'); return; }
+            if (startYear < 2500 || endYear < 2500) { Swal.fire('ปีไม่ถูกต้อง', 'กรุณาระบุปีงบประมาณเป็น พ.ศ. เช่น 2567', 'warning'); return; }
+            if (endYear < startYear) { Swal.fire('ปีไม่ถูกต้อง', 'ปีสิ้นสุดต้องไม่น้อยกว่าปีเริ่มต้น', 'warning'); return; }
+            if (!id && !file) { Swal.fire('ข้อมูลไม่ครบ', 'กรุณาแนบไฟล์ PDF', 'warning'); return; }
+            if (file && file.type !== 'application/pdf') { Swal.fire('ไฟล์ไม่ถูกต้อง', 'กรุณาเลือกไฟล์ PDF', 'warning'); return; }
+
+            const send = base64 => {
+                showLoading('กำลังบันทึกข้อมูล...');
+                wemApi({ action: 'saveDevPlan', id: id, title: title, startYear: startYear, endYear: endYear, base64: base64 || '', filename: file ? `แผนพัฒนาการศึกษา_${startYear}-${endYear}.pdf` : '' }).then(res => {
+                    if (res.status === 'success') { alertSuccess('บันทึกสำเร็จ'); closeDevPlanModal(); fetchDevPlans(); }
+                    else Swal.fire('ผิดพลาด', res.message, 'error');
+                });
+            };
+            if (!file) { send(''); return; }
+            const reader = new FileReader();
+            reader.onload = e => send(e.target.result);
+            reader.readAsDataURL(file);
+        }
+
+        function deleteDevPlan(id) {
+            Swal.fire({
+                title: 'ยืนยันการลบรายการ?', text: 'รายการจะหายจากหน้านี้ (ไฟล์ PDF ใน Drive ยังเก็บไว้)', icon: 'warning',
+                showCancelButton: true, confirmButtonColor: '#ef4444', cancelButtonColor: '#94a3b8', confirmButtonText: 'ใช่, ลบเลย!', cancelButtonText: 'ยกเลิก'
+            }).then(result => {
+                if (!result.isConfirmed) return;
+                showLoading('กำลังลบข้อมูล...');
+                wemApi({ action: 'deleteDevPlan', id: id }).then(res => {
+                    if (res.status === 'success') { alertSuccess('ลบสำเร็จ'); fetchDevPlans(); }
+                    else Swal.fire('ผิดพลาด', res.message, 'error');
+                });
+            });
+        }
+    </script>
+</body>
+</html>

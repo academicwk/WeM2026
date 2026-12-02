@@ -9,13 +9,14 @@
 //     salary  = จัดการผลการเลื่อนเงินเดือน
 //     plc     = กำกับติดตาม PLC
 //     testbank = กลั่นกรองข้อสอบ
+//     budget  = จัดการแผนพัฒนาการศึกษาของสถานศึกษา (ระบบงบประมาณ)
 // ==========================================
 
 const TOKEN_TTL_DAYS = 30;
 const PASSWORD_ROUNDS = 1000;
 const LOGIN_MAX_FAILS = 10;      // ใส่รหัสผิดเกินจำนวนนี้ จะล็อกชั่วคราว
 const LOGIN_LOCK_SECONDS = 600;  // ล็อก 10 นาที
-const ROLE_LIST = ['admin', 'salary', 'plc', 'testbank'];
+const ROLE_LIST = ['admin', 'salary', 'plc', 'testbank', 'budget'];
 
 // ---------- รหัสผ่าน ----------
 

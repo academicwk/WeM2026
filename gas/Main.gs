@@ -31,7 +31,7 @@ function setupPermissions() {
 // ==========================================
 // ตารางคำสั่ง
 //   auth  : public = ไม่ต้องเข้าสู่ระบบ, user = ผู้ใช้ที่เข้าสู่ระบบแล้วทุกคน
-//           admin / salary / plc / testbank = ต้องมีสิทธิ์นั้น (admin ทำได้ทุกอย่าง)
+//           admin / salary / plc / testbank / budget = ต้องมีสิทธิ์นั้น (admin ทำได้ทุกอย่าง)
 //   self  : ฟิลด์ที่ต้องเป็นของ "ผู้ใช้ที่เข้าสู่ระบบ" เสมอ ระบบจะใส่ค่าจาก token ทับค่าที่หน้าเว็บส่งมา
 //           เช่น { name: 'name' } = data.name ← ชื่อผู้ใช้, { username: 'username' } = data.username ← Username
 //   owner : แก้ไข/ลบรายการตาม id ได้เฉพาะเจ้าของ (ชื่ออยู่ในคอลัมน์ col ของชีต sheet) ยกเว้น admin
@@ -106,6 +106,9 @@ function buildRoutes_() { return {
   getTestBank:          { auth: 'user',     fn: handleGetTestBank },
   uploadTestBankFile:   { auth: 'user',     fn: handleUploadTestBankFile, self: { teacherName: 'name' } },
   reviewTestBank:       { auth: 'testbank', fn: handleReviewTestBank },
+  getDevPlans:          { auth: 'user',     fn: handleGetDevPlans },
+  saveDevPlan:          { auth: 'budget',   fn: handleSaveDevPlan,    self: { editor: 'name' } },
+  deleteDevPlan:        { auth: 'budget',   fn: handleDeleteDevPlan },
   saveAnswerKey:        { auth: 'user',     fn: handleSaveAnswerKey },
 
   // หลักสูตร / เยี่ยมบ้าน / โครงการ
