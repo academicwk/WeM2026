@@ -35,86 +35,269 @@
 
         <div class="flex-1 p-4 md:p-6 overflow-y-auto bg-slate-50 relative">
             <div class="max-w-5xl mx-auto pb-10">
-                
-                <!-- หัวข้อรายงาน -->
-                <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm mb-6 flex items-center gap-3">
-                    <div class="w-12 h-12 bg-green-100 text-green-600 rounded-xl flex items-center justify-center text-2xl shadow-inner shrink-0">
-                        <i class="fa-solid fa-diagram-project"></i>
+
+                <!-- ปีการศึกษา + เมนูย่อย -->
+                <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm mb-5 flex flex-col sm:flex-row sm:items-center gap-3">
+                    <div class="flex items-center gap-3 flex-1">
+                        <div class="w-11 h-11 bg-green-100 text-green-600 rounded-xl flex items-center justify-center text-xl shrink-0"><i class="fa-solid fa-calendar-days"></i></div>
+                        <div>
+                            <label for="ap-year" class="block text-xs text-gray-500">ปีการศึกษา</label>
+                            <select id="ap-year" onchange="selectYear(this.value)" class="font-bold text-navy-900 text-lg bg-transparent outline-none cursor-pointer"></select>
+                        </div>
+                        <span id="ap-year-status" class="ml-1"></span>
                     </div>
-                    <div>
-                        <h3 class="font-bold text-navy-900 text-lg">รายงานผลการดำเนินงานโครงการ ปีการศึกษา 2568</h3>
-                    </div>
+                    <div id="ap-tabs" class="flex flex-wrap gap-2"></div>
                 </div>
 
-                <!-- คอนเทนเนอร์แสดงการ์ด -->
-                <div id="project-container" class="grid grid-cols-1 gap-4">
-                    <div class="col-span-full text-center py-10"><span class="wem-dots mb-3" role="status" aria-label="กำลังโหลด"><span></span><span></span><span></span></span><p class="text-gray-500 font-bold">กำลังดึงข้อมูล...</p></div>
+                <div id="ap-content">
+                    <div class="text-center py-10"><span class="wem-dots mb-3" role="status" aria-label="กำลังโหลด"><span></span><span></span><span></span></span><p class="text-gray-500 font-medium">กำลังโหลดข้อมูล...</p></div>
                 </div>
-
             </div>
         </div>
     </main>
 
     <script>
+        // ==========================================
+        // แผนปฏิบัติการประจำปีการศึกษา (ระยะที่ 1)
+        // เมนูย่อย: เล่มแผนปฏิบัติการ / รายงานสรุปผลการดำเนินงานโครงการ / ตั้งค่าปีการศึกษา (งานงบประมาณ)
+        // ==========================================
         let currentUser = null;
+        let apYears = [], apMeta = {}, apYear = null, apTab = 'projects';
+        let apProjects = [], apFilter = { group: '', status: '', q: '' };
+        const AP_STATUS_TONE = { 'เตรียมการ': 'warning', 'เปิด': 'success', 'ปิด': 'neutral' };
+        const AP_PROJECT_TONE = { 'ยังไม่รายงาน': 'neutral', 'กำลังกรอก': 'warning', 'ส่งรายงานแล้ว': 'info', 'ประเมินครบ': 'success' };
+        const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+        const badge = (text, tone) => `<span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold ${WEM_TONES[tone] || WEM_TONES.neutral}">${esc(text)}</span>`;
 
         document.addEventListener("DOMContentLoaded", async () => {
             await loadSidebarComponent();
             setupUserData();
             applyMenuStates();
-            fetchProjectData();
+            await loadYears();
         });
-
 
         function setupUserData() {
             currentUser = initUserProfile();
             if (!currentUser) return;
-
         }
 
+        const yearInfo = () => apYears.find(y => y.year === apYear) || { year: apYear, status: 'เตรียมการ', planPdf: '' };
 
-
-
-        async function fetchProjectData() {
-            const container = document.getElementById('project-container');
+        async function loadYears(keepYear) {
             try {
-                const res = await wemApi({ action: 'getProjectData', teacherName: currentUser.name });
-
-                if (res.status === 'success') {
-                    renderCards(res.data);
-                } else {
-                    container.innerHTML = `<div class="bg-red-50 text-red-600 p-6 rounded-xl text-center border border-red-200 font-bold"><i class="fa-solid fa-circle-exclamation text-2xl mb-2"></i><br>เกิดข้อผิดพลาด: ${res.message}</div>`;
-                }
-            } catch (error) {
-                container.innerHTML = `<div class="bg-red-50 text-red-600 p-6 rounded-xl text-center border border-red-200 font-bold"><i class="fa-solid fa-wifi text-2xl mb-2"></i><br>ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้</div>`;
+                const res = await wemApi({ action: 'getApYears' });
+                if (res.status !== 'success') throw new Error(res.message);
+                apYears = res.data || [];
+                apMeta = res;
+                const open = apYears.find(y => y.status === 'เปิด');
+                apYear = keepYear || (open ? open.year : (apYears[0] ? apYears[0].year : null));
+                renderYearSelect();
+                if (!apYear) { apTab = apMeta.canManage ? 'settings' : 'projects'; renderTabs(); renderContent(); return; }
+                await selectYear(apYear);
+            } catch (e) {
+                document.getElementById('ap-content').innerHTML = errorBox(e.message || 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้');
             }
         }
 
-        function renderCards(data) {
-            const container = document.getElementById('project-container');
-            container.innerHTML = '';
+        function renderYearSelect() {
+            const sel = document.getElementById('ap-year');
+            sel.innerHTML = apYears.length ? apYears.map(y => `<option value="${y.year}" ${y.year === apYear ? 'selected' : ''}>${y.year}</option>`).join('') : '<option>ยังไม่มีปีการศึกษา</option>';
+            const info = yearInfo();
+            document.getElementById('ap-year-status').innerHTML = apYear ? badge(info.status, AP_STATUS_TONE[info.status]) : '';
+        }
 
-            if (data.length === 0) {
-                container.innerHTML = `
-                    <div class="bg-white border border-slate-200 rounded-2xl p-10 text-center shadow-sm">
-                        <i class="fa-solid fa-folder-open text-4xl text-gray-300 mb-3"></i>
-                        <h4 class="text-lg font-bold text-navy-900">ยังไม่มีข้อมูลโครงการ</h4>
-                        <p class="text-sm text-gray-500 mt-1">ไม่พบโครงการ/กิจกรรมที่คุณเป็นผู้รับผิดชอบ</p>
-                    </div>`;
+        async function selectYear(year) {
+            apYear = parseInt(year);
+            renderYearSelect();
+            renderTabs();
+            if (apTab === 'projects') await fetchProjects(); else renderContent();
+        }
+
+        function renderTabs() {
+            const tabs = [
+                { key: 'plan', icon: 'fa-book', label: 'เล่มแผนปฏิบัติการ' },
+                { key: 'projects', icon: 'fa-clipboard-list', label: 'รายงานสรุปผลการดำเนินงานโครงการ' }
+            ];
+            if (apMeta.canManage) tabs.push({ key: 'settings', icon: 'fa-gear', label: 'ตั้งค่าปีการศึกษา' });
+            document.getElementById('ap-tabs').innerHTML = tabs.map(t => `
+                <button onclick="switchTab('${t.key}')" class="px-3 py-2 rounded-lg text-sm font-bold border transition-colors ${apTab === t.key ? 'bg-green-600 text-white border-green-600' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'}">
+                    <i class="fa-solid ${t.icon} mr-1"></i>${t.label}</button>`).join('');
+        }
+
+        async function switchTab(key) {
+            apTab = key;
+            renderTabs();
+            if (key === 'projects') await fetchProjects(); else renderContent();
+        }
+
+        function errorBox(msg) {
+            return `<div class="bg-red-50 text-red-600 p-6 rounded-xl text-center border border-red-200 font-bold"><i class="fa-solid fa-circle-exclamation text-2xl mb-2"></i><br>${esc(msg)}</div>`;
+        }
+        function emptyBox(icon, title, detail) {
+            return `<div class="bg-white border border-slate-200 rounded-2xl p-10 text-center shadow-sm"><i class="fa-solid ${icon} text-4xl text-gray-300 mb-3"></i><h4 class="text-lg font-bold text-navy-900">${title}</h4>${detail ? `<p class="text-sm text-gray-500 mt-1">${detail}</p>` : ''}</div>`;
+        }
+
+        function renderContent() {
+            const box = document.getElementById('ap-content');
+            if (apTab === 'plan') return renderPlanTab(box);
+            if (apTab === 'settings') return renderSettingsTab(box);
+            renderProjectsTab(box);
+        }
+
+        // ---------- ① เล่มแผนปฏิบัติการ ----------
+        function renderPlanTab(box) {
+            box.innerHTML = '';
+            if (!apYear) { box.innerHTML = emptyBox('fa-book', 'ยังไม่มีปีการศึกษา'); return; }
+            const info = yearInfo();
+            box.appendChild(wemRowCard({
+                icon: 'fa-solid fa-book', iconTone: 'green',
+                title: `แผนปฏิบัติการประจำปีการศึกษา ${apYear}`, meta: 'โรงเรียนเทศบาลวัดโขดทิมทาราม',
+                status: info.planPdf ? { text: 'มีเล่มแล้ว', tone: 'success' } : { text: 'ยังไม่มีเล่ม', tone: 'neutral' },
+                actions: [
+                    { label: 'เปิดเล่มแผน', icon: 'fa-solid fa-file-pdf', href: info.planPdf || '', kind: 'primary', disabledLabel: 'ยังไม่มีไฟล์' },
+                    apMeta.canManage && { label: info.planPdf ? 'เปลี่ยนไฟล์' : 'อัปโหลดเล่ม', icon: 'fa-solid fa-upload', onclick: 'uploadPlanPdf()', kind: 'secondary' }
+                ]
+            }));
+        }
+
+        function uploadPlanPdf() {
+            const input = document.createElement('input');
+            input.type = 'file'; input.accept = 'application/pdf';
+            input.onchange = () => {
+                const file = input.files[0];
+                if (!file) return;
+                if (file.type !== 'application/pdf') { Swal.fire('ไฟล์ไม่ถูกต้อง', 'กรุณาเลือกไฟล์ PDF', 'warning'); return; }
+                const reader = new FileReader();
+                reader.onload = e => saveYear({ year: apYear, base64: e.target.result }, 'อัปโหลดเล่มแผนสำเร็จ');
+                reader.readAsDataURL(file);
+            };
+            input.click();
+        }
+
+        // ---------- ② รายงานสรุปผลการดำเนินงานโครงการ ----------
+        async function fetchProjects() {
+            const box = document.getElementById('ap-content');
+            if (!apYear) { renderContent(); return; }
+            box.innerHTML = '<div class="text-center py-10"><span class="wem-dots mb-3" role="status" aria-label="กำลังโหลด"><span></span><span></span><span></span></span><p class="text-gray-500 font-medium">กำลังโหลดข้อมูล...</p></div>';
+            try {
+                const res = await wemApi({ action: 'getApProjects', year: apYear });
+                if (res.status !== 'success') throw new Error(res.message);
+                apProjects = res.data || [];
+                apMeta.canSeeAll = res.canSeeAll;
+                renderContent();
+            } catch (e) { box.innerHTML = errorBox(e.message || 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้'); }
+        }
+
+        function renderProjectsTab(box) {
+            if (!apYear) { box.innerHTML = emptyBox('fa-folder-open', 'ยังไม่มีปีการศึกษา', apMeta.isAdmin ? 'ไปที่ "ตั้งค่าปีการศึกษา" เพื่อนำเข้าข้อมูลปี 2568' : ''); return; }
+            const all = apMeta.canSeeAll;
+            let html = '';
+            if (all && apProjects.length) {
+                const count = s => apProjects.filter(p => p.status === s || (s === 'ประเมินแล้ว' && p.status.indexOf('ประเมินแล้ว') === 0)).length;
+                const stats = [['โครงการทั้งหมด', apProjects.length, 'slate'], ['ยังไม่รายงาน', count('ยังไม่รายงาน'), 'slate'], ['กำลังกรอก', count('กำลังกรอก'), 'amber'],
+                    ['ส่งรายงานแล้ว', count('ส่งรายงานแล้ว') + count('ประเมินแล้ว'), 'blue'], ['ประเมินครบ', count('ประเมินครบ'), 'emerald']];
+                html += `<div class="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-4">${stats.map(s => `
+                    <div class="bg-white border border-slate-200 rounded-xl p-3 text-center"><div class="text-2xl font-bold text-${s[2]}-600">${s[1]}</div><div class="text-xs text-gray-500">${s[0]}</div></div>`).join('')}</div>`;
+                const groups = [...new Set(apProjects.map(p => p.group).filter(Boolean))];
+                const statuses = [...new Set(apProjects.map(p => p.status))];
+                html += `<div class="flex flex-col sm:flex-row gap-2 mb-4">
+                    <input id="ap-q" type="text" value="${esc(apFilter.q)}" oninput="apFilter.q=this.value; renderProjectList()" placeholder="ค้นหารหัส ชื่อโครงการ หรือผู้รับผิดชอบ" class="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-green-500 bg-white">
+                    <select onchange="apFilter.group=this.value; renderProjectList()" class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"><option value="">ทุกกลุ่มงาน</option>${groups.map(g => `<option ${apFilter.group === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select>
+                    <select onchange="apFilter.status=this.value; renderProjectList()" class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"><option value="">ทุกสถานะ</option>${statuses.map(g => `<option ${apFilter.status === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select>
+                </div>`;
+            }
+            box.innerHTML = html + '<div id="ap-list" class="grid grid-cols-1 gap-3"></div>';
+            renderProjectList();
+        }
+
+        function renderProjectList() {
+            const list = document.getElementById('ap-list');
+            if (!list) return;
+            const all = apMeta.canSeeAll, q = apFilter.q.trim().toLowerCase();
+            const rows = apProjects.filter(p => (!all || ((!apFilter.group || p.group === apFilter.group) && (!apFilter.status || p.status === apFilter.status)
+                && (!q || `${p.id} ${p.name} ${p.owner}`.toLowerCase().indexOf(q) !== -1))));
+            list.innerHTML = '';
+            if (!rows.length) {
+                list.innerHTML = all ? emptyBox('fa-folder-open', 'ไม่พบโครงการ', apProjects.length ? 'ลองเปลี่ยนตัวกรอง' : 'ยังไม่มีโครงการในปีการศึกษานี้')
+                    : emptyBox('fa-folder-open', 'ยังไม่มีข้อมูลโครงการ', `ไม่พบโครงการ/กิจกรรมที่คุณเป็นผู้รับผิดชอบ ในปีการศึกษา ${apYear}`);
                 return;
             }
-
-            data.forEach(item => {
-                container.appendChild(wemRowCard({
+            rows.forEach(p => {
+                const tone = AP_PROJECT_TONE[p.status] || (p.status.indexOf('ประเมินแล้ว') === 0 ? 'info' : 'neutral');
+                list.appendChild(wemRowCard({
                     icon: 'fa-solid fa-clipboard-list', iconTone: 'green',
-                    title: item.projectName || 'ไม่ระบุชื่อโครงการ', meta: `โครงการ · ${item.group || '-'}`,
-                    status: item.reportUrl ? { text: 'ส่งรายงานแล้ว', tone: 'success' } : { text: 'ยังไม่ส่งรายงาน', tone: 'warning' },
+                    title: `${p.id} ${p.name || 'ไม่ระบุชื่อโครงการ'}`,
+                    meta: [p.group, all ? p.owner : '', p.budget ? `งบประมาณ ${Number(p.budget).toLocaleString('th-TH')} บาท` : ''].filter(Boolean).join(' · '),
+                    status: { text: p.status, tone: tone },
                     actions: [
-                        { label: 'ไฟล์รายงาน', icon: 'fa-solid fa-file-pdf', href: item.reportUrl || '', kind: 'primary', disabledLabel: 'ไม่มีไฟล์รายงาน' },
-                        { label: 'ผลการประเมิน', icon: 'fa-solid fa-file-pdf', href: item.evalUrl || '', disabledLabel: 'ไม่มีผลประเมิน' }
+                        { label: 'เล่มรายงาน', icon: 'fa-solid fa-file-pdf', href: p.reportUrl || '', kind: 'primary', disabledLabel: 'ยังไม่มีเล่ม' },
+                        { label: 'ผลการประเมิน', icon: 'fa-solid fa-file-pdf', href: p.evalUrl || '', disabledLabel: 'ยังไม่มีผลประเมิน' }
                     ]
                 }));
             });
+        }
+
+        // ---------- ③ ตั้งค่าปีการศึกษา (งานงบประมาณ) ----------
+        function renderSettingsTab(box) {
+            const next = apYears.length ? Math.max(...apYears.map(y => y.year)) + 1 : 2569;
+            const rows = apYears.map(y => {
+                const btn = (label, status, cls) => `<button onclick="changeYearStatus(${y.year}, '${status}')" class="px-3 py-1.5 rounded-lg text-xs font-bold border ${cls}">${label}</button>`;
+                let actions = '';
+                if (y.status === 'เตรียมการ') actions = btn('เปิดปี', 'เปิด', 'bg-green-600 text-white border-green-600 hover:bg-green-700');
+                if (y.status === 'เปิด') actions = btn('ปิดปี', 'ปิด', 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50') + btn('กลับเป็นเตรียมการ', 'เตรียมการ', 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50');
+                if (y.status === 'ปิด') actions = apMeta.isAdmin ? btn('เปิดใหม่เพื่อแก้ไข', 'เปิด', 'bg-white text-amber-700 border-amber-300 hover:bg-amber-50') : '<span class="text-xs text-gray-400">ปิดแล้ว (เปิดใหม่ได้เฉพาะผู้ดูแลระบบ)</span>';
+                return `<div class="flex flex-col sm:flex-row sm:items-center gap-2 bg-white border border-slate-200 rounded-xl p-3">
+                    <div class="flex items-center gap-3 flex-1"><span class="font-bold text-navy-900 text-lg">${y.year}</span>${badge(y.status, AP_STATUS_TONE[y.status])}</div>
+                    <div class="flex flex-wrap gap-2">${actions}</div></div>`;
+            }).join('');
+            box.innerHTML = `
+                <div class="bg-white border border-slate-200 rounded-2xl p-4 mb-4">
+                    <h4 class="font-bold text-navy-900 mb-1"><i class="fa-solid fa-circle-info text-green-600 mr-1"></i>วงจรปีการศึกษา</h4>
+                    <p class="text-sm text-gray-600">เตรียมการ (เพิ่มโครงการ กำหนดกรรมการ ตั้งเกณฑ์) → เปิด (ครูรายงาน กรรมการประเมิน) → ปิด (อ่านอย่างเดียว เปิดดูย้อนหลังได้)</p>
+                </div>
+                <div class="space-y-2 mb-4">${rows || emptyBox('fa-calendar-days', 'ยังไม่มีปีการศึกษา')}</div>
+                <div class="flex flex-col sm:flex-row gap-2 bg-white border border-dashed border-slate-300 rounded-xl p-3 items-center">
+                    <span class="text-sm text-gray-600">เพิ่มปีการศึกษา</span>
+                    <input id="ap-new-year" type="number" min="2500" max="2700" value="${next}" class="w-28 border border-slate-300 rounded-lg px-3 py-1.5 text-sm">
+                    <button onclick="addYear()" class="px-3 py-1.5 rounded-lg text-sm font-bold bg-green-600 text-white hover:bg-green-700"><i class="fa-solid fa-plus mr-1"></i>เพิ่มปี (สถานะเตรียมการ)</button>
+                </div>
+                ${apMeta.isAdmin ? `<div class="mt-4 bg-amber-50 border border-amber-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center gap-2">
+                    <span class="text-sm text-amber-800 flex-1"><i class="fa-solid fa-database mr-1"></i>นำเข้าข้อมูลปีการศึกษา 2568 จากชีต Project (คัดลอก ไม่แก้ชีตเดิม รันซ้ำได้) ${apMeta.legacyImported ? '— นำเข้าแล้ว' : ''}</span>
+                    <button onclick="importLegacy()" class="px-3 py-1.5 rounded-lg text-sm font-bold bg-amber-500 text-white hover:bg-amber-600">${apMeta.legacyImported ? 'นำเข้าส่วนที่ยังไม่มี' : 'นำเข้าปี 2568'}</button>
+                </div>` : ''}`;
+        }
+
+        function saveYear(payload, okText) {
+            showLoading('กำลังบันทึก...');
+            return wemApi(Object.assign({ action: 'saveApYear' }, payload)).then(async res => {
+                if (res.status === 'success') { alertSuccess(okText || 'บันทึกสำเร็จ'); await loadYears(payload.year); }
+                else Swal.fire('ผิดพลาด', res.message, 'error');
+            });
+        }
+
+        function addYear() {
+            const year = parseInt(document.getElementById('ap-new-year').value);
+            if (!(year >= 2500 && year <= 2700)) { Swal.fire('ปีไม่ถูกต้อง', 'กรุณาระบุปีการศึกษาเป็น พ.ศ.', 'warning'); return; }
+            if (apYears.some(y => y.year === year)) { Swal.fire('มีปีนี้แล้ว', `ปีการศึกษา ${year} มีอยู่แล้ว`, 'info'); return; }
+            saveYear({ year: year, status: 'เตรียมการ' }, `เพิ่มปีการศึกษา ${year} แล้ว`);
+        }
+
+        function changeYearStatus(year, status) {
+            const text = { 'เปิด': 'ครูจะเริ่มรายงาน และกรรมการเริ่มประเมินได้', 'ปิด': 'ข้อมูลทั้งปีจะเป็นแบบอ่านอย่างเดียว', 'เตรียมการ': 'ครูจะยังรายงานไม่ได้' }[status];
+            Swal.fire({ title: `เปลี่ยนปีการศึกษา ${year} เป็น "${status}"?`, text: text, icon: 'question', showCancelButton: true, confirmButtonText: 'ยืนยัน', cancelButtonText: 'ยกเลิก' })
+                .then(r => { if (r.isConfirmed) saveYear({ year: year, status: status }, 'เปลี่ยนสถานะแล้ว'); });
+        }
+
+        function importLegacy() {
+            Swal.fire({ title: 'นำเข้าข้อมูลปีการศึกษา 2568?', text: 'คัดลอกโครงการ รายงาน และผลประเมินจากชีต Project (ชีตเดิมไม่ถูกแก้ไข)', icon: 'question', showCancelButton: true, confirmButtonText: 'นำเข้า', cancelButtonText: 'ยกเลิก' })
+                .then(r => {
+                    if (!r.isConfirmed) return;
+                    showLoading('กำลังนำเข้าข้อมูล...');
+                    wemApi({ action: 'importApLegacy' }).then(async res => {
+                        if (res.status === 'success') { await Swal.fire('นำเข้าสำเร็จ', res.message, 'success'); await loadYears(2568); }
+                        else Swal.fire('ผิดพลาด', res.message, 'error');
+                    });
+                });
         }
     </script>
 </body>
