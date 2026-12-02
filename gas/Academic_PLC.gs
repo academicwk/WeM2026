@@ -54,7 +54,8 @@ function handleSavePLCPlanLunch(data, ss) {
     plcReplace_(body, '<<PROPOSER>>', proposer);
     plcReplace_(body, '<<GRADE>>', grade);
     plcReplace_(body, '<<MEMBERS>>', memberLines_(members));
-    for (let i = 1; i <= 15; i++) {
+    // 30 ครั้ง (ภาคเรียนที่ 1: ครั้งที่ 1–15, ภาคเรียนที่ 2: ครั้งที่ 16–30) ตรงกับหน้าเว็บและแม่แบบ
+    for (let i = 1; i <= 30; i++) {
       const p = (plans || []).find(x => parseInt(x.week) === i);
       plcReplace_(body, `<<D${i}>>`, p && p.dateThai ? p.dateThai : "-");
       plcReplace_(body, `<<M${i}>>`, p && p.modelTeacher ? p.modelTeacher : "-");
