@@ -302,15 +302,16 @@
             <input type="hidden" id="lb-oc-cycle">
             <input type="hidden" id="lb-oc-step">
             <p id="oc-lb-note" class="hidden text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2 mb-3"><i class="fa-solid fa-pen mr-1"></i> ส่งแล้ว: เลือกเฉพาะไฟล์ที่ต้องการเปลี่ยน ไฟล์อื่นจะคงเดิม</p>
+            <p id="oc-plan-hint" class="hidden text-xs text-sky-700 bg-sky-50 border border-sky-200 rounded-lg p-2 mb-3"><i class="fa-solid fa-circle-info mr-1"></i> แนบอย่างน้อย 1 รายการ รายการที่เหลือกด "แก้ไข" มาเพิ่มภายหลังได้</p>
             <div class="space-y-4">
                 <!-- ไฟล์ PDF หลัก: แผน A (Plan) / แผน C (Do) -->
                 <div id="oc-f-pdf" class="hidden">
-                    <label class="text-sm font-bold text-gray-700 block mb-1"><span id="oc-f-pdf-label"></span> <span class="text-red-500 text-xs">*</span></label>
+                    <label class="text-sm font-bold text-gray-700 block mb-1"><span id="oc-f-pdf-label"></span> <span class="oc-req text-red-500 text-xs">*</span></label>
                     <input type="file" id="lb-oc-pdf" accept="application/pdf" class="w-full border p-2 rounded-lg text-sm bg-slate-50">
                 </div>
                 <!-- แผน B: หลายภาพ รวมเป็น PDF -->
                 <div id="oc-f-planb" class="hidden">
-                    <label class="text-sm font-bold text-gray-700 block mb-1">2. ร่องรอยการปรับแก้แผน (แผน B) <span class="text-red-500 text-xs">*</span></label>
+                    <label class="text-sm font-bold text-gray-700 block mb-1">2. ร่องรอยการปรับแก้แผน (แผน B) <span class="oc-req text-red-500 text-xs">*</span></label>
                     <p class="text-[11px] text-gray-500 mb-1">ภาพ JPG เพิ่มได้หลายภาพ ระบบจะรวมเป็น PDF 1 ไฟล์ตามลำดับด้านล่าง</p>
                     <input type="file" id="lb-oc-planb" accept="image/jpeg" multiple onchange="addPlanBImages(this)" class="w-full border p-2 rounded-lg text-sm bg-slate-50">
                     <ol id="oc-planb-list" class="mt-2 space-y-1"></ol>
@@ -323,7 +324,7 @@
                 </div>
                 <!-- ภาพกิจกรรม (Plan / See) -->
                 <div id="oc-f-img" class="hidden">
-                    <label class="text-sm font-bold text-gray-700 block mb-1"><span id="oc-f-img-label"></span> <span class="text-red-500 text-xs">*</span></label>
+                    <label class="text-sm font-bold text-gray-700 block mb-1"><span id="oc-f-img-label"></span> <span class="oc-req text-red-500 text-xs">*</span></label>
                     <input type="file" id="lb-oc-img" accept="image/jpeg" class="w-full border p-2 rounded-lg text-sm bg-slate-50">
                 </div>
                 <!-- ลิงก์ YouTube (Do) -->
@@ -1229,6 +1230,8 @@ ${topics.map((t, i) => `<div class="topic"><div><b>2.${i + 1} ${t}</b></div>${da
             show('oc-f-img', step === 'plan' || step === 'see');
             show('oc-yt-container', step === 'do');
             show('oc-lb-note', !!ocFindLog(proposer, cycle, step));
+            show('oc-plan-hint', step === 'plan' && !ocFindLog(proposer, cycle, step));
+            document.querySelectorAll('#ocLogbookModal .oc-req').forEach(el => el.classList.toggle('hidden', step === 'plan'));
             document.getElementById('oc-f-pdf-label').textContent = step === 'do' ? '1. แผน Co-5STEPs ฉบับสมบูรณ์ (แผน C) (PDF)' : '1. แผน Co-5STEPs (แผน A) (PDF)';
             document.getElementById('oc-f-img-label').textContent = (step === 'plan' ? '3.' : '2.') + ' ภาพกิจกรรม (JPG 1 ภาพ)';
             document.getElementById('oc-lb-title').innerHTML = `<i class="fa-solid fa-upload text-indigo-500 mr-2"></i>วงรอบที่ ${cycle} ขั้น ${OC_STEP_NAMES[step]}`;
@@ -1373,7 +1376,9 @@ ${topics.map((t, i) => `<div class="topic"><div><b>2.${i + 1} ${t}</b></div>${da
             }[step];
             if (!fields) { Swal.fire('ข้อมูลไม่ครบ', 'กรุณาเลือกขั้นที่ต้องการอัปโหลดจากการ์ด', 'warning'); return; }
             const missing = fields.filter(f => !f[0]).map(f => f[1]);
-            if (!isEdit && missing.length) { Swal.fire('ข้อมูลไม่ครบ', 'กรุณาแนบ: ' + missing.join(', '), 'warning'); return; }
+            // ขั้น Plan ส่งครั้งแรกแนบอย่างน้อย 1 รายการก็ได้ (ที่เหลือเพิ่มภายหลังด้วยปุ่มแก้ไข) / Do, See ต้องครบ
+            if (!isEdit && step === 'plan' && missing.length === fields.length) { Swal.fire('ยังไม่ได้แนบไฟล์', 'กรุณาแนบอย่างน้อย 1 รายการ: ' + missing.join(', '), 'warning'); return; }
+            if (!isEdit && step !== 'plan' && missing.length) { Swal.fire('ข้อมูลไม่ครบ', 'กรุณาแนบ: ' + missing.join(', '), 'warning'); return; }
             if (isEdit && missing.length === fields.length) { Swal.fire('ไม่มีไฟล์ใหม่', 'กรุณาเลือกไฟล์ที่ต้องการเปลี่ยนอย่างน้อย 1 รายการ', 'warning'); return; }
             if (pdfFile && pdfFile.type !== 'application/pdf') { Swal.fire('ไฟล์ไม่ถูกต้อง', 'ไฟล์แผนต้องเป็น PDF', 'warning'); return; }
             if (step === 'do' && ytUrl && !isYtValid) {
