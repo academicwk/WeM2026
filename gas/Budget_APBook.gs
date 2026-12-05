@@ -103,12 +103,30 @@ const apP_ = (text, extra) => Object.assign({ t: 'p', text: text }, extra || {})
 const apHead_ = text => apP_(text, { bold: true, before: 10, after: 2 });
 const apSub_ = text => apP_(text, { bold: true, left: 22, before: 4 });
 const apList_ = (lines, left) => ({ t: 'list', lines: lines.length ? lines : ['-'], left: left === undefined ? 36 : left });
-const apSign_ = (name, lines, extra) => Object.assign({ t: 'sign', name: name, lines: lines.filter(String) }, extra || {});
+// ตำแหน่งยาว → ขึ้นบรรทัดใหม่หน้าคำว่า "รักษาการในตำแหน่ง" / "ปฏิบัติหน้าที่" แทนการตกบรรทัดกลางคำ
+const apPosLines_ = pos => apText_(pos).replace(/\s+(รักษาการในตำแหน่ง|ปฏิบัติหน้าที่)/, '\n$1').split('\n').map(s => s.trim()).filter(String);
+// ลายเซ็น: signLine = มีบรรทัด "ลงชื่อ......" ให้เซ็น (คำนำไม่ต้องมี)
+const apSign_ = (name, lines, extra) => Object.assign({ t: 'sign', name: name, signLine: true,
+  lines: [].concat(...lines.map(apPosLines_)) }, extra || {});
 
-function apReportBlocks_(d) {
+// ตารางแยกแถวละ 1 ข้อ: groups = [[ป้ายกลุ่ม, ข้อซ้าย[], ข้อขวา[]], ...]
+// แถวในกลุ่มเดียวกันจะซ่อนเส้นคั่น (ผ่าน Google Docs API) → ดูเหมือนช่องเดียว แต่ตัดหน้าได้ระหว่างข้อ ไม่ตัดกลางข้อ
+function apGroupTable_(head, groups) {
+  const rows = [head], spans = [];
+  groups.forEach(([label, L, R]) => {
+    const n = Math.max(L.length, R.length, 1), start = rows.length;
+    for (let i = 0; i < n; i++) rows.push([i ? '' : label, L[i] || (i ? '' : '-'), R[i] || (i ? '' : '-')]);
+    if (n > 1) spans.push([start, rows.length - 1]);
+  });
+  return { t: 'table', header: true, widths: [80, 187, 188], rows: rows, groups: spans, boldFirstCol: true };
+}
+
+// splitRows: แยกตารางผลการดำเนินงานเป็นแถวละข้อ (ใช้เมื่อเปิด Google Docs API ไว้ จึงซ่อนเส้นคั่นได้)
+function apReportBlocks_(d, splitRows) {
   const r = d.report || {};
   const B = [];
   const yearTh = apThaiNum_(d.year);
+  const nameTh = apThaiNum_(d.name);   // บันทึกข้อความใช้เลขไทยทั้งหมด ส่วนอื่นของเล่มใช้เลขอารบิก
 
   // ปก
   B.push({ t: 'space', n: 5 },
@@ -124,11 +142,11 @@ function apReportBlocks_(d) {
     { t: 'break' });
 
   // คำนำ
+  const align = [d.devPlan, d.strategy, d.tactic].filter(String).join(' ');
   B.push(apH_('คำนำ', 18, { after: 12 }),
-    apP_(`โครงการ${d.name} จัดทำขึ้นภายใต้${d.devPlan} ใน${d.strategy} ${d.tactic} มีวัตถุประสงค์ ดังนี้`, { indent: true }),
-    apList_(d.objectives),
-    apP_('การดำเนินงานโครงการสำเร็จลุล่วงไปได้ด้วยความร่วมมือจากบุคลากรทุกฝ่าย ทั้งผู้บริหารสถานศึกษา คณะครู และบุคลากรฝ่ายสนับสนุนการสอน ขอขอบคุณผู้มีส่วนเกี่ยวข้องทุกฝ่ายมา ณ โอกาสนี้', { indent: true, before: 6 }),
-    apSign_(d.owner, [d.ownerPos, 'ผู้รับผิดชอบโครงการ'], { before: 30 }),
+    apP_(`รายงานผลการดำเนินงานโครงการ${d.name} ฉบับนี้ จัดทำขึ้นเพื่อรายงานผลการดำเนินงานตามแผนปฏิบัติการประจำปีการศึกษา ${d.year} ของ${AP_SCHOOL} ซึ่งสอดคล้องกับ${align} เนื้อหาประกอบด้วย ข้อมูลเบื้องต้นเกี่ยวกับโครงการ ข้อมูลทั่วไป ผลการดำเนินงาน และภาคผนวก`, { indent: true }),
+    apP_('การดำเนินงานโครงการสำเร็จลุล่วงไปได้ด้วยความร่วมมือจากบุคลากรทุกฝ่าย ทั้งผู้บริหารสถานศึกษา คณะครู และบุคลากรฝ่ายสนับสนุนการสอน ขอขอบคุณผู้มีส่วนเกี่ยวข้องทุกฝ่ายมา ณ โอกาสนี้ และหวังเป็นอย่างยิ่งว่ารายงานฉบับนี้จะเป็นประโยชน์ต่อการพัฒนาการดำเนินงานในปีการศึกษาต่อไป', { indent: true, before: 6 }),
+    apSign_(d.owner, [d.ownerPos, 'ผู้รับผิดชอบโครงการ'], { before: 30, signLine: false }),
     { t: 'break' });
 
   // บันทึกข้อความ (เลขที่เว้นไว้ให้เขียน)
@@ -141,7 +159,7 @@ function apReportBlocks_(d) {
     ], widths: [70, 385], boldLabel: true },
     { t: 'hr' },
     apP_('เรียน ผู้อำนวยการสถานศึกษา', { before: 4, after: 6 }),
-    apP_(`ตามที่ข้าพเจ้าได้รับมอบหมายให้รับผิดชอบและดำเนินงานโครงการ${d.name} ตามแผนปฏิบัติการประจำปีการศึกษา ${yearTh} บัดนี้ การดำเนินงานตามโครงการดังกล่าวได้เสร็จสิ้นเรียบร้อยแล้ว จึงขอรายงานผลการดำเนินงานตามรายละเอียดที่แนบมาพร้อมบันทึกนี้`, { indent: true }),
+    apP_(`ตามที่ข้าพเจ้าได้รับมอบหมายให้รับผิดชอบและดำเนินงานโครงการ${nameTh} ตามแผนปฏิบัติการประจำปีการศึกษา ${yearTh} บัดนี้ การดำเนินงานตามโครงการดังกล่าวได้เสร็จสิ้นเรียบร้อยแล้ว จึงขอรายงานผลการดำเนินงานตามรายละเอียดที่แนบมาพร้อมบันทึกนี้`, { indent: true }),
     apP_('จึงเรียนมาเพื่อโปรดทราบ', { indent: true, before: 6 }),
     apSign_(d.owner, [d.ownerPos, 'ผู้รับผิดชอบโครงการ'], { before: 24 }),
     apSign_(d.deputy, [d.deputyPos], { before: 24 }),
@@ -191,23 +209,32 @@ function apReportBlocks_(d) {
 
   // ส่วนที่ 3
   const tools = r.tools || {}, analysis = r.analysis || {}, crit = r.criteria || {}, out = r.outputs || {};
-  B.push({ t: 'break' }, apH_('ส่วนที่ 3 ผลการดำเนินงาน', 16, { band: true, after: 4 }),
+  // ส่วนที่ 3 ต่อจากส่วนที่ 2 ได้เลย ไม่บังคับขึ้นหน้าใหม่
+  const critTable = splitRows
+    ? apGroupTable_(['', 'บรรลุเป้าหมายเมื่อ', 'ไม่บรรลุเป้าหมายเมื่อ'], [
+        ['เชิงปริมาณ', apLines_(crit.quantPass), apLines_(crit.quantFail)],
+        ['เชิงคุณภาพ', apLines_(crit.qualPass), apLines_(crit.qualFail)]])
+    : { t: 'table', header: true, widths: [80, 187, 188],
+        rows: [['', 'บรรลุเป้าหมายเมื่อ', 'ไม่บรรลุเป้าหมายเมื่อ'],
+          ['เชิงปริมาณ', apText_(crit.quantPass) || '-', apText_(crit.quantFail) || '-'],
+          ['เชิงคุณภาพ', apText_(crit.qualPass) || '-', apText_(crit.qualFail) || '-']], boldFirstCol: true };
+  const outTable = splitRows
+    ? apGroupTable_(['', 'เป้าหมาย', 'ผลการดำเนินงาน (ผลผลิต)'], [
+        ['เชิงปริมาณ', d.goalsQuant, apLines_(out.quantitative)],
+        ['เชิงคุณภาพ', d.goalsQual, apLines_(out.qualitative)]])
+    : { t: 'table', header: true, widths: [80, 187, 188],
+        rows: [['', 'เป้าหมาย', 'ผลการดำเนินงาน (ผลผลิต)'],
+          ['เชิงปริมาณ', d.goalsQuant.join('\n') || '-', apText_(out.quantitative) || '-'],
+          ['เชิงคุณภาพ', d.goalsQual.join('\n') || '-', apText_(out.qualitative) || '-']], boldFirstCol: true };
+  B.push(apH_('ส่วนที่ 3 ผลการดำเนินงาน', 16, { band: true, before: 18, after: 4 }),
     apHead_('1. เครื่องมือที่ใช้ในการเก็บรวบรวมข้อมูล'),
     apSub_('1.1 เครื่องมือเชิงปริมาณ'), apList_(apLines_(tools.quantitative), 44),
     apSub_('1.2 เครื่องมือเชิงคุณภาพ'), apList_(apLines_(tools.qualitative), 44),
     apHead_('2. การวิเคราะห์ข้อมูล'),
     apSub_('2.1 การวิเคราะห์ข้อมูลเชิงปริมาณ'), apList_(apLines_(analysis.quantitative), 44),
     apSub_('2.2 การวิเคราะห์ข้อมูลเชิงคุณภาพ'), apList_(apLines_(analysis.qualitative), 44),
-    apHead_('3. เกณฑ์การแปลผลข้อมูล'),
-    { t: 'table', header: true, widths: [80, 187, 188],
-      rows: [['', 'บรรลุเป้าหมายเมื่อ', 'ไม่บรรลุเป้าหมายเมื่อ'],
-        ['เชิงปริมาณ', apText_(crit.quantPass) || '-', apText_(crit.quantFail) || '-'],
-        ['เชิงคุณภาพ', apText_(crit.qualPass) || '-', apText_(crit.qualFail) || '-']], boldFirstCol: true },
-    apHead_('4. ผลการดำเนินงาน'),
-    { t: 'table', header: true, widths: [80, 187, 188],
-      rows: [['', 'เป้าหมาย', 'ผลการดำเนินงาน (ผลผลิต)'],
-        ['เชิงปริมาณ', d.goalsQuant.join('\n') || '-', apText_(out.quantitative) || '-'],
-        ['เชิงคุณภาพ', d.goalsQual.join('\n') || '-', apText_(out.qualitative) || '-']], boldFirstCol: true },
+    apHead_('3. เกณฑ์การแปลผลข้อมูล'), critTable,
+    apHead_('4. ผลการดำเนินงาน'), outTable,
     apHead_('5. ปัญหาและอุปสรรค'));
   apLines_(r.problems).forEach(s => B.push(apP_(s, { indent: true })));
   if (!apText_(r.problems)) B.push(apP_('-', { indent: true }));
@@ -350,11 +377,17 @@ function apRenderDoc_(doc, blocks) {
     }
     cell.setPaddingTop(3).setPaddingBottom(3).setPaddingLeft(5).setPaddingRight(5);
   };
-  const table = (rows, widths, borders) => {
+  // specs: ข้อมูลตารางทุกตารางตามลำดับ (null = ตารางจัดหน้า เช่น kv/แถบหัวข้อ) ใช้ต่อใน apTableLayout_
+  const specs = [];
+  const table = (rows, widths, borders, spec) => {
     first = null;   // ย่อหน้าว่างแรกเก็บไว้ตามเดิม
     const t = body.appendTable(rows.map(r => r.map(() => ' ')));
     if (!borders) t.setBorderWidth(0); else t.setBorderWidth(0.75).setBorderColor('#94a3b8');
     (widths || []).forEach((w, i) => t.setColumnWidth(i, w));
+    specs.push(spec || null);
+    // Docs เติมย่อหน้าว่างต่อท้ายตารางเสมอ → ใช้ย่อหน้านั้นเป็นย่อหน้าถัดไป แทนการเพิ่มบรรทัดว่างอีกบรรทัด
+    const next = typeof t.getNextSibling === 'function' ? t.getNextSibling() : null;
+    if (next && next.getType() === DocumentApp.ElementType.PARAGRAPH && next.asParagraph().getText() === '') first = next.asParagraph();
     return t;
   };
 
@@ -375,7 +408,7 @@ function apRenderDoc_(doc, blocks) {
       case 'p': para(b.text, { size: b.size, bold: b.bold, indent: b.indent, left: b.left, before: b.before, after: b.after, align: b.align || 'justify' }); break;
       case 'list': b.lines.forEach(s => para(s, { left: b.left, align: 'justify' })); break;
       case 'space': for (let i = 0; i < b.n; i++) para('', {}); break;
-      case 'hr': first = null; body.appendHorizontalRule(); break;
+      case 'hr': para('', { size: 6, after: 4 }).appendHorizontalRule(); break;   // เส้นคั่นในย่อหน้าเล็ก ไม่เกิดช่องว่างใหญ่
       case 'break': first = null; body.appendPageBreak(); break;
       case 'kv': {
         const t = table(b.rows, b.widths, false);
@@ -383,7 +416,7 @@ function apRenderDoc_(doc, blocks) {
         break;
       }
       case 'table': {
-        const t = table(b.rows, b.widths, true);
+        const t = table(b.rows, b.widths, true, { header: !!b.header, groups: b.groups || [], cols: b.rows[0].length });
         const boldRows = b.boldRows || [];
         b.rows.forEach((r, i) => r.forEach((v, j) => {
           const isHead = b.header && i === 0;
@@ -396,8 +429,9 @@ function apRenderDoc_(doc, blocks) {
         break;
       }
       case 'sign': {
-        const lines = [`(${b.name || '..............................................'})`].concat(b.lines);
-        lines.forEach((s, i) => para(s, { align: 'center', left: 200, before: i === 0 ? (b.before || 0) : 0, after: 0 }));
+        const lines = (b.signLine ? ['ลงชื่อ ..............................................'] : [])
+          .concat([`(${b.name || '..............................................'})`], b.lines);
+        lines.forEach((s, i) => para(s, { align: 'center', left: 170, before: i === 0 ? (b.before || 0) : 0, after: 0 }));
         break;
       }
       case 'signs': {
@@ -407,21 +441,62 @@ function apRenderDoc_(doc, blocks) {
         break;
       }
       case 'images': {
-        b.ids.forEach(id => {
+        b.ids.forEach((id, i) => {
           try {
+            first = null;
             const img = body.appendImage(DriveApp.getFileById(id).getBlob());
             const maxW = 420, maxH = 300;
             const k = Math.min(maxW / img.getWidth(), maxH / img.getHeight(), 1);
             img.setWidth(Math.round(img.getWidth() * k)).setHeight(Math.round(img.getHeight() * k));
-            img.getParent().asParagraph().setAlignment(H.CENTER).setSpacingAfter(12);
+            img.getParent().asParagraph().setAlignment(H.CENTER).setSpacingBefore(0).setSpacingAfter(2);
           } catch (e) {
             para('(ไม่สามารถแสดงภาพนี้ได้)', { align: 'center', color: '#94a3b8' });
           }
+          para(`ภาพที่ ${i + 1}`, { align: 'center', size: 11, color: '#475569', after: 14 });
         });
         break;
       }
     }
   });
+  return specs;
+}
+
+// ตั้งค่าตารางที่ DocumentApp ทำไม่ได้ ผ่าน Google Docs API (บริการขั้นสูง "Docs" ต้องเปิดที่ Apps Script → Services)
+// - ไม่ให้แถวถูกตัดข้ามหน้า, หัวตารางขึ้นซ้ำทุกหน้า
+// - ซ่อนเส้นคั่นระหว่างแถวในกลุ่มเดียวกัน (ตารางจาก apGroupTable_)
+// ถ้ายังไม่เปิดบริการหรือเกิดข้อผิดพลาด → ข้ามไป เล่มยังสร้างได้ตามปกติ
+const apDocsApiOn_ = () => typeof Docs !== 'undefined' && !!(Docs.Documents && Docs.Documents.batchUpdate);
+function apTableLayout_(docId, specs) {
+  if (!apDocsApiOn_() || !specs.some(Boolean)) return false;
+  try {
+    const tables = (Docs.Documents.get(docId).body.content || []).filter(e => e.table);
+    if (tables.length !== specs.length) { console.warn('apTableLayout_: จำนวนตารางไม่ตรง'); return false; }
+    const main = [], borders = [];
+    const none = { width: { magnitude: 0, unit: 'PT' }, dashStyle: 'SOLID', color: { color: { rgbColor: { red: 1, green: 1, blue: 1 } } } };
+    tables.forEach((el, i) => {
+      const s = specs[i];
+      if (!s) return;
+      const loc = { index: el.startIndex };
+      main.push({ updateTableRowStyle: { tableStartLocation: loc, tableRowStyle: { preventOverflow: true }, fields: 'preventOverflow' } });
+      if (s.header) main.push({ pinTableHeaderRows: { tableStartLocation: loc, pinnedHeaderRowsCount: 1 } });
+      s.groups.forEach(([a, b]) => {
+        for (let r = a + 1; r <= b; r++) {
+          const range = row => ({ tableCellLocation: { tableStartLocation: loc, rowIndex: row, columnIndex: 0 }, rowSpan: 1, columnSpan: s.cols });
+          borders.push({ updateTableCellStyle: { tableRange: range(r), tableCellStyle: { borderTop: none }, fields: 'borderTop' } });
+          borders.push({ updateTableCellStyle: { tableRange: range(r - 1), tableCellStyle: { borderBottom: none }, fields: 'borderBottom' } });
+        }
+      });
+    });
+    if (main.length) Docs.Documents.batchUpdate({ requests: main }, docId);
+    // ส่งแยกคำขอ: ถ้าซ่อนเส้นไม่สำเร็จ การตั้งค่าตัดหน้าข้างบนยังใช้ได้
+    if (borders.length) {
+      try { Docs.Documents.batchUpdate({ requests: borders }, docId); } catch (e) { console.warn('apTableLayout_ เส้นคั่น: ' + e); }
+    }
+    return true;
+  } catch (e) {
+    console.warn('apTableLayout_: ' + e);
+    return false;
+  }
 }
 
 // ไฟล์ Docs ทำงานของโครงการ (สร้างครั้งแรก แล้วใช้ซ้ำ)
@@ -466,8 +541,10 @@ function handleBuildApBook(data, ss, session) {
   const folder = getFolder_(AP_BOOK_FOLDER);
   const label = kind === 'eval' ? 'แบบประเมิน' : 'เล่มรายงาน';
   const doc = apWorkDoc_(folder, `${label}_${d.id}`);
-  apRenderDoc_(doc, kind === 'eval' ? apEvalBlocks_(d) : apReportBlocks_(d));
+  const docsApi = apDocsApiOn_();
+  const specs = apRenderDoc_(doc, kind === 'eval' ? apEvalBlocks_(d) : apReportBlocks_(d, docsApi));
   doc.saveAndClose();
+  const tableLayout = apTableLayout_(doc.getId(), specs);
 
   const stamp = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyyMMdd_HHmm');
   const pdf = DriveApp.getFileById(doc.getId()).getAs(MimeType.PDF).setName(`ตัวอย่าง_${label}_${d.id}_${stamp}.pdf`);
@@ -476,6 +553,7 @@ function handleBuildApBook(data, ss, session) {
   return {
     status: 'success', kind: kind, id: d.id, name: d.name,
     url: fileViewUrl_(pdfFile.getId()), docUrl: 'https://docs.google.com/document/d/' + doc.getId() + '/edit',
-    base64: Utilities.base64Encode(pdf.getBytes()), attachments: att.files, skipped: att.skipped
+    base64: Utilities.base64Encode(pdf.getBytes()), attachments: att.files, skipped: att.skipped,
+    tableLayout: tableLayout   // true = จัดตารางข้ามหน้าด้วย Google Docs API สำเร็จ
   };
 }
