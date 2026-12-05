@@ -265,6 +265,7 @@
                     actions: [
                         { label: 'เล่มรายงาน', icon: 'fa-solid fa-file-pdf', href: p.reportUrl || '', kind: 'primary', disabledLabel: 'ยังไม่มีเล่ม' },
                         { label: 'ผลการประเมิน', icon: 'fa-solid fa-file-pdf', href: p.evalUrl || '', disabledLabel: 'ยังไม่มีผลประเมิน' },
+                        ...reportActions(p),
                         apMeta.canEdit ? { label: 'จัดการ', icon: 'fa-solid fa-pen-to-square', onclick: `manageProject('${p.id}')`, kind: 'secondary', title: 'แก้ไข / เพิ่มกิจกรรมย่อย / ยกเลิก' } : null
                     ]
                 }));
@@ -312,6 +313,312 @@
                         <a href="${url}" download="${esc(label)}_${esc(id)}.pdf" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-bold hover:bg-slate-50 ml-2"><i class="fa-solid fa-download"></i>ดาวน์โหลด</a>${note}`
                 });
             } catch (err) { failAlert(err); }
+        }
+
+        // ---------- บันทึกผลการดำเนินงาน (ครูผู้รับผิดชอบ) ----------
+        const AP_MONTHS = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+        const SUBMITTED = 'ส่งรายงานแล้ว';
+        let apRep = null;   // ข้อมูลฟอร์มที่เปิดอยู่
+
+        // ปุ่มบนการ์ด: บันทึกผล / ดูข้อมูลที่ส่ง / สร้างเล่ม / คืนให้แก้ไข
+        function reportActions(p) {
+            const me = currentUser && currentUser.name ? currentUser.name.trim() : '';
+            const mine = p.owner && String(p.owner).trim() === me;
+            const open = yearInfo().status === 'เปิด';
+            const isAdmin = !!apMeta.isAdmin;
+            const a = [];
+            if (p.reportStatus !== SUBMITTED) {
+                if (open && (mine || isAdmin)) a.push({ label: p.reportStatus ? 'บันทึกผลต่อ' : 'บันทึกผล', icon: 'fa-solid fa-pen-to-square', onclick: `openReport('${p.id}')`, kind: 'primary' });
+            } else {
+                a.push({ label: 'ดูข้อมูลที่ส่ง', icon: 'fa-solid fa-eye', onclick: `openReport('${p.id}')` });
+                if (open && (mine || apMeta.canManage)) a.push({ label: p.reportUrl ? 'สร้างเล่มใหม่' : 'สร้างเล่ม', icon: 'fa-solid fa-book', onclick: `makeBook('${p.id}')`, kind: p.reportUrl ? 'secondary' : 'primary' });
+                if (open && apMeta.canManage && p.status === SUBMITTED) a.push({ label: 'คืนให้แก้ไข', icon: 'fa-solid fa-rotate-left', onclick: `returnReport('${p.id}')` });
+            }
+            return a;
+        }
+
+        async function openReport(id) {
+            showLoading('กำลังโหลด...');
+            try {
+                const res = await wemApi({ action: 'getApReport', id: id });
+                if (res.status !== 'success') return Swal.fire('เปิดไม่ได้', res.message, 'error');
+                Swal.close();
+                const r = res.report || {};
+                r.budgetByYear = res.fiscalYears.map(fy => {
+                    const b = (r.budgetByYear || []).find(x => Number(x.fiscalYear) === fy) || { fiscalYear: fy, planned: '', used: '' };
+                    return { fiscalYear: fy, planned: b.planned, used: b.used };
+                });
+                // ครั้งแรก: งบที่ตั้งไว้ = งบของโครงการ (ปีงบแรก) ยกเว้นกิจกรรมย่อยที่ใช้งบรวม
+                if (!res.reportStatus && !res.shared && r.budgetByYear.every(b => b.planned === '' || b.planned == null)) r.budgetByYear[0].planned = res.project.budget || '';
+                r.images = r.images || []; r.attachments = r.attachments || {};
+                apRep = Object.assign({}, res, { report: r });
+                renderReportForm();
+            } catch (e) { failAlert(e); }
+        }
+
+        function closeReport() { const el = document.getElementById('ap-report'); if (el) el.remove(); apRep = null; document.body.style.overflow = ''; }
+
+        function renderReportForm() {
+            const d = apRep, p = d.project, det = d.detail, r = d.report, ro = !d.canEdit;
+            const dis = ro ? 'disabled' : '';
+            const cls = 'w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-green-500 bg-white disabled:bg-slate-50 disabled:text-slate-700';
+            const ta = (k, v, rows, ph) => `<textarea data-k="${k}" rows="${rows || 3}" ${dis} class="${cls}" placeholder="${esc(ph || '')}">${esc(v || '')}</textarea>`;
+            const fld = (label, inner, hint) => `<label class="block"><span class="block text-sm font-bold text-slate-700 mb-1">${label}</span>${inner}${hint ? `<span class="block text-xs text-gray-400 mt-1">${hint}</span>` : ''}</label>`;
+            const sec = (n, title, body) => `<section class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5"><h3 class="font-bold text-navy-900 text-lg mb-3"><span class="inline-flex w-7 h-7 rounded-full bg-green-600 text-white text-sm items-center justify-center mr-2">${n}</span>${title}</h3><div class="space-y-3">${body}</div></section>`;
+            const lines = 'พิมพ์ 1 ข้อต่อ 1 บรรทัด';
+            const month = (k, v) => `<select data-k="${k}" ${dis} class="${cls}"><option value="">— เดือน —</option>${AP_MONTHS.map(m => `<option ${m === String(v).trim() ? 'selected' : ''}>${m}</option>`).join('')}</select>`;
+            const yr = (k, v) => `<input data-k="${k}" type="number" min="2500" max="2700" ${dis} class="${cls}" value="${esc(v || p.year)}">`;
+            const pair = (prefix, obj, a, b) => `<div class="grid sm:grid-cols-2 gap-3">${fld(a, ta(prefix + '.quantitative', (obj || {}).quantitative, 4, lines))}${fld(b, ta(prefix + '.qualitative', (obj || {}).qualitative, 4, lines))}</div>`;
+            const crit = r.criteria || {};
+
+            const info = [['รหัส', p.id], ['ชื่อโครงการ/กิจกรรม', p.name], ['ผู้รับผิดชอบ', `${p.owner} (${p.ownerPos || '-'})`], ['กลุ่มงาน', p.group],
+                ['ยุทธศาสตร์', p.strategy], ['กลยุทธ์', p.tactic], ['งบประมาณ', d.shared ? `ใช้งบรวมของโครงการ ${d.shared.mainId} ${money(d.shared.total)} บาท` : `${money(p.budget)} บาท`]]
+                .map(([k, v]) => `<div class="grid grid-cols-[9rem_1fr] gap-2 text-sm"><span class="text-gray-500">${k}</span><span class="font-medium text-slate-800">${esc(v)}</span></div>`).join('');
+
+            const shared = d.shared ? `<div class="bg-blue-50 border border-blue-100 rounded-lg p-3 text-sm text-blue-900">
+                    <b>งบรวมของโครงการ ${esc(d.shared.mainId)}: ${money(d.shared.total)} บาท</b> ใช้ร่วมกับกิจกรรมอื่น ให้กรอกเฉพาะยอดที่กิจกรรมนี้ใช้
+                    ${d.shared.others.length ? `<div class="mt-1 text-xs">กิจกรรมอื่นรายงานยอดใช้แล้ว: ${d.shared.others.map(o => `${esc(o.id)} ${money(o.used)} บาท`).join(' · ')}</div>` : ''}
+                    <div id="rep-shared-warn" class="mt-1 text-xs font-bold text-red-600"></div></div>` : '';
+            const budgetRows = r.budgetByYear.map((b, i) => `<tr class="border-t border-slate-100">
+                    <td class="p-2 text-sm">พ.ศ. ${b.fiscalYear}</td>
+                    <td class="p-2"><input data-b="${i}.planned" type="number" min="0" step="0.01" ${dis} oninput="repBudgetCalc()" class="${cls} text-right" value="${esc(b.planned)}"></td>
+                    <td class="p-2"><input data-b="${i}.used" type="number" min="0" step="0.01" ${dis} oninput="repBudgetCalc()" class="${cls} text-right" value="${esc(b.used)}"></td>
+                    <td class="p-2 text-right text-sm font-bold" id="rep-remain-${i}"></td></tr>`).join('');
+
+            const imgs = r.images.map((u, i) => {
+                const fid = (String(u).match(/\/d\/([\w-]+)/) || [])[1] || '';
+                return `<div class="relative border border-slate-200 rounded-lg overflow-hidden bg-slate-50">
+                    <a href="${esc(u)}" target="_blank"><img src="https://drive.google.com/thumbnail?id=${fid}&sz=w400" alt="ภาพที่ ${i + 1}" class="w-full h-32 object-cover"></a>
+                    <div class="text-xs text-center py-1 text-gray-500">ภาพที่ ${i + 1}</div>
+                    ${ro ? '' : `<button onclick="repRemoveImage(${i})" class="absolute top-1 right-1 w-7 h-7 rounded-full bg-white/90 text-red-600 shadow" title="เอาออก"><i class="fa-solid fa-xmark"></i></button>`}</div>`;
+            }).join('');
+            const attRow = (k, label) => {
+                const u = r.attachments[k];
+                return `<div class="flex flex-wrap items-center gap-2 text-sm border border-slate-200 rounded-lg p-2">
+                    <span class="font-bold text-slate-700 w-32">${label}</span>
+                    ${u ? `<a href="${esc(u)}" target="_blank" class="text-green-700 underline flex-1"><i class="fa-solid fa-file-pdf mr-1"></i>เปิดไฟล์</a>` : '<span class="text-gray-400 flex-1">ยังไม่มีไฟล์</span>'}
+                    ${ro ? '' : `<button onclick="repUpload('${k}')" class="px-3 py-1 rounded-lg border border-slate-300 font-bold hover:bg-slate-50">${u ? 'เปลี่ยนไฟล์' : 'อัปโหลด PDF'}</button>
+                    ${u ? `<button onclick="repUnlink('${k}')" class="px-3 py-1 rounded-lg text-red-600 hover:bg-red-50">เอาออก</button>` : ''}`}</div>`;
+            };
+
+            const statusBadge = badge(d.reportStatus || 'ยังไม่รายงาน', d.reportStatus === SUBMITTED ? 'info' : (d.reportStatus ? 'warning' : 'neutral'));
+            const footer = ro
+                ? `${d.bookUrl ? `<a href="${esc(d.bookUrl)}" target="_blank" class="px-4 py-2 rounded-lg font-bold bg-white border border-slate-300 text-slate-700"><i class="fa-solid fa-file-pdf mr-1"></i>เล่มรายงาน</a>` : ''}
+                   ${d.canReturn ? `<button onclick="returnReport('${p.id}')" class="px-4 py-2 rounded-lg font-bold bg-amber-500 text-white">คืนให้แก้ไข</button>` : ''}
+                   <button onclick="closeReport()" class="px-4 py-2 rounded-lg font-bold bg-slate-200 text-slate-700">ปิด</button>`
+                : `<button onclick="closeReport()" class="px-4 py-2 rounded-lg font-bold bg-slate-200 text-slate-700">ปิด</button>
+                   <button onclick="repSave(false)" class="px-4 py-2 rounded-lg font-bold bg-white border border-green-600 text-green-700"><i class="fa-solid fa-floppy-disk mr-1"></i>บันทึกร่าง</button>
+                   <button onclick="repSave(true)" class="px-4 py-2 rounded-lg font-bold bg-green-600 text-white"><i class="fa-solid fa-paper-plane mr-1"></i>ส่งรายงาน</button>`;
+
+            closeReport(); apRep = d;
+            const el = document.createElement('div');
+            el.id = 'ap-report';
+            el.className = 'fixed inset-0 z-50 bg-slate-100 overflow-y-auto';
+            el.innerHTML = `
+                <div class="sticky top-0 z-10 bg-white border-b border-slate-200 shadow-sm">
+                    <div class="max-w-4xl mx-auto px-4 py-3 flex items-center gap-3">
+                        <div class="flex-1 min-w-0"><div class="text-xs text-gray-500">บันทึกผลการดำเนินงาน ปีการศึกษา ${p.year}</div>
+                            <div class="font-bold text-navy-900 truncate">${esc(p.id)} ${esc(p.name)}</div></div>
+                        <span id="rep-status">${statusBadge}</span>
+                        <button onclick="closeReport()" class="w-9 h-9 rounded-full hover:bg-slate-100 text-slate-500" title="ปิด"><i class="fa-solid fa-xmark text-lg"></i></button>
+                    </div>
+                </div>
+                <div class="max-w-4xl mx-auto px-4 py-5 space-y-4 pb-28">
+                    ${ro && d.reportStatus === SUBMITTED ? '<div class="bg-blue-50 border border-blue-200 text-blue-800 rounded-xl p-3 text-sm">ส่งรายงานแล้ว ข้อมูลถูกล็อก ถ้าต้องแก้ไขให้ติดต่องานงบประมาณเพื่อคืนให้แก้</div>' : ''}
+                    ${ro && d.reportStatus !== SUBMITTED ? '<div class="bg-amber-50 border border-amber-200 text-amber-800 rounded-xl p-3 text-sm">ดูได้อย่างเดียว</div>' : ''}
+                    ${sec(1, 'ข้อมูลโครงการ', `<div class="space-y-1.5">${info}</div><p class="text-xs text-gray-400">ข้อมูลส่วนนี้งานงบประมาณเป็นผู้กำหนด แก้ไขไม่ได้</p>`)}
+                    ${sec(2, 'รายละเอียดโครงการ', `
+                        <div><span class="block text-sm font-bold text-slate-700 mb-1">ระยะเวลาดำเนินงาน</span>
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">${month('detail.startMonth', det.startMonth)}${yr('detail.startYear', det.startYear)}${month('detail.endMonth', det.endMonth)}${yr('detail.endYear', det.endYear)}</div>
+                            <span class="block text-xs text-gray-400 mt-1">เริ่ม (เดือน/ปี) ถึง สิ้นสุด (เดือน/ปี)</span></div>
+                        ${fld('หลักการและเหตุผล', ta('detail.rationale', det.rationale, 6))}
+                        ${fld('วัตถุประสงค์', ta('detail.objectives', det.objectives, 4), lines)}
+                        <div class="grid sm:grid-cols-2 gap-3">${fld('เป้าหมายเชิงปริมาณ', ta('detail.goalsQuant', det.goalsQuant, 4), lines)}${fld('เป้าหมายเชิงคุณภาพ', ta('detail.goalsQual', det.goalsQual, 4), lines)}</div>
+                        <div class="grid sm:grid-cols-2 gap-3">${fld('ขั้นวางแผน (Plan)', ta('detail.plan', det.plan, 4), lines)}${fld('ขั้นดำเนินการ (Do)', ta('detail.do', det.do, 4), lines)}
+                            ${fld('ขั้นตรวจสอบ (Check)', ta('detail.check', det.check, 4), lines)}${fld('ขั้นปรับปรุงพัฒนา (Action)', ta('detail.action', det.action, 4), lines)}</div>`)}
+                    ${sec(3, 'การใช้จ่ายงบประมาณ', `${shared}
+                        <div class="overflow-x-auto"><table class="w-full"><thead><tr class="text-xs text-gray-500"><th class="p-2 text-left">ปีงบประมาณ</th><th class="p-2 text-right">ตั้งไว้ (บาท)</th><th class="p-2 text-right">ใช้ไป (บาท)</th><th class="p-2 text-right">คงเหลือ (บาท)</th></tr></thead>
+                        <tbody>${budgetRows}</tbody></table></div>`)}
+                    ${sec(4, 'ผลการดำเนินงาน', `
+                        ${pair('report.tools', r.tools, 'เครื่องมือเชิงปริมาณ', 'เครื่องมือเชิงคุณภาพ')}
+                        ${pair('report.analysis', r.analysis, 'การวิเคราะห์ข้อมูลเชิงปริมาณ', 'การวิเคราะห์ข้อมูลเชิงคุณภาพ')}
+                        <div class="grid sm:grid-cols-2 gap-3">
+                            ${fld('เกณฑ์เชิงปริมาณ: บรรลุเป้าหมายเมื่อ', ta('report.criteria.quantPass', crit.quantPass, 3, lines))}${fld('เกณฑ์เชิงปริมาณ: ไม่บรรลุเป้าหมายเมื่อ', ta('report.criteria.quantFail', crit.quantFail, 3, lines))}
+                            ${fld('เกณฑ์เชิงคุณภาพ: บรรลุเป้าหมายเมื่อ', ta('report.criteria.qualPass', crit.qualPass, 3, lines))}${fld('เกณฑ์เชิงคุณภาพ: ไม่บรรลุเป้าหมายเมื่อ', ta('report.criteria.qualFail', crit.qualFail, 3, lines))}</div>
+                        ${pair('report.outputs', r.outputs, 'ผลผลิตเชิงปริมาณ', 'ผลผลิตเชิงคุณภาพ')}
+                        ${fld('ปัญหาและอุปสรรค', ta('report.problems', r.problems, 3))}
+                        ${fld('ข้อเสนอแนะ', ta('report.suggestions', r.suggestions, 3))}`)}
+                    ${sec(5, 'ภาพกิจกรรมและเอกสารแนบ', `
+                        <div><span class="block text-sm font-bold text-slate-700 mb-2">ภาพกิจกรรม (${r.images.length}/${d.maxImages})</span>
+                            <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">${imgs}
+                            ${!ro && r.images.length < d.maxImages ? `<button onclick="repAddImages()" class="h-32 sm:h-auto min-h-[8rem] border-2 border-dashed border-slate-300 rounded-lg text-slate-500 hover:border-green-500 hover:text-green-700"><i class="fa-solid fa-plus text-xl"></i><div class="text-sm font-bold mt-1">เพิ่มภาพ</div></button>` : ''}</div>
+                            ${ro ? '' : '<span class="block text-xs text-gray-400 mt-1">ระบบย่อขนาดภาพให้อัตโนมัติ เล่มรายงานวางหน้าละ 2 ภาพ</span>'}</div>
+                        <div class="space-y-2">${attRow('project', 'สำเนาโครงการ')}${attRow('order', 'สำเนาคำสั่ง')}${attRow('others', 'เอกสารอื่น ๆ')}</div>
+                        ${ro ? '' : '<span class="block text-xs text-gray-400">ไฟล์ PDF ไม่เกิน 15 MB จะถูกรวมต่อท้ายเล่มรายงาน</span>'}`)}
+                </div>
+                <div class="fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 shadow-[0_-4px_12px_rgba(0,0,0,.05)]">
+                    <div class="max-w-4xl mx-auto px-4 py-3 flex flex-wrap justify-end gap-2">${footer}</div>
+                </div>`;
+            document.body.appendChild(el);
+            document.body.style.overflow = 'hidden';
+            repBudgetCalc();
+        }
+
+        // อ่านค่าจากฟอร์มกลับเข้า apRep
+        function repCollect() {
+            const root = document.getElementById('ap-report');
+            if (!root || !apRep) return;
+            root.querySelectorAll('[data-k]').forEach(el => {
+                const path = el.dataset.k.split('.');
+                let o = path[0] === 'detail' ? apRep.detail : apRep.report;
+                path.slice(1, -1).forEach(k => { o = o[k] = o[k] || {}; });
+                o[path[path.length - 1]] = el.value;
+            });
+            root.querySelectorAll('[data-b]').forEach(el => {
+                const [i, k] = el.dataset.b.split('.');
+                apRep.report.budgetByYear[i][k] = el.value;
+            });
+        }
+
+        function repBudgetCalc() {
+            if (!apRep) return;
+            let used = 0;
+            apRep.report.budgetByYear.forEach((b, i) => {
+                const pl = document.querySelector(`[data-b="${i}.planned"]`), us = document.querySelector(`[data-b="${i}.used"]`);
+                const cell = document.getElementById('rep-remain-' + i);
+                if (!pl || !cell) return;
+                const has = pl.value !== '' || us.value !== '';
+                cell.textContent = has ? money((Number(pl.value) || 0) - (Number(us.value) || 0)) : '-';
+                used += Number(us.value) || 0;
+            });
+            const warn = document.getElementById('rep-shared-warn');
+            if (warn && apRep.shared) {
+                const all = used + apRep.shared.others.reduce((s, o) => s + (Number(o.used) || 0), 0);
+                warn.textContent = all > apRep.shared.total ? `ยอดใช้รวมทุกกิจกรรม ${money(all)} บาท เกินงบรวม ${money(apRep.shared.total)} บาท` : '';
+            }
+        }
+
+        const repPayload = () => { repCollect(); return { id: apRep.project.id, detail: apRep.detail, report: apRep.report }; };
+
+        // บันทึกเงียบ ๆ หลังอัปโหลดไฟล์ (ไม่ให้ลิงก์ไฟล์หาย)
+        async function repAutoSave() {
+            try { await wemApi(Object.assign({ action: 'saveApReport' }, repPayload())); } catch (e) {}
+        }
+
+        async function repSave(submit) {
+            if (submit) {
+                const c = await Swal.fire({ title: 'ส่งรายงาน?', text: 'หลังส่ง ข้อมูลจะถูกล็อก และระบบจะสร้างเล่มรายงาน PDF ให้ ถ้าต้องแก้ไขภายหลังต้องให้งานงบประมาณคืนให้แก้', icon: 'question', showCancelButton: true, confirmButtonText: 'ส่งรายงาน', cancelButtonText: 'ยังไม่ส่ง', confirmButtonColor: '#16a34a' });
+                if (!c.isConfirmed) return;
+            }
+            showLoading(submit ? 'กำลังส่งรายงาน...' : 'กำลังบันทึก...');
+            try {
+                const id = apRep.project.id;
+                const res = await wemApi(Object.assign({ action: submit ? 'submitApReport' : 'saveApReport' }, repPayload()));
+                if (res.status !== 'success') return Swal.fire(submit ? 'ส่งไม่สำเร็จ' : 'บันทึกไม่สำเร็จ', res.message, 'error');
+                if (!submit) {
+                    apRep.reportStatus = res.reportStatus;
+                    const st = document.getElementById('rep-status');
+                    if (st) st.innerHTML = badge(res.reportStatus, 'warning');
+                    alertSuccess(res.message); return;
+                }
+                closeReport();
+                await makeBook(id, true);
+                await fetchProjects();
+            } catch (e) { failAlert(e); }
+        }
+
+        // ย่อภาพ → JPEG (ด้านยาวไม่เกิน 1600 px)
+        function shrinkImage(file) {
+            return new Promise((resolve, reject) => {
+                const img = new Image(), url = URL.createObjectURL(file);
+                img.onload = () => {
+                    const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+                    const c = document.createElement('canvas');
+                    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+                    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+                    URL.revokeObjectURL(url);
+                    resolve(c.toDataURL('image/jpeg', 0.85));
+                };
+                img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('เปิดไฟล์ภาพไม่ได้: ' + file.name)); };
+                img.src = url;
+            });
+        }
+        const readDataUrl = file => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
+        const pickFiles = (accept, multiple) => new Promise(resolve => {
+            const input = document.createElement('input');
+            input.type = 'file'; input.accept = accept; input.multiple = !!multiple;
+            input.onchange = () => resolve(Array.from(input.files || []));
+            input.click();
+        });
+
+        async function repAddImages() {
+            repCollect();
+            const room = apRep.maxImages - apRep.report.images.length;
+            const files = (await pickFiles('image/*', true)).filter(f => f.type.indexOf('image/') === 0);
+            if (!files.length) return;
+            if (files.length > room) Swal.fire('เกินจำนวน', `เพิ่มได้อีก ${room} ภาพ ระบบจะใช้ ${room} ภาพแรก`, 'info');
+            showLoading('กำลังอัปโหลดภาพ...');
+            try {
+                for (const f of files.slice(0, room)) {
+                    const res = await wemApi({ action: 'uploadApReportFile', id: apRep.project.id, kind: 'image', base64: await shrinkImage(f) });
+                    if (res.status !== 'success') throw new Error(res.message);
+                    apRep.report.images.push(res.url);
+                }
+                await repAutoSave();
+                Swal.close(); renderReportForm();
+            } catch (e) { failAlert(e); renderReportForm(); }
+        }
+
+        function repRemoveImage(i) { repCollect(); apRep.report.images.splice(i, 1); renderReportForm(); }
+
+        async function repUpload(kind) {
+            repCollect();
+            const [f] = await pickFiles('application/pdf');
+            if (!f) return;
+            if (f.type !== 'application/pdf') return Swal.fire('ไฟล์ไม่ถูกต้อง', 'กรุณาเลือกไฟล์ PDF', 'warning');
+            if (f.size > 15 * 1024 * 1024) return Swal.fire('ไฟล์ใหญ่เกินไป', 'ไฟล์ต้องไม่เกิน 15 MB', 'warning');
+            showLoading('กำลังอัปโหลด...');
+            try {
+                const res = await wemApi({ action: 'uploadApReportFile', id: apRep.project.id, kind: kind, base64: await readDataUrl(f) });
+                if (res.status !== 'success') return Swal.fire('อัปโหลดไม่สำเร็จ', res.message, 'error');
+                apRep.report.attachments[kind] = res.url;
+                await repAutoSave();
+                Swal.close(); renderReportForm();
+            } catch (e) { failAlert(e); }
+        }
+
+        function repUnlink(kind) { repCollect(); apRep.report.attachments[kind] = ''; renderReportForm(); }
+
+        // สร้างเล่มรายงาน (เล่ม + ไฟล์แนบ) แล้วเก็บฉบับรวมใน Drive
+        const bytesToB64 = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s); };
+        async function makeBook(id, afterSubmit) {
+            showLoading('กำลังสร้างเล่มรายงาน...', 'ใช้เวลาประมาณ 10–30 วินาที');
+            try {
+                const res = await wemApi({ action: 'buildApBook', id: id, kind: 'report' });
+                if (res.status !== 'success') throw new Error(res.message);
+                const merged = await mergeBook(res);
+                const saved = await wemApi({ action: 'saveApReportBook', id: id, base64: bytesToB64(merged.bytes) });
+                if (saved.status !== 'success') throw new Error(saved.message);
+                const note = merged.skipped.length ? `<p class="text-xs text-amber-700 mt-2">รวมไฟล์แนบไม่ได้: ${esc(merged.skipped.join(', '))}</p>` : '';
+                await Swal.fire({ icon: 'success', title: afterSubmit ? 'ส่งรายงานแล้ว' : 'สร้างเล่มแล้ว', confirmButtonText: 'ปิด',
+                    html: `<p class="text-sm text-gray-600 mb-3">เก็บเล่มรายงานของ ${esc(id)} เรียบร้อย</p><a href="${esc(saved.url)}" target="_blank" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-green-600 text-white font-bold"><i class="fa-solid fa-file-pdf"></i>เปิดเล่มรายงาน</a>${note}` });
+                if (!afterSubmit) await fetchProjects();
+            } catch (e) {
+                await Swal.fire('สร้างเล่มไม่สำเร็จ', (afterSubmit ? 'ส่งรายงานแล้ว แต่สร้างเล่มไม่สำเร็จ กดปุ่ม "สร้างเล่ม" บนการ์ดอีกครั้ง<br>' : '') + `<small class="text-gray-400">${esc(e.message || '')}</small>`, 'warning');
+            }
+        }
+
+        function returnReport(id) {
+            Swal.fire({ title: `คืน ${id} ให้แก้ไข?`, text: 'สถานะจะกลับเป็น "กำลังกรอก" ผู้รับผิดชอบแก้ไขแล้วส่งใหม่ได้', icon: 'question', showCancelButton: true, confirmButtonText: 'คืนให้แก้ไข', cancelButtonText: 'ยกเลิก' })
+                .then(async r => {
+                    if (!r.isConfirmed) return;
+                    showLoading('กำลังบันทึก...');
+                    try {
+                        const res = await wemApi({ action: 'returnApReport', id: id });
+                        if (res.status !== 'success') return Swal.fire('ไม่สำเร็จ', res.message, 'error');
+                        closeReport(); alertSuccess(res.message); await fetchProjects();
+                    } catch (e) { failAlert(e); }
+                });
         }
 
         // ---------- จัดการโครงการ (งานงบประมาณ) ----------

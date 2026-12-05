@@ -5,6 +5,7 @@
 //        → เขียนลง Google Docs (apRenderDoc_) → แปลงเป็น PDF
 // ไฟล์ Docs ทำงาน 1 ไฟล์ต่อโครงการต่อชนิดเล่ม ใช้ซ้ำทุกครั้ง (ไม่ลบ) อยู่ในโฟลเดอร์ WeM_APBooks
 // ไฟล์แนบ (สำเนาโครงการ คำสั่ง ฯลฯ) ส่งกลับให้หน้าเว็บรวมต่อท้ายเล่มด้วย pdf-lib
+// ภาพกิจกรรมสูงสุด 6 ภาพ (AP_MAX_IMAGES) วางหน้าละ 2 ภาพพร้อมคำบรรยาย
 // ==========================================
 
 const AP_BOOK_FOLDER = 'WeM_APBooks';
@@ -555,13 +556,12 @@ function handleBuildApBook(data, ss, session) {
   doc.saveAndClose();
   const tableLayout = apTableLayout_(doc.getId(), specs);
 
-  const stamp = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyyMMdd_HHmm');
-  const pdf = DriveApp.getFileById(doc.getId()).getAs(MimeType.PDF).setName(`ตัวอย่าง_${label}_${d.id}_${stamp}.pdf`);
-  const pdfFile = folder.createFile(pdf);
+  // ส่ง PDF กลับให้หน้าเว็บรวมไฟล์แนบ แล้วหน้าเว็บส่งฉบับรวมมาเก็บผ่าน saveApReportBook (ไม่เก็บฉบับก่อนรวมแล้ว)
+  const pdf = DriveApp.getFileById(doc.getId()).getAs(MimeType.PDF).setName(`${label}_${d.id}.pdf`);
   const att = kind === 'report' ? apAttachments_(d) : { files: [], skipped: [] };
   return {
     status: 'success', kind: kind, id: d.id, name: d.name,
-    url: fileViewUrl_(pdfFile.getId()), docUrl: 'https://docs.google.com/document/d/' + doc.getId() + '/edit',
+    docUrl: 'https://docs.google.com/document/d/' + doc.getId() + '/edit',
     base64: Utilities.base64Encode(pdf.getBytes()), attachments: att.files, skipped: att.skipped,
     tableLayout: tableLayout   // true = จัดตารางข้ามหน้าด้วย Google Docs API สำเร็จ
   };
