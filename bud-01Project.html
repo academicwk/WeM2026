@@ -210,7 +210,12 @@
         function renderProjectsTab(box) {
             if (!apYear) { box.innerHTML = emptyBox('fa-folder-open', 'ยังไม่มีปีการศึกษา', apMeta.isAdmin ? 'ไปที่ "ตั้งค่าปีการศึกษา" เพื่อนำเข้าข้อมูลปี 2568' : ''); return; }
             const all = apMeta.canSeeAll;
-            const active = apProjects.filter(p => !p.cancelled && !p.parentId);   // นับเป็นโครงการ: โครงการเดี่ยว + โครงการหลัก (ไม่นับกิจกรรมย่อย)
+            // นับเป็นโครงการ: โครงการเดี่ยว + โครงการหลัก (ไม่นับกิจกรรมย่อย)
+            const active = apProjects.filter(p => !p.cancelled && !p.parentId);
+            // ครูไม่ได้รับแถวโครงการหลัก → นับโครงการหลักจากกิจกรรมของตนเอง (สถานะคิดจากกิจกรรมของตนเท่านั้น)
+            const mainIds = new Set(active.filter(p => p.isMain).map(p => p.id));
+            [...new Set(apProjects.filter(p => p.parentId && !mainIds.has(p.parentId)).map(p => p.parentId))]
+                .forEach(id => active.push(mainStatusOf(apProjects.filter(x => x.parentId === id))));
             let html = '';
             // แถบจัดการโครงการ (งานงบประมาณ ตอนปีเตรียมการ / admin ตอนเปิดปี)
             if (apMeta.canEdit) {
@@ -222,12 +227,14 @@
                     ${nCancelled ? `<label class="text-sm text-gray-600 flex items-center gap-1 cursor-pointer"><input type="checkbox" ${apFilter.showCancelled ? 'checked' : ''} onchange="apFilter.showCancelled=this.checked; renderProjectList()"> แสดงที่ยกเลิก (${nCancelled})</label>` : ''}
                 </div>`;
             }
-            if (all && apProjects.length) {
+            if (active.length) {
                 const inStatus = (p, s) => s === '' || p.status === s || (s === SUBMITTED && p.status.indexOf('ประเมินแล้ว') === 0);
                 const stats = [['โครงการทั้งหมด', '', 'slate'], ['ยังไม่รายงาน', 'ยังไม่รายงาน', 'slate'], ['กำลังกรอก', 'กำลังกรอก', 'amber'],
                     [SUBMITTED, SUBMITTED, 'blue'], ['ประเมินครบ', 'ประเมินครบ', 'emerald']];
                 html += `<div class="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-4">${stats.map(([label, st, tone]) => `
                     <div class="bg-white border border-slate-200 rounded-xl p-3 text-center"><div class="text-2xl font-bold text-${tone}-600">${active.filter(p => inStatus(p, st)).length}</div><div class="text-xs text-gray-500">${label}</div></div>`).join('')}</div>`;
+            }
+            if (all && apProjects.length) {
                 const groups = [...new Set(apProjects.map(p => p.group).filter(Boolean))];
                 const statuses = [...new Set(apProjects.map(p => p.status))];
                 html += `<div class="flex flex-col sm:flex-row gap-2 mb-4">
@@ -256,7 +263,8 @@
                 done[mainId] = true;
                 // ครูไม่ได้รับแถวโครงการหลัก → สร้างหัวการ์ดจากข้อมูลที่แนบมากับกิจกรรม
                 const main = apProjects.find(x => x.id === mainId && x.isMain) ||
-                    { id: mainId, name: p.parentName, budget: p.parentBudget, group: p.group, isMain: true, synthetic: true };
+                    Object.assign({ id: mainId, name: p.parentName, budget: p.parentBudget, group: p.group, isMain: true, synthetic: true },
+                        mainStatusOf(apProjects.filter(x => x.parentId === mainId)));
                 const subs = apProjects.filter(x => x.parentId === mainId && showable(x));
                 // กรองสถานะ = ใช้สถานะของโครงการหลัก (คิดจากกิจกรรมย่อย)
                 if (all && apFilter.status && main.status !== apFilter.status) return;
