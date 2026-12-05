@@ -207,11 +207,14 @@
                 </div>`;
             }
             if (all && apProjects.length) {
-                const count = s => active.filter(p => p.status === s || (s === 'ประเมินแล้ว' && p.status.indexOf('ประเมินแล้ว') === 0)).length;
-                const stats = [['โครงการทั้งหมด', active.length, 'slate'], ['ยังไม่รายงาน', count('ยังไม่รายงาน'), 'slate'], ['กำลังกรอก', count('กำลังกรอก'), 'amber'],
-                    ['ส่งรายงานแล้ว', count('ส่งรายงานแล้ว') + count('ประเมินแล้ว'), 'blue'], ['ประเมินครบ', count('ประเมินครบ'), 'emerald']];
-                html += `<div class="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-4">${stats.map(s => `
-                    <div class="bg-white border border-slate-200 rounded-xl p-3 text-center"><div class="text-2xl font-bold text-${s[2]}-600">${s[1]}</div><div class="text-xs text-gray-500">${s[0]}</div></div>`).join('')}</div>`;
+                // นับรายการที่ต้องรายงาน แยกบรรทัดล่างเป็น โครงการ (เดี่ยว) / กิจกรรม (ย่อยของโครงการหลัก)
+                const inStatus = (p, s) => s === '' || p.status === s || (s === 'ส่งรายงานแล้ว' && p.status.indexOf('ประเมินแล้ว') === 0);
+                const tally = s => { const r = active.filter(p => inStatus(p, s)); const sub = r.filter(p => p.parentId).length; return [r.length, r.length - sub, sub]; };
+                const stats = [['รายการที่ต้องรายงาน', '', 'slate'], ['ยังไม่รายงาน', 'ยังไม่รายงาน', 'slate'], ['กำลังกรอก', 'กำลังกรอก', 'amber'],
+                    ['ส่งรายงานแล้ว', 'ส่งรายงานแล้ว', 'blue'], ['ประเมินครบ', 'ประเมินครบ', 'emerald']];
+                html += `<div class="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-4">${stats.map(([label, st, tone]) => { const [n, proj, sub] = tally(st); return `
+                    <div class="bg-white border border-slate-200 rounded-xl p-3 text-center"><div class="text-2xl font-bold text-${tone}-600">${n}</div><div class="text-xs text-gray-500">${label}</div>
+                        <div class="text-[11px] text-gray-400 mt-0.5">โครงการ ${proj} · กิจกรรม ${sub}</div></div>`; }).join('')}</div>`;
                 const groups = [...new Set(apProjects.map(p => p.group).filter(Boolean))];
                 const statuses = [...new Set(apProjects.map(p => p.status))];
                 html += `<div class="flex flex-col sm:flex-row gap-2 mb-4">
