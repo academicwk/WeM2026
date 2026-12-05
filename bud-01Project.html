@@ -327,10 +327,19 @@
             x.font = '500 38px Prompt';
             // ข้อความด้านบน 2 บรรทัด ตัดที่วลี (ถ้ายาวเกินความกว้าง ตัดตามคำต่อ)
             const head = [].concat(...['รายงานผลการดำเนินงานโครงการ', `ตามแผนปฏิบัติการประจำปีการศึกษา ${c.year}`].map(t => thaiWrap(x, t, TW)));
-            let size = 76;
-            x.font = `700 ${size}px Prompt`;
-            let lines = thaiWrap(x, c.name, TW);
-            if (lines.length > 3) { size = 62; x.font = `700 ${size}px Prompt`; lines = thaiWrap(x, c.name, TW).slice(0, 5); }
+            // ชื่อโครงการ: ลดขนาดทีละขั้นจนพอดี [ขนาด, บรรทัดสูงสุด] ถ้ายังยาวเกินที่ขนาดเล็กสุด ตัดท้ายด้วย "…"
+            let size = 76, lines = [];
+            for (const [s0, max] of [[76, 3], [62, 5], [52, 6], [44, 6]]) {
+                size = s0; x.font = `700 ${size}px Prompt`;
+                lines = thaiWrap(x, c.name, TW);
+                if (lines.length <= max) break;
+            }
+            if (lines.length > 6) {
+                lines = lines.slice(0, 6);
+                const g = (window.Intl && Intl.Segmenter) ? Array.from(new Intl.Segmenter('th', { granularity: 'grapheme' }).segment(lines[5]), x => x.segment) : Array.from(lines[5]);
+                while (g.length && x.measureText(g.join('') + '…').width > TW) g.pop();
+                lines[5] = g.join('').trim() + '…';
+            }
             // ข้อความยาวหลายบรรทัด → เลื่อนทั้งก้อนขึ้น ไม่ให้ชื่อผู้รับผิดชอบลงไปทับคลื่นสี
             let y = Math.max(400, 600 - Math.max(0, lines.length - 2) * size * 1.32 - (head.length - 1) * 50);
             x.fillStyle = c.color; x.font = '500 38px Prompt';
