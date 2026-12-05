@@ -13,8 +13,7 @@ const AP_SCHOOL = 'โรงเรียนเทศบาลวัดโขด�
 const AP_AFFILIATION = 'สังกัดกองการศึกษา เทศบาลนครระยอง';
 const AP_FONT = 'Sarabun';
 const AP_ATTACH_MAX_BYTES = 20 * 1024 * 1024;
-const AP_LOGO_ID = '1FegkyIt6MAFgQhd62G2YJoRwvaGa9OCB';   // ตราโรงเรียน (logo.png ใน Drive ของผู้ดูแลระบบ)
-// สีของกลุ่มบริหารงาน [สีหลัก, สีอ่อน] ใช้กับหน้าปกและแถบหัวข้อส่วน
+// สีของกลุ่มบริหารงาน [สีหลัก, สีอ่อน] ใช้กับหน้าปก (วาดที่หน้าเว็บ) และแถบหัวข้อส่วน
 const AP_GROUP_COLORS = {
   'วิชาการ': ['#1e3a8a', '#dbeafe'],        // น้ำเงินเข้ม
   'งบประมาณ': ['#0284c7', '#e0f2fe'],       // ฟ้า
@@ -148,13 +147,8 @@ function apReportBlocks_(d, splitRows) {
   const yearTh = apThaiNum_(d.year);
   const nameTh = apThaiNum_(d.name);   // บันทึกข้อความใช้เลขไทยทั้งหมด ส่วนอื่นของเล่มใช้เลขอารบิก
 
-  // ปก: แถบสีของกลุ่มงาน + ตราโรงเรียน
+  // ปกเต็มหน้าวาดที่หน้าเว็บ (Prompt + Sarabun) แล้วใส่เป็นหน้าแรกตอนรวมเล่ม → เล่มจาก Docs เริ่มที่คำนำ
   const band = (text, extra) => apH_(text, 16, Object.assign({ band: true, bg: d.light, fg: d.color }, extra || {}));
-  B.push({ t: 'cover', color: d.color, light: d.light,
-    top: ['รายงานผลการดำเนินงานโครงการ', `ตามแผนปฏิบัติการประจำปีการศึกษา ${d.year}`],
-    id: d.id, name: `โครงการ${d.name}`, owner: d.owner, ownerLabel: 'ผู้รับผิดชอบโครงการ',
-    bottom: [d.group, AP_SCHOOL, AP_AFFILIATION] },
-    { t: 'break' });
 
   // คำนำ
   const align = [d.devPlan, d.strategy, d.tactic].filter(String).join(' ');
@@ -423,42 +417,6 @@ function apRenderDoc_(doc, blocks) {
       case 'p': para(b.text, { size: b.size, bold: b.bold, indent: b.indent, left: b.left, before: b.before, after: b.after, align: b.align || 'justify' }); break;
       case 'list': b.lines.forEach(s => para(s, { left: b.left, align: 'justify' })); break;
       case 'space': for (let i = 0; i < b.n; i++) para('', {}); break;
-      case 'cover': {
-        // ตาราง 1 คอลัมน์ 4 แถว: แถบสีบน (ตรา + ชื่อเล่ม) / เส้นสีอ่อน / กลางหน้า (โครงการ) / แถบล่าง (กลุ่มงาน โรงเรียน)
-        // ย่อหน้าว่างแรกของเอกสาร (Docs บังคับให้มี) ย่อให้เล็กสุด ปกจะได้ชิดขอบบน
-        if (first) { first.setText(' '); style(first, { size: 1 }); first.setSpacingBefore(0).setSpacingAfter(0).setLineSpacing(1); }
-        const t = table([[''], [''], [''], ['']], [455], false);
-        const lines = (cell, items) => items.forEach((it, i) => {
-          const p = i === 0 ? cell.getChild(0).asParagraph() : cell.appendParagraph(' ');
-          p.setText(nz(it.text));
-          style(p, it);
-          p.setAlignment(H.CENTER).setLineSpacing(1.15).setSpacingBefore(it.before || 0).setSpacingAfter(it.after || 0).setIndentStart(0).setIndentFirstLine(0);
-          if (it.logo) {
-            try {
-              const img = p.appendInlineImage(DriveApp.getFileById(AP_LOGO_ID).getBlob());
-              const k = 92 / Math.max(img.getWidth(), img.getHeight());
-              img.setWidth(Math.round(img.getWidth() * k)).setHeight(Math.round(img.getHeight() * k));
-            } catch (e) { console.warn('ตราโรงเรียน: ' + e); }
-          }
-        });
-        const top = t.getCell(0, 0), stripe = t.getCell(1, 0), mid = t.getCell(2, 0), bot = t.getCell(3, 0);
-        top.setBackgroundColor(b.color).setPaddingTop(22).setPaddingBottom(20).setPaddingLeft(16).setPaddingRight(16);
-        lines(top, [{ text: ' ', logo: true, size: 6, after: 10 },
-          { text: b.top[0], size: 22, bold: true, color: '#ffffff', after: 2 },
-          { text: b.top[1], size: 15, color: '#ffffff' }]);
-        stripe.setBackgroundColor(b.light).setPaddingTop(0).setPaddingBottom(0);
-        lines(stripe, [{ text: ' ', size: 4 }]);
-        mid.setPaddingTop(70).setPaddingBottom(60).setPaddingLeft(24).setPaddingRight(24);
-        lines(mid, [{ text: b.id, size: 14, bold: true, color: b.color, after: 10 },
-          { text: b.name, size: 24, bold: true, color: b.color, after: 14 },
-          { text: '━━━━━━', size: 12, color: b.color, after: 26 },
-          { text: b.owner, size: 17, bold: true, color: '#1f2937' },
-          { text: b.ownerLabel, size: 14, color: '#6b7280' }]);
-        t.getRow(2).setMinimumHeight(360);
-        bot.setBackgroundColor(b.light).setPaddingTop(12).setPaddingBottom(12);
-        lines(bot, b.bottom.map((s, i) => ({ text: s, size: i === 0 ? 16 : 14, bold: i === 0, color: b.color })));
-        break;
-      }
       case 'hr': para('', { size: 6, after: 4 }).appendHorizontalRule(); break;   // เส้นคั่นในย่อหน้าเล็ก ไม่เกิดช่องว่างใหญ่
       case 'break': first = null; body.appendPageBreak(); break;
       case 'kv': {
@@ -604,6 +562,9 @@ function handleBuildApBook(data, ss, session) {
     status: 'success', kind: kind, id: d.id, name: d.name,
     docUrl: 'https://docs.google.com/document/d/' + doc.getId() + '/edit',
     base64: Utilities.base64Encode(pdf.getBytes()), attachments: att.files, skipped: att.skipped,
+    // ข้อมูลหน้าปก (หน้าเว็บวาดเต็มหน้าแล้วใส่เป็นหน้าแรก)
+    cover: kind === 'report' ? { year: d.year, id: d.id, name: `โครงการ${d.name}`, owner: d.owner, group: d.group,
+      color: d.color, light: d.light, school: AP_SCHOOL, affiliation: AP_AFFILIATION, logo: apSchoolLogo_(ss) } : null,
     tableLayout: tableLayout   // true = จัดตารางข้ามหน้าด้วย Google Docs API สำเร็จ
   };
 }
