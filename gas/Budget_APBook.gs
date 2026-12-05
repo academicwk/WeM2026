@@ -82,6 +82,15 @@ function apBookData_(ss, id) {
     if (row) devPlan = `แผนพัฒนาการศึกษา${AP_SCHOOL} พ.ศ. ${row[2]} - ${row[3]}`;
   }
 
+  // กิจกรรมย่อย (A6911.1) ที่มีโครงการหลัก (A6911) → ใช้งบรวมของโครงการหลัก
+  // (ปี 2568 ไม่มีแถวโครงการหลัก จึงใช้งบของกิจกรรมเองตามเดิม)
+  let budget = p[22], budgetNote = '';
+  const base = String(p[0]).split('.')[0];
+  if (base !== String(p[0])) {
+    const main = apRows_(ss, 'AP_Projects').find(r => String(r[0]) === base && Number(r[1]) === year);
+    if (main) { budget = main[22]; budgetNote = ` (งบรวมของโครงการ ${base})`; }
+  }
+
   return {
     id: String(p[0]), year: year, group: apGroupName_(p[2]), name: apText_(p[3]),
     owner: apText_(p[4]), ownerPos: apText_(p[5]),
@@ -90,7 +99,7 @@ function apBookData_(ss, id) {
     period: [[p[10], p[11]].map(apText_).join(' '), [p[12], p[13]].map(apText_).join(' ')].map(s => s.trim()).filter(String).join(' - '),
     rationale: apText_(p[14]), objectives: apLines_(p[15]), goalsQuant: apLines_(p[16]), goalsQual: apLines_(p[17]),
     pdca: { Plan: apLines_(p[18]), Do: apLines_(p[19]), Check: apLines_(p[20]), Action: apLines_(p[21]) },
-    budget: p[22], committees: [p[23], p[24], p[25]].map(apText_),
+    budget: budget, budgetNote: budgetNote, committees: [p[23], p[24], p[25]].map(apText_),
     report: report, submittedAt: rep ? rep[6] : '', criteria: criteria, evals: evals,
     director: director, devPlan: devPlan || `แผนพัฒนาการศึกษา${AP_SCHOOL}`
   };
@@ -181,7 +190,7 @@ function apReportBlocks_(d, splitRows) {
       ['สอดคล้องกับ', d.devPlan],
       ['ยุทธศาสตร์', d.strategy || '-'],
       ['กลยุทธ์', d.tactic || '-'],
-      ['งบประมาณ', `${apMoney_(d.budget)} บาท`]
+      ['งบประมาณ', `${apMoney_(d.budget)} บาท${d.budgetNote || ''}`]
     ], widths: [130, 325], boldLabel: true });
 
   // ส่วนที่ 2
@@ -204,7 +213,7 @@ function apReportBlocks_(d, splitRows) {
         .concat([['รวม', apMoney_(sum('planned')), apMoney_(sum('used')), apMoney_(sum('remaining'))]]),
       boldLast: true });
   } else {
-    B.push(apP_(`งบประมาณที่ตั้งไว้ ${apMoney_(d.budget)} บาท`, { indent: true }));
+    B.push(apP_(`งบประมาณที่ตั้งไว้ ${apMoney_(d.budget)} บาท${d.budgetNote || ''}`, { indent: true }));
   }
 
   // ส่วนที่ 3

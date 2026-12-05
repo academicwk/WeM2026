@@ -194,11 +194,11 @@
         function renderProjectsTab(box) {
             if (!apYear) { box.innerHTML = emptyBox('fa-folder-open', 'ยังไม่มีปีการศึกษา', apMeta.isAdmin ? 'ไปที่ "ตั้งค่าปีการศึกษา" เพื่อนำเข้าข้อมูลปี 2568' : ''); return; }
             const all = apMeta.canSeeAll;
-            const active = apProjects.filter(p => !p.cancelled);
+            const active = apProjects.filter(p => !p.cancelled && !p.isMain);   // รายการที่ต้องรายงาน
             let html = '';
             // แถบจัดการโครงการ (งานงบประมาณ ตอนปีเตรียมการ / admin ตอนเปิดปี)
             if (apMeta.canEdit) {
-                const nCancelled = apProjects.length - active.length;
+                const nCancelled = apProjects.filter(p => p.cancelled).length;
                 html += `<div class="flex flex-wrap items-center gap-2 mb-4 bg-white border border-slate-200 rounded-xl p-3">
                     <button onclick="openProjectForm()" class="px-3 py-2 rounded-lg text-sm font-bold bg-green-600 text-white hover:bg-green-700"><i class="fa-solid fa-plus mr-1"></i>เพิ่มโครงการ</button>
                     <button onclick="pasteImport()" class="px-3 py-2 rounded-lg text-sm font-bold bg-white text-slate-700 border border-slate-300 hover:bg-slate-50"><i class="fa-solid fa-paste mr-1"></i>วางจากตาราง</button>
@@ -246,11 +246,21 @@
                     }));
                     return;
                 }
+                if (p.isMain) {
+                    list.appendChild(wemRowCard({
+                        icon: 'fa-solid fa-folder-tree', iconTone: 'blue', title: `${esc(p.id)} ${esc(p.name)}`,
+                        meta: [`โครงการหลัก · ${p.subCount} กิจกรรมย่อย`, p.group, all ? esc(p.owner) : '', `งบรวม ${money(p.budget)} บาท`].filter(Boolean).join(' · '),
+                        status: { text: 'โครงการหลัก', tone: 'info' },
+                        actions: apMeta.canEdit ? [{ label: 'จัดการ', icon: 'fa-solid fa-pen-to-square', onclick: `manageProject('${p.id}')`, kind: 'secondary' }] : []
+                    }));
+                    return;
+                }
                 const tone = AP_PROJECT_TONE[p.status] || (p.status.indexOf('ประเมินแล้ว') === 0 ? 'info' : 'neutral');
                 list.appendChild(wemRowCard({
                     icon: 'fa-solid fa-clipboard-list', iconTone: 'green',
                     title: `${p.id} ${p.name || 'ไม่ระบุชื่อโครงการ'}`,
-                    meta: [p.group, all ? p.owner : '', p.budget ? `งบประมาณ ${Number(p.budget).toLocaleString('th-TH')} บาท` : ''].filter(Boolean).join(' · '),
+                    meta: [p.group, all ? p.owner : '', p.parentId ? `ใช้งบรวมของโครงการ ${esc(p.parentId)} ${money(p.parentBudget)} บาท`
+                        : (p.budget ? `งบประมาณ ${Number(p.budget).toLocaleString('th-TH')} บาท` : '')].filter(Boolean).join(' · '),
                     status: { text: p.status, tone: tone },
                     actions: [
                         { label: 'เล่มรายงาน', icon: 'fa-solid fa-file-pdf', href: p.reportUrl || '', kind: 'primary', disabledLabel: 'ยังไม่มีเล่ม' },
@@ -317,6 +327,7 @@
             return apCfg;
         }
         const AP_ID_RE = /^([A-Za-z])(\d{2})(\d{2,})(\.\d+)?$/;
+        const money = n => Number(n || 0).toLocaleString('th-TH');
         const leadNo = t => ((String(t || '').match(/^(\d+(?:\.\d+)*)/) || [])[1] || '');
         const usersDatalist = id => `<datalist id="${id}">${(apCfg.users || []).map(u => `<option value="${esc(u.name)}">${esc(u.position)}</option>`).join('')}</datalist>`;
 
@@ -332,20 +343,20 @@
             const base = id.split('.')[0];
             let max = 0;
             apProjects.forEach(p => { if (p.id.indexOf(base + '.') === 0) max = Math.max(max, parseInt(p.id.split('.')[1], 10) || 0); });
-            // โครงการหลักยังเป็นรายการเดี่ยว (A6911) → กิจกรรมใหม่เริ่มที่ .2 เผื่อแก้รหัสเดิมเป็น .1
-            if (!max && apProjects.some(p => p.id === base)) max = 1;
             return `${base}.${max + 1}`;
         }
 
         async function manageProject(id) {
             const p = apProjects.find(x => x.id === id);
             if (!p) return;
+            const cancelLabel = p.isMain ? `ยกเลิกโครงการ (รวม ${p.subCount} กิจกรรมย่อย)` : 'ยกเลิกโครงการ';
             const r = await Swal.fire({
                 title: `${esc(p.id)} ${esc(p.name)}`, showConfirmButton: false, showCloseButton: true,
                 html: `<div class="flex flex-col gap-2 mt-2">
                     <button onclick="Swal.close(); openProjectForm('${p.id}')" class="px-4 py-2 rounded-lg font-bold bg-green-600 text-white hover:bg-green-700"><i class="fa-solid fa-pen mr-1"></i>แก้ไขข้อมูลโครงการ</button>
                     <button onclick="Swal.close(); openProjectForm('${p.id}', true)" class="px-4 py-2 rounded-lg font-bold bg-white text-slate-700 border border-slate-300 hover:bg-slate-50"><i class="fa-solid fa-diagram-project mr-1"></i>เพิ่มกิจกรรมย่อย (${esc(nextSubId(p.id))})</button>
-                    <button onclick="Swal.close(); cancelProject('${p.id}', true)" class="px-4 py-2 rounded-lg font-bold bg-white text-red-600 border border-red-200 hover:bg-red-50"><i class="fa-solid fa-ban mr-1"></i>ยกเลิกโครงการ</button>
+                    ${!p.isMain && p.id.indexOf('.') === -1 ? `<p class="text-xs text-gray-500 -mt-1">${esc(p.id)} จะเป็นโครงการหลักที่เก็บงบรวม แต่ละกิจกรรมย่อยรายงานแยกกัน</p>` : ''}
+                    <button onclick="Swal.close(); cancelProject('${p.id}', true)" class="px-4 py-2 rounded-lg font-bold bg-white text-red-600 border border-red-200 hover:bg-red-50"><i class="fa-solid fa-ban mr-1"></i>${cancelLabel}</button>
                 </div>`
             });
             return r;
@@ -362,6 +373,9 @@
             }
             const src = id ? apProjects.find(x => x.id === id) : null;
             const isNew = !src || asSub;
+            // กิจกรรมย่อย → ใช้งบรวมของโครงการหลัก
+            const mainId = asSub ? src.id.split('.')[0] : (src && src.id.indexOf('.') !== -1 ? src.id.split('.')[0] : '');
+            const mainRow = mainId ? apProjects.find(x => x.id === mainId) : null;
             const groups = apCfg.groups;
             const g0 = src ? groups.find(g => g.name === src.group) || groups[0] : groups[0];
             const v = {
@@ -378,14 +392,14 @@
                 html: `<div class="text-left space-y-3">
                     <div class="grid grid-cols-2 gap-3">
                         ${field('กลุ่มบริหารงาน', `<select id="pf-group" class="${cls}" ${asSub ? 'disabled' : ''}>${groups.map(g => `<option value="${esc(g.name)}" data-prefix="${g.prefix}" ${g.name === v.group ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>`)}
-                        ${field('รหัส', `<input id="pf-id" class="${cls}" value="${esc(v.id)}">`, src && !asSub ? 'เปลี่ยนรหัสได้ถ้ายังไม่มีรายงาน เช่น A6911 → A6911.1'
-                            : (asSub && src.id.indexOf('.') === -1 ? `แนะนำ: แก้รหัสโครงการเดิม ${esc(src.id)} เป็น ${esc(src.id)}.1 ด้วย (เมนูจัดการ → แก้ไข)` : 'ระบบเสนอรหัสถัดไปให้ แก้ได้'))}
+                        ${field('รหัส', `<input id="pf-id" class="${cls}" value="${esc(v.id)}">`, src && !asSub ? 'เปลี่ยนรหัสได้ถ้ายังไม่มีรายงาน' : 'ระบบเสนอรหัสถัดไปให้ แก้ได้')}
                     </div>
                     ${field('ชื่อโครงการ / กิจกรรม', `<input id="pf-name" class="${cls}" value="${esc(v.name)}">`, asSub ? 'แนะนำ: ชื่อโครงการหลัก (ชื่อกิจกรรม)' : 'ไม่ต้องพิมพ์คำว่า "โครงการ" นำหน้า')}
                     ${field('ผู้รับผิดชอบ', `<input id="pf-owner" list="pf-users" class="${cls}" value="${esc(v.owner)}" placeholder="พิมพ์เพื่อค้นหาชื่อ">${usersDatalist('pf-users')}`, 'เลือกจากรายชื่อผู้ใช้ในระบบ ตำแหน่งจะดึงให้เอง')}
                     ${field('ยุทธศาสตร์', `<select id="pf-strategy" class="${cls}" onchange="fillTactics()"><option value="">— เลือกยุทธศาสตร์ —</option>${strategies.map(s => `<option value="${esc(s.no)}" ${s.no === v.strategy ? 'selected' : ''}>${esc(s.no)} ${esc(s.name)}</option>`).join('')}</select>`)}
                     ${field('กลยุทธ์', `<select id="pf-tactic" class="${cls}"></select>`)}
-                    ${field('งบประมาณ (บาท)', `<input id="pf-budget" type="number" min="0" step="0.01" class="${cls}" value="${esc(v.budget)}">`)}
+                    ${mainRow ? `<div class="bg-blue-50 border border-blue-100 rounded-lg p-3 text-sm text-blue-800"><i class="fa-solid fa-coins mr-1"></i>ใช้งบรวมของโครงการ ${esc(mainRow.id)}: <b>${money(mainRow.budget)} บาท</b><input id="pf-budget" type="hidden" value=""></div>`
+                        : field(src && src.isMain ? 'งบประมาณรวมของโครงการ (บาท)' : 'งบประมาณ (บาท)', `<input id="pf-budget" type="number" min="0" step="0.01" class="${cls}" value="${esc(v.budget)}">`, src && src.isMain ? `ใช้ร่วมกันทั้ง ${src.subCount} กิจกรรมย่อย` : (asSub ? '' : ''))}
                 </div>`,
                 didOpen: () => {
                     fillTactics(v.tactic);
@@ -457,6 +471,7 @@
                     <div class="flex flex-wrap gap-1 mb-2">${AP_PASTE_COLS.map((c, i) => `<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs font-bold">${i + 1}. ${c}</span>`).join('')}</div>
                     <textarea id="pi-text" rows="10" class="w-full border border-slate-300 rounded-lg p-2 font-mono text-xs outline-none focus:border-green-500" placeholder="A6901&#9;ปรับปรุงและพัฒนาหลักสูตรสถานศึกษา&#9;นายพีระศิน ไชยศร&#9;1&#9;1.1&#9;20000&#9;วิชาการ">${esc(prefill || '')}</textarea>
                     <p class="text-[11px] text-gray-400 mt-1">ยุทธศาสตร์/กลยุทธ์ใส่เลขอย่างเดียวได้ เช่น 1 และ 1.1 · รหัสที่มีอยู่แล้วจะเป็นการแก้ไขข้อมูลเดิม</p>
+                    <p class="text-[11px] text-gray-400">โครงการที่มีกิจกรรมย่อย: ใส่แถวโครงการหลัก (เช่น A6911 พร้อมงบรวม) แล้วตามด้วย A6911.1, A6911.2 — แถวกิจกรรมย่อยเว้นงบ ยุทธศาสตร์ กลยุทธ์ และกลุ่มงานได้</p>
                 </div>`,
                 preConfirm: () => {
                     const rows = parsePaste(document.getElementById('pi-text').value);
@@ -485,7 +500,7 @@
                         <thead class="bg-slate-50 sticky top-0"><tr><th class="p-2 text-left">แถว</th><th class="p-2 text-left">รหัส</th><th class="p-2 text-left">ชื่อ / ผู้รับผิดชอบ</th><th class="p-2 text-left">ผล</th></tr></thead>
                         <tbody>${list.map(x => `<tr class="border-t border-slate-100 ${x.action === 'error' ? 'bg-red-50' : ''}">
                             <td class="p-2 align-top">${x.line}</td><td class="p-2 align-top font-bold whitespace-nowrap">${esc(x.id)}</td>
-                            <td class="p-2 align-top">${esc(x.name)}<div class="text-gray-400">${esc(x.owner)}</div>${x.errors.length ? `<ul class="text-red-600 mt-1 list-disc pl-4">${x.errors.map(e => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}</td>
+                            <td class="p-2 align-top">${esc(x.name)}<div class="text-gray-400">${esc(x.owner)}</div>${x.errors.length ? `<ul class="text-red-600 mt-1 list-disc pl-4">${x.errors.map(e => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}${(x.warnings || []).length ? `<div class="text-amber-700 mt-1">${x.warnings.map(esc).join('<br>')}</div>` : ''}</td>
                             <td class="p-2 align-top">${badge(tag[x.action][0], tag[x.action][1])}</td></tr>`).join('')}</tbody>
                     </table></div></div>`
             });
