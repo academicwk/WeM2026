@@ -104,8 +104,10 @@ function handleGetApProjects(data, ss, session) {
   const evalCount = {};
   apRows_(ss, 'AP_Evaluations').filter(r => Number(r[1]) === year).forEach(r => { evalCount[String(r[0])] = (evalCount[String(r[0])] || 0) + 1; });
 
+  const manage = hasRole_(session, 'budget');
   const list = apRows_(ss, 'AP_Projects')
     .filter(r => Number(r[1]) === year)
+    .filter(r => manage || String(r[26] || '').trim() !== AP_CANCELLED)   // โครงการที่ยกเลิก: เห็นเฉพาะงานงบประมาณ
     .filter(r => all || String(r[4]).trim() === String(session.name).trim())
     .map(r => {
       const id = String(r[0]), rep = reports[id], committees = [r[23], r[24], r[25]].filter(String);
@@ -118,11 +120,296 @@ function handleGetApProjects(data, ss, session) {
       }
       return {
         id: id, group: r[2], name: r[3], owner: r[4], budget: r[22], committees: committees,
-        status: status, reportUrl: rep ? (rep[3] || '') : '', evalUrl: rep ? (rep[4] || '') : ''
+        status: status, reportUrl: rep ? (rep[3] || '') : '', evalUrl: rep ? (rep[4] || '') : '',
+        strategy: r[6], tactic: r[7], cancelled: String(r[26] || '').trim() === AP_CANCELLED, reportStatus: rep ? (rep[5] || '') : ''
       };
     });
   list.sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }));
-  return { status: 'success', data: list, canSeeAll: all };
+  return { status: 'success', data: list, canSeeAll: all, canEdit: manage && apCanEditProjects_(ss, session, year) };
+}
+
+// ==========================================
+// ตั้งค่าปี + จัดการโครงการ (งานงบประมาณ)
+// ------------------------------------------
+// - ยุทธศาสตร์/กลยุทธ์ และรอง ผอ. ประจำกลุ่มงาน เก็บต่อปีในชีต AP_Config
+// - โครงการ/กิจกรรมย่อย 1 แถว = 1 รหัส (กิจกรรมย่อยใช้รหัส .1 .2 แยกผู้รับผิดชอบ งบ และรายงาน เหมือนปี 2568)
+// - 7 ช่องที่อนุมัติ (รหัส กลุ่มงาน ชื่อ ผู้รับผิดชอบ ยุทธศาสตร์ กลยุทธ์ งบประมาณ) แก้ได้ตอน "เตรียมการ"
+//   เมื่อเปิดปีแล้วแก้ได้เฉพาะ admin, ปีที่ปิดแล้วแก้ไม่ได้
+// - ไม่ลบแถว: ยกเลิกโครงการ = เขียน "ยกเลิก" ในคอลัมน์ "สถานะโครงการ" (คอลัมน์ที่ 27 ต่อท้าย AP_Projects)
+// ==========================================
+const AP_GROUPS = [
+  { name: 'วิชาการ', prefix: 'A' }, { name: 'งบประมาณ', prefix: 'B' },
+  { name: 'บริหารทั่วไป', prefix: 'G' }, { name: 'บุคคล', prefix: 'P' }
+];
+const AP_CONFIG_HEADERS = ['ปีการศึกษา', 'ยุทธศาสตร์ (JSON)', 'รองผู้อำนวยการตามกลุ่มงาน (JSON)', 'ผู้แก้ไข', 'วันที่แก้ไข'];
+const AP_PROJECT_STATUS_COL = 27;
+const AP_CANCELLED = 'ยกเลิก';
+const AP_ID_RE = /^([A-Za-z])(\d{2})(\d{2,})(\.\d+)?$/;
+
+function apConfigSheet_(ss) {
+  const sheet = ss.getSheetByName('AP_Config') || ss.insertSheet('AP_Config');
+  if (sheet.getLastRow() === 0) sheet.getRange(1, 1, 1, AP_CONFIG_HEADERS.length).setValues([AP_CONFIG_HEADERS]);
+  return sheet;
+}
+
+// ชีต AP_Projects + เติมหัวคอลัมน์ "สถานะโครงการ" ต่อท้าย (คอลัมน์เดิมไม่เปลี่ยน)
+function apProjectsSheet_(ss) {
+  const sheet = apSheet_(ss, 'AP_Projects');
+  if (String(sheet.getRange(1, AP_PROJECT_STATUS_COL).getValues()[0][0]).trim() === '') {
+    sheet.getRange(1, AP_PROJECT_STATUS_COL).setValue('สถานะโครงการ');
+  }
+  return sheet;
+}
+
+const apClean_ = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+// "1 การพัฒนา..." / "ยุทธศาสตร์ที่ 1 การพัฒนา..." → { no: '1', name: 'การพัฒนา...' }
+function apSplitNo_(text) {
+  const t = apClean_(text).replace(/^(ยุทธศาสตร์|กลยุทธ์)(ที่)?\s*/, '');
+  const m = t.match(/^(\d+(?:\.\d+)*)\.?\s*(.*)$/);
+  return m ? { no: m[1], name: m[2].trim() } : { no: '', name: t };
+}
+const apJoinNo_ = x => [x.no, x.name].filter(String).join(' ');
+
+function apYearStatus_(ss, year) {
+  const r = apRows_(ss, 'AP_Years').find(x => Number(x[0]) === year);
+  return r ? (r[1] || AP_STATUS.PREPARE) : null;
+}
+
+// แก้ข้อมูลที่อนุมัติของโครงการได้ไหม: เตรียมการ = budget, เปิด = admin, ปิด = ไม่ได้
+function apCanEditProjects_(ss, session, year) {
+  const st = apYearStatus_(ss, year);
+  if (!st || st === AP_STATUS.CLOSED) return false;
+  if (st === AP_STATUS.OPEN) return hasRole_(session, 'admin');
+  return hasRole_(session, 'budget');
+}
+function apEditDenied_(ss, year) {
+  const st = apYearStatus_(ss, year);
+  if (!st) return `ยังไม่มีปีการศึกษา ${year}`;
+  if (st === AP_STATUS.CLOSED) return `ปีการศึกษา ${year} ปิดแล้ว แก้ไขไม่ได้`;
+  return `ปีการศึกษา ${year} เปิดแล้ว ข้อมูลโครงการแก้ได้เฉพาะผู้ดูแลระบบ`;
+}
+
+function apReadConfig_(ss, year) {
+  const r = apRows_(ss, 'AP_Config').find(x => Number(x[0]) === year);
+  if (!r) return null;
+  const parse = (s, d) => { try { return JSON.parse(s) || d; } catch (e) { return d; } };
+  return { strategies: parse(r[1], []), deputies: parse(r[2], {}) };
+}
+
+// สร้างชุดตั้งค่าจากข้อมูลโครงการของปีนั้น (ใช้กับปี 2568 ที่นำเข้ามาโดยยังไม่มี AP_Config)
+function apDeriveConfig_(ss, year) {
+  const rows = apRows_(ss, 'AP_Projects').filter(r => Number(r[1]) === year);
+  if (!rows.length) return null;
+  const strategies = [], byNo = {}, deputies = {};
+  rows.forEach(r => {
+    const s = apSplitNo_(r[6]), t = apSplitNo_(r[7]);
+    if (s.no && !byNo[s.no]) { byNo[s.no] = { no: s.no, name: s.name, tactics: [] }; strategies.push(byNo[s.no]); }
+    if (s.no && t.no && !byNo[s.no].tactics.some(x => x.no === t.no)) byNo[s.no].tactics.push({ no: t.no, name: t.name });
+    const g = apClean_(r[2]);
+    if (g && !deputies[g] && apClean_(r[8])) deputies[g] = { name: apClean_(r[8]), position: apClean_(r[9]) };
+  });
+  const num = a => a.split('.').map(Number);
+  const cmp = (a, b) => { const x = num(a.no), y = num(b.no); for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); } return 0; };
+  strategies.sort(cmp).forEach(s => s.tactics.sort(cmp));
+  return { strategies: strategies, deputies: deputies };
+}
+
+// รายชื่อจากชีต Users (ชื่อ + ตำแหน่งเท่านั้น)
+function apUsers_(ss) {
+  const sheet = ss.getSheetByName('Users');
+  if (!sheet) return [];
+  const t = readByHeaders_(sheet.getDataRange().getValues(), { name: 'Name', position: 'Position' });
+  const seen = {};
+  return t.rows.map(r => ({ name: apClean_(r.name), position: apClean_(r.position) }))
+    .filter(u => u.name && !seen[u.name] && (seen[u.name] = true));
+}
+
+// ตั้งค่าของปี + ชุดที่คัดลอกได้จากปีก่อน + รายชื่อผู้ใช้ (สิทธิ์ budget)
+function handleGetApConfig(data, ss, session) {
+  const year = parseInt(data.year);
+  const prevYears = apRows_(ss, 'AP_Years').map(r => Number(r[0])).filter(y => y < year).sort((a, b) => b - a);
+  let copyFrom = null;
+  for (let i = 0; i < prevYears.length && !copyFrom; i++) {
+    const c = apReadConfig_(ss, prevYears[i]) || apDeriveConfig_(ss, prevYears[i]);
+    if (c && c.strategies.length) copyFrom = { year: prevYears[i], config: c };
+  }
+  return { status: 'success', config: apReadConfig_(ss, year), copyFrom: copyFrom, users: apUsers_(ss),
+    groups: AP_GROUPS, canEdit: apCanEditProjects_(ss, session, year), yearStatus: apYearStatus_(ss, year) };
+}
+
+function handleSaveApConfig(data, ss, session) {
+  const year = parseInt(data.year);
+  if (!apCanEditProjects_(ss, session, year)) return { status: 'error', message: apEditDenied_(ss, year) };
+  const input = data.config || {};
+  const seen = {}, strategies = [];
+  for (const s of (input.strategies || [])) {
+    const no = apClean_(s.no), name = apClean_(s.name);
+    if (!no && !name) continue;
+    if (!/^\d+$/.test(no)) return { status: 'error', message: `เลขยุทธศาสตร์ "${no || name}" ต้องเป็นตัวเลข เช่น 1` };
+    if (!name) return { status: 'error', message: `กรุณาใส่ชื่อยุทธศาสตร์ที่ ${no}` };
+    if (seen[no]) return { status: 'error', message: `เลขยุทธศาสตร์ ${no} ซ้ำ` };
+    seen[no] = true;
+    const tactics = [];
+    for (const t of (s.tactics || [])) {
+      const tno = apClean_(t.no), tname = apClean_(t.name);
+      if (!tno && !tname) continue;
+      if (!new RegExp('^' + no + '\\.\\d+$').test(tno)) return { status: 'error', message: `เลขกลยุทธ์ "${tno || tname}" ต้องขึ้นต้นด้วย ${no}. เช่น ${no}.1` };
+      if (!tname) return { status: 'error', message: `กรุณาใส่ชื่อกลยุทธ์ ${tno}` };
+      if (tactics.some(x => x.no === tno)) return { status: 'error', message: `เลขกลยุทธ์ ${tno} ซ้ำ` };
+      tactics.push({ no: tno, name: tname });
+    }
+    strategies.push({ no: no, name: name, tactics: tactics });
+  }
+  const deputies = {};
+  AP_GROUPS.forEach(g => {
+    const d = (input.deputies || {})[g.name] || {};
+    if (apClean_(d.name)) deputies[g.name] = { name: apClean_(d.name), position: apClean_(d.position) };
+  });
+  const sheet = apConfigSheet_(ss);
+  const found = findRow_(sheet, r => Number(r[0]) === year);
+  const row = [year, JSON.stringify(strategies), JSON.stringify(deputies), session.name, new Date().toISOString()];
+  if (found) sheet.getRange(found.row, 1, 1, row.length).setValues([row]);
+  else sheet.appendRow(row);
+  return { status: 'success', message: 'บันทึกการตั้งค่าแล้ว' };
+}
+
+// ตรวจข้อมูลโครงการ 1 รายการ → { id, values (คอลัมน์ 1–10 + งบ) } หรือ { errors: [...] }
+function apCheckProject_(p, ctx) {
+  const errors = [];
+  const id = apClean_(p.id).toUpperCase();
+  let groupName = apClean_(p.group).replace(/^กลุ่ม(บริหาร)?(งาน)?\s*/, '');
+  const m = id.match(AP_ID_RE);
+  if (!id) errors.push('ไม่มีรหัสโครงการ');
+  else if (!m) errors.push(`รหัส "${id}" ไม่ถูกรูปแบบ (เช่น A6901 หรือ A6901.1)`);
+  const byPrefix = m ? AP_GROUPS.find(g => g.prefix === m[1]) : null;
+  if (!groupName && byPrefix) groupName = byPrefix.name;
+  const group = AP_GROUPS.find(g => g.name === groupName);
+  if (!group) errors.push(`กลุ่มงาน "${groupName}" ไม่ถูกต้อง (วิชาการ / งบประมาณ / บริหารทั่วไป / บุคคล)`);
+  if (m && group && m[1] !== group.prefix) errors.push(`รหัส ${id} ขึ้นต้นด้วย ${m[1]} แต่กลุ่มงาน${group.name}ต้องขึ้นต้นด้วย ${group.prefix}`);
+  if (m && 2500 + parseInt(m[2], 10) !== ctx.year) errors.push(`รหัส ${id} เป็นของปีการศึกษา ${2500 + parseInt(m[2], 10)} ไม่ใช่ ${ctx.year}`);
+
+  const name = apClean_(p.name).replace(/^โครงการ\s*/, '');   // ระบบเติม "โครงการ" ให้เองในเล่ม
+  if (!name) errors.push('ไม่มีชื่อโครงการ');
+
+  const owner = apClean_(p.owner);
+  const user = ctx.users.find(u => u.name === owner);
+  if (!owner) errors.push('ไม่มีผู้รับผิดชอบ');
+  else if (!user) errors.push(`ไม่พบ "${owner}" ในรายชื่อผู้ใช้ (ต้องตรงกับชีต Users)`);
+
+  const strategies = (ctx.config && ctx.config.strategies) || [];
+  const sNo = apSplitNo_(p.strategy).no, tNo = apSplitNo_(p.tactic).no;
+  const strategy = strategies.find(s => s.no === sNo);
+  const tactic = strategy ? strategy.tactics.find(t => t.no === tNo) : null;
+  if (!strategies.length) errors.push('ยังไม่ได้ตั้งยุทธศาสตร์ของปีนี้ (แท็บตั้งค่าปีการศึกษา)');
+  else if (!strategy) errors.push(`ไม่พบยุทธศาสตร์ "${apClean_(p.strategy)}"`);
+  else if (!tactic) errors.push(`ไม่พบกลยุทธ์ "${apClean_(p.tactic)}" ในยุทธศาสตร์ที่ ${strategy.no}`);
+
+  const rawBudget = String(p.budget == null ? '' : p.budget).replace(/[,\s]|บาท/g, '');
+  const budget = rawBudget === '' ? 0 : Number(rawBudget);
+  if (isNaN(budget) || budget < 0) errors.push(`งบประมาณ "${p.budget}" ไม่ใช่ตัวเลข`);
+
+  if (errors.length) return { id: id, errors: errors };
+  const dep = (ctx.config.deputies || {})[group.name] || {};
+  return { id: id, values: [id, ctx.year, group.name, name, owner, user.position, apJoinNo_(strategy), apJoinNo_(tactic), dep.name || '', dep.position || ''], budget: budget };
+}
+
+function apProjectCtx_(ss, year) {
+  return { year: year, config: apReadConfig_(ss, year), users: apUsers_(ss) };
+}
+
+// เขียนโครงการลงชีต: แถวเดิม = แก้เฉพาะช่องที่อนุมัติ (ไม่แตะข้อมูลที่ครูกรอก), แถวใหม่ = ต่อท้าย
+function apWriteProject_(sheet, checked, rowIndex) {
+  if (rowIndex) {
+    sheet.getRange(rowIndex, 1, 1, 10).setValues([checked.values]);
+    sheet.getRange(rowIndex, 23).setValue(checked.budget);
+    return;
+  }
+  const row = checked.values.concat(['', '', '', '', '', '', '', '', '', '', '', '', checked.budget, '', '', '', '']);
+  sheet.appendRow(row);
+}
+
+// แถวของโครงการในปีนั้น: { รหัส: เลขแถว }
+function apProjectRowMap_(sheet, year) {
+  const map = {};
+  sheet.getDataRange().getValues().forEach((r, i) => { if (i > 0 && r[0] !== '' && Number(r[1]) === year) map[String(r[0])] = i + 1; });
+  return map;
+}
+
+// เพิ่ม/แก้ไขโครงการทีละรายการ (data.isNew = เพิ่มใหม่)
+function handleSaveApProject(data, ss, session) {
+  const year = parseInt(data.year);
+  if (!apCanEditProjects_(ss, session, year)) return { status: 'error', message: apEditDenied_(ss, year) };
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) return { status: 'error', message: 'มีการบันทึกอยู่ กรุณาลองใหม่' };
+  try {
+    const checked = apCheckProject_(data.project || {}, apProjectCtx_(ss, year));
+    if (checked.errors) return { status: 'error', message: checked.errors.join('<br>') };
+    const sheet = apProjectsSheet_(ss);
+    const map = apProjectRowMap_(sheet, year);
+    // แก้ไข: เปลี่ยนรหัสได้ (เช่น A6911 → A6911.1 เมื่อแบ่งเป็นกิจกรรมย่อย) ถ้ายังไม่มีรายงาน/ผลประเมินผูกกับรหัสเดิม
+    const original = data.isNew ? '' : apClean_(data.originalId || checked.id).toUpperCase();
+    if (data.isNew && map[checked.id]) return { status: 'error', message: `มีรหัส ${checked.id} แล้ว` };
+    if (!data.isNew && !map[original]) return { status: 'error', message: `ไม่พบโครงการ ${original}` };
+    if (!data.isNew && original !== checked.id) {
+      if (map[checked.id]) return { status: 'error', message: `มีรหัส ${checked.id} แล้ว` };
+      const used = ['AP_Reports', 'AP_Evaluations'].some(n => apRows_(ss, n).some(r => String(r[0]) === original && Number(r[1]) === year));
+      if (used) return { status: 'error', message: `${original} มีรายงานหรือผลประเมินแล้ว เปลี่ยนรหัสไม่ได้` };
+    }
+    apWriteProject_(sheet, checked, data.isNew ? null : map[original]);
+    return { status: 'success', message: data.isNew ? `เพิ่มโครงการ ${checked.id} แล้ว` : `บันทึก ${checked.id} แล้ว`, id: checked.id };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ยกเลิก / นำกลับโครงการ (ไม่ลบแถว)
+function handleCancelApProject(data, ss, session) {
+  const year = parseInt(data.year), id = apClean_(data.id);
+  if (!apCanEditProjects_(ss, session, year)) return { status: 'error', message: apEditDenied_(ss, year) };
+  const sheet = apProjectsSheet_(ss);
+  const row = apProjectRowMap_(sheet, year)[id];
+  if (!row) return { status: 'error', message: `ไม่พบโครงการ ${id}` };
+  const cancel = data.cancelled !== false;
+  if (cancel) {
+    const rep = apRows_(ss, 'AP_Reports').find(r => String(r[0]) === id && Number(r[1]) === year);
+    if (rep && rep[5] === AP_REPORT_STATUS.SUBMITTED) return { status: 'error', message: `${id} ส่งรายงานแล้ว ยกเลิกไม่ได้` };
+  }
+  sheet.getRange(row, AP_PROJECT_STATUS_COL).setValue(cancel ? AP_CANCELLED : '');
+  return { status: 'success', message: cancel ? `ยกเลิก ${id} แล้ว` : `นำ ${id} กลับมาแล้ว` };
+}
+
+// วางจากตาราง: data.rows = [[รหัส, ชื่อ, ผู้รับผิดชอบ, ยุทธศาสตร์, กลยุทธ์, งบประมาณ, กลุ่มงาน], ...]
+// data.commit = false → ตรวจอย่างเดียว (แสดงตัวอย่าง), true → บันทึกเฉพาะแถวที่ถูกต้อง
+function handleImportApProjects(data, ss, session) {
+  const year = parseInt(data.year);
+  if (!apCanEditProjects_(ss, session, year)) return { status: 'error', message: apEditDenied_(ss, year) };
+  const rows = Array.isArray(data.rows) ? data.rows.slice(0, 500) : [];
+  if (!rows.length) return { status: 'error', message: 'ไม่มีข้อมูล' };
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) return { status: 'error', message: 'มีการบันทึกอยู่ กรุณาลองใหม่' };
+  try {
+    const ctx = apProjectCtx_(ss, year);
+    const sheet = data.commit ? apProjectsSheet_(ss) : null;
+    const map = sheet ? apProjectRowMap_(sheet, year) : {};
+    if (!sheet) apRows_(ss, 'AP_Projects').forEach((r, i) => { if (Number(r[1]) === year) map[String(r[0])] = true; });
+    const seen = {};
+    const result = rows.map((r, i) => {
+      const c = apCheckProject_({ id: r[0], name: r[1], owner: r[2], strategy: r[3], tactic: r[4], budget: r[5], group: r[6] }, ctx);
+      if (!c.errors && seen[c.id]) c.errors = [`รหัส ${c.id} ซ้ำกับแถวก่อนหน้าในตาราง`];
+      if (c.id) seen[c.id] = true;
+      return { line: i + 1, id: c.id, name: c.values ? c.values[3] : apClean_(r[1]), owner: apClean_(r[2]),
+        action: c.errors ? 'error' : (map[c.id] ? 'update' : 'new'), errors: c.errors || [], checked: c };
+    });
+    let saved = 0;
+    if (data.commit) {
+      result.filter(x => x.action !== 'error').forEach(x => { apWriteProject_(sheet, x.checked, x.action === 'update' ? map[x.id] : null); saved++; });
+    }
+    result.forEach(x => { delete x.checked; });
+    return { status: 'success', data: result, saved: saved,
+      message: data.commit ? `บันทึก ${saved} รายการ` : '' };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 // ---------- เกณฑ์ประเมิน ปีการศึกษา 2568 (ตามแบบประเมินที่ใช้จริง) ----------

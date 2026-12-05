@@ -186,6 +186,7 @@
                 if (res.status !== 'success') throw new Error(res.message);
                 apProjects = res.data || [];
                 apMeta.canSeeAll = res.canSeeAll;
+                apMeta.canEdit = !!res.canEdit;
                 renderContent();
             } catch (e) { box.innerHTML = errorBox(e.message || 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้'); }
         }
@@ -193,10 +194,21 @@
         function renderProjectsTab(box) {
             if (!apYear) { box.innerHTML = emptyBox('fa-folder-open', 'ยังไม่มีปีการศึกษา', apMeta.isAdmin ? 'ไปที่ "ตั้งค่าปีการศึกษา" เพื่อนำเข้าข้อมูลปี 2568' : ''); return; }
             const all = apMeta.canSeeAll;
+            const active = apProjects.filter(p => !p.cancelled);
             let html = '';
+            // แถบจัดการโครงการ (งานงบประมาณ ตอนปีเตรียมการ / admin ตอนเปิดปี)
+            if (apMeta.canEdit) {
+                const nCancelled = apProjects.length - active.length;
+                html += `<div class="flex flex-wrap items-center gap-2 mb-4 bg-white border border-slate-200 rounded-xl p-3">
+                    <button onclick="openProjectForm()" class="px-3 py-2 rounded-lg text-sm font-bold bg-green-600 text-white hover:bg-green-700"><i class="fa-solid fa-plus mr-1"></i>เพิ่มโครงการ</button>
+                    <button onclick="pasteImport()" class="px-3 py-2 rounded-lg text-sm font-bold bg-white text-slate-700 border border-slate-300 hover:bg-slate-50"><i class="fa-solid fa-paste mr-1"></i>วางจากตาราง</button>
+                    <span class="flex-1"></span>
+                    ${nCancelled ? `<label class="text-sm text-gray-600 flex items-center gap-1 cursor-pointer"><input type="checkbox" ${apFilter.showCancelled ? 'checked' : ''} onchange="apFilter.showCancelled=this.checked; renderProjectList()"> แสดงที่ยกเลิก (${nCancelled})</label>` : ''}
+                </div>`;
+            }
             if (all && apProjects.length) {
-                const count = s => apProjects.filter(p => p.status === s || (s === 'ประเมินแล้ว' && p.status.indexOf('ประเมินแล้ว') === 0)).length;
-                const stats = [['โครงการทั้งหมด', apProjects.length, 'slate'], ['ยังไม่รายงาน', count('ยังไม่รายงาน'), 'slate'], ['กำลังกรอก', count('กำลังกรอก'), 'amber'],
+                const count = s => active.filter(p => p.status === s || (s === 'ประเมินแล้ว' && p.status.indexOf('ประเมินแล้ว') === 0)).length;
+                const stats = [['โครงการทั้งหมด', active.length, 'slate'], ['ยังไม่รายงาน', count('ยังไม่รายงาน'), 'slate'], ['กำลังกรอก', count('กำลังกรอก'), 'amber'],
                     ['ส่งรายงานแล้ว', count('ส่งรายงานแล้ว') + count('ประเมินแล้ว'), 'blue'], ['ประเมินครบ', count('ประเมินครบ'), 'emerald']];
                 html += `<div class="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-4">${stats.map(s => `
                     <div class="bg-white border border-slate-200 rounded-xl p-3 text-center"><div class="text-2xl font-bold text-${s[2]}-600">${s[1]}</div><div class="text-xs text-gray-500">${s[0]}</div></div>`).join('')}</div>`;
@@ -216,7 +228,7 @@
             const list = document.getElementById('ap-list');
             if (!list) return;
             const all = apMeta.canSeeAll, q = apFilter.q.trim().toLowerCase();
-            const rows = apProjects.filter(p => (!all || ((!apFilter.group || p.group === apFilter.group) && (!apFilter.status || p.status === apFilter.status)
+            const rows = apProjects.filter(p => (!p.cancelled || apFilter.showCancelled) && (!all || ((!apFilter.group || p.group === apFilter.group) && (!apFilter.status || p.status === apFilter.status)
                 && (!q || `${p.id} ${p.name} ${p.owner}`.toLowerCase().indexOf(q) !== -1))));
             list.innerHTML = '';
             if (!rows.length) {
@@ -225,6 +237,15 @@
                 return;
             }
             rows.forEach(p => {
+                if (p.cancelled) {
+                    list.appendChild(wemRowCard({
+                        icon: 'fa-solid fa-ban', iconTone: 'slate', title: `${esc(p.id)} ${esc(p.name)}`,
+                        meta: [p.group, p.owner].filter(Boolean).map(esc).join(' · '),
+                        status: { text: 'ยกเลิก', tone: 'danger' },
+                        actions: apMeta.canEdit ? [{ label: 'นำกลับ', icon: 'fa-solid fa-rotate-left', onclick: `cancelProject('${p.id}', false)`, kind: 'secondary' }] : []
+                    }));
+                    return;
+                }
                 const tone = AP_PROJECT_TONE[p.status] || (p.status.indexOf('ประเมินแล้ว') === 0 ? 'info' : 'neutral');
                 list.appendChild(wemRowCard({
                     icon: 'fa-solid fa-clipboard-list', iconTone: 'green',
@@ -235,7 +256,8 @@
                         { label: 'เล่มรายงาน', icon: 'fa-solid fa-file-pdf', href: p.reportUrl || '', kind: 'primary', disabledLabel: 'ยังไม่มีเล่ม' },
                         { label: 'ผลการประเมิน', icon: 'fa-solid fa-file-pdf', href: p.evalUrl || '', disabledLabel: 'ยังไม่มีผลประเมิน' },
                         { label: 'เล่มรายงาน (ตัวอย่าง)', icon: 'fa-solid fa-book', onclick: `buildBook('${p.id}', 'report')`, title: 'สร้างเล่มรายงานแบบใหม่ด้วยระบบ' },
-                        p.status.indexOf('ประเมิน') === 0 ? { label: 'แบบประเมิน (ตัวอย่าง)', icon: 'fa-solid fa-table-list', onclick: `buildBook('${p.id}', 'eval')`, title: 'สร้างแบบประเมินแบบใหม่ด้วยระบบ' } : null
+                        p.status.indexOf('ประเมิน') === 0 ? { label: 'แบบประเมิน (ตัวอย่าง)', icon: 'fa-solid fa-table-list', onclick: `buildBook('${p.id}', 'eval')`, title: 'สร้างแบบประเมินแบบใหม่ด้วยระบบ' } : null,
+                        apMeta.canEdit ? { label: 'จัดการ', icon: 'fa-solid fa-pen-to-square', onclick: `manageProject('${p.id}')`, kind: 'secondary', title: 'แก้ไข / เพิ่มกิจกรรมย่อย / ยกเลิก' } : null
                     ]
                 }));
             });
@@ -284,6 +306,296 @@
             } catch (err) { failAlert(err); }
         }
 
+        // ---------- จัดการโครงการ (งานงบประมาณ) ----------
+        // ตั้งค่าของปี: ยุทธศาสตร์/กลยุทธ์ รอง ผอ. ตามกลุ่มงาน และรายชื่อผู้ใช้ (ชื่อ + ตำแหน่ง)
+        let apCfg = null;
+        async function loadConfig(force) {
+            if (apCfg && apCfg.year === apYear && !force) return apCfg;
+            const res = await wemApi({ action: 'getApConfig', year: apYear });
+            if (res.status !== 'success') throw new Error(res.message);
+            apCfg = Object.assign({ year: apYear }, res);
+            return apCfg;
+        }
+        const AP_ID_RE = /^([A-Za-z])(\d{2})(\d{2,})(\.\d+)?$/;
+        const leadNo = t => ((String(t || '').match(/^(\d+(?:\.\d+)*)/) || [])[1] || '');
+        const usersDatalist = id => `<datalist id="${id}">${(apCfg.users || []).map(u => `<option value="${esc(u.name)}">${esc(u.position)}</option>`).join('')}</datalist>`;
+
+        // รหัสถัดไปของกลุ่มงาน เช่น A + 69 + 01
+        function nextId(prefix) {
+            const yy = String(apYear - 2500).padStart(2, '0');
+            let max = 0;
+            apProjects.forEach(p => { const m = p.id.match(AP_ID_RE); if (m && m[1].toUpperCase() === prefix && m[2] === yy) max = Math.max(max, parseInt(m[3], 10)); });
+            return `${prefix}${yy}${String(max + 1).padStart(2, '0')}`;
+        }
+        // กิจกรรมย่อยถัดไปของโครงการ เช่น A6911 → A6911.1 (หรือ .4 ถ้ามี .1–.3 แล้ว)
+        function nextSubId(id) {
+            const base = id.split('.')[0];
+            let max = 0;
+            apProjects.forEach(p => { if (p.id.indexOf(base + '.') === 0) max = Math.max(max, parseInt(p.id.split('.')[1], 10) || 0); });
+            // โครงการหลักยังเป็นรายการเดี่ยว (A6911) → กิจกรรมใหม่เริ่มที่ .2 เผื่อแก้รหัสเดิมเป็น .1
+            if (!max && apProjects.some(p => p.id === base)) max = 1;
+            return `${base}.${max + 1}`;
+        }
+
+        async function manageProject(id) {
+            const p = apProjects.find(x => x.id === id);
+            if (!p) return;
+            const r = await Swal.fire({
+                title: `${esc(p.id)} ${esc(p.name)}`, showConfirmButton: false, showCloseButton: true,
+                html: `<div class="flex flex-col gap-2 mt-2">
+                    <button onclick="Swal.close(); openProjectForm('${p.id}')" class="px-4 py-2 rounded-lg font-bold bg-green-600 text-white hover:bg-green-700"><i class="fa-solid fa-pen mr-1"></i>แก้ไขข้อมูลโครงการ</button>
+                    <button onclick="Swal.close(); openProjectForm('${p.id}', true)" class="px-4 py-2 rounded-lg font-bold bg-white text-slate-700 border border-slate-300 hover:bg-slate-50"><i class="fa-solid fa-diagram-project mr-1"></i>เพิ่มกิจกรรมย่อย (${esc(nextSubId(p.id))})</button>
+                    <button onclick="Swal.close(); cancelProject('${p.id}', true)" class="px-4 py-2 rounded-lg font-bold bg-white text-red-600 border border-red-200 hover:bg-red-50"><i class="fa-solid fa-ban mr-1"></i>ยกเลิกโครงการ</button>
+                </div>`
+            });
+            return r;
+        }
+
+        // ฟอร์มโครงการ: id ว่าง = เพิ่มใหม่, asSub = เพิ่มกิจกรรมย่อยจากโครงการ id
+        async function openProjectForm(id, asSub) {
+            showLoading('กำลังโหลด...');
+            try { await loadConfig(); } catch (e) { return failAlert(e); }
+            Swal.close();
+            const strategies = (apCfg.config && apCfg.config.strategies) || [];
+            if (!strategies.length) {
+                return Swal.fire('ยังไม่ได้ตั้งยุทธศาสตร์', `กรุณาไปที่แท็บ "ตั้งค่าปีการศึกษา" เพื่อตั้งยุทธศาสตร์และกลยุทธ์ของปี ${apYear} ก่อน`, 'info');
+            }
+            const src = id ? apProjects.find(x => x.id === id) : null;
+            const isNew = !src || asSub;
+            const groups = apCfg.groups;
+            const g0 = src ? groups.find(g => g.name === src.group) || groups[0] : groups[0];
+            const v = {
+                id: asSub ? nextSubId(src.id) : (src ? src.id : nextId(g0.prefix)),
+                group: g0.name, name: src ? src.name : '', owner: src && !asSub ? src.owner : '',
+                strategy: src ? leadNo(src.strategy) : '', tactic: src ? leadNo(src.tactic) : '',
+                budget: src && !asSub ? (src.budget || 0) : ''
+            };
+            const field = (label, inner, hint) => `<label class="block"><span class="block text-xs font-bold text-slate-600 mb-1">${label}</span>${inner}${hint ? `<span class="block text-[11px] text-gray-400 mt-0.5">${hint}</span>` : ''}</label>`;
+            const cls = 'w-full border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-green-500 bg-white';
+            const title = asSub ? `เพิ่มกิจกรรมย่อยของ ${esc(src.id)}` : (src ? `แก้ไข ${esc(src.id)}` : 'เพิ่มโครงการ');
+            const r = await Swal.fire({
+                title: title, width: 640, showCancelButton: true, confirmButtonText: 'บันทึก', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#16a34a',
+                html: `<div class="text-left space-y-3">
+                    <div class="grid grid-cols-2 gap-3">
+                        ${field('กลุ่มบริหารงาน', `<select id="pf-group" class="${cls}" ${asSub ? 'disabled' : ''}>${groups.map(g => `<option value="${esc(g.name)}" data-prefix="${g.prefix}" ${g.name === v.group ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>`)}
+                        ${field('รหัส', `<input id="pf-id" class="${cls}" value="${esc(v.id)}">`, src && !asSub ? 'เปลี่ยนรหัสได้ถ้ายังไม่มีรายงาน เช่น A6911 → A6911.1'
+                            : (asSub && src.id.indexOf('.') === -1 ? `แนะนำ: แก้รหัสโครงการเดิม ${esc(src.id)} เป็น ${esc(src.id)}.1 ด้วย (เมนูจัดการ → แก้ไข)` : 'ระบบเสนอรหัสถัดไปให้ แก้ได้'))}
+                    </div>
+                    ${field('ชื่อโครงการ / กิจกรรม', `<input id="pf-name" class="${cls}" value="${esc(v.name)}">`, asSub ? 'แนะนำ: ชื่อโครงการหลัก (ชื่อกิจกรรม)' : 'ไม่ต้องพิมพ์คำว่า "โครงการ" นำหน้า')}
+                    ${field('ผู้รับผิดชอบ', `<input id="pf-owner" list="pf-users" class="${cls}" value="${esc(v.owner)}" placeholder="พิมพ์เพื่อค้นหาชื่อ">${usersDatalist('pf-users')}`, 'เลือกจากรายชื่อผู้ใช้ในระบบ ตำแหน่งจะดึงให้เอง')}
+                    ${field('ยุทธศาสตร์', `<select id="pf-strategy" class="${cls}" onchange="fillTactics()"><option value="">— เลือกยุทธศาสตร์ —</option>${strategies.map(s => `<option value="${esc(s.no)}" ${s.no === v.strategy ? 'selected' : ''}>${esc(s.no)} ${esc(s.name)}</option>`).join('')}</select>`)}
+                    ${field('กลยุทธ์', `<select id="pf-tactic" class="${cls}"></select>`)}
+                    ${field('งบประมาณ (บาท)', `<input id="pf-budget" type="number" min="0" step="0.01" class="${cls}" value="${esc(v.budget)}">`)}
+                </div>`,
+                didOpen: () => {
+                    fillTactics(v.tactic);
+                    const idInput = document.getElementById('pf-id');
+                    let idTouched = false;
+                    idInput.addEventListener('input', () => { idTouched = true; });
+                    if (!src) document.getElementById('pf-group').addEventListener('change', e => {
+                        if (!idTouched) idInput.value = nextId(e.target.selectedOptions[0].dataset.prefix);
+                    });
+                },
+                preConfirm: () => {
+                    const val = k => document.getElementById('pf-' + k).value.trim();
+                    const p = { id: val('id'), group: val('group'), name: val('name'), owner: val('owner'), strategy: val('strategy'), tactic: val('tactic'), budget: val('budget') };
+                    if (!p.id || !p.name || !p.owner || !p.strategy || !p.tactic) { Swal.showValidationMessage('กรุณากรอกรหัส ชื่อ ผู้รับผิดชอบ ยุทธศาสตร์ และกลยุทธ์ให้ครบ'); return false; }
+                    if (!apCfg.users.some(u => u.name === p.owner)) { Swal.showValidationMessage(`ไม่พบ "${esc(p.owner)}" ในรายชื่อผู้ใช้`); return false; }
+                    return p;
+                }
+            });
+            if (!r.isConfirmed) return;
+            showLoading('กำลังบันทึก...');
+            try {
+                const res = await wemApi({ action: 'saveApProject', year: apYear, isNew: isNew, originalId: isNew ? '' : src.id, project: r.value });
+                if (res.status !== 'success') return Swal.fire('บันทึกไม่สำเร็จ', res.message, 'error');
+                alertSuccess(res.message);
+                await fetchProjects();
+            } catch (e) { failAlert(e); }
+        }
+
+        // เติมกลยุทธ์ตามยุทธศาสตร์ที่เลือก
+        function fillTactics(selected) {
+            const sNo = document.getElementById('pf-strategy').value;
+            const s = ((apCfg.config && apCfg.config.strategies) || []).find(x => x.no === sNo);
+            const keep = selected != null ? selected : document.getElementById('pf-tactic').value;
+            document.getElementById('pf-tactic').innerHTML = '<option value="">— เลือกกลยุทธ์ —</option>' +
+                (s ? s.tactics.map(t => `<option value="${esc(t.no)}" ${t.no === keep ? 'selected' : ''}>${esc(t.no)} ${esc(t.name)}</option>`).join('') : '');
+        }
+
+        function cancelProject(id, cancel) {
+            Swal.fire({
+                title: cancel ? `ยกเลิก ${id}?` : `นำ ${id} กลับมา?`,
+                text: cancel ? 'ข้อมูลไม่ถูกลบ โครงการจะถูกซ่อนจากรายการของครูและเล่ม นำกลับมาได้ภายหลัง' : 'โครงการจะกลับมาแสดงตามปกติ',
+                icon: 'question', showCancelButton: true, confirmButtonText: 'ยืนยัน', cancelButtonText: 'ไม่ใช่'
+            }).then(async r => {
+                if (!r.isConfirmed) return;
+                showLoading('กำลังบันทึก...');
+                try {
+                    const res = await wemApi({ action: 'cancelApProject', year: apYear, id: id, cancelled: cancel });
+                    if (res.status !== 'success') return Swal.fire('ไม่สำเร็จ', res.message, 'error');
+                    alertSuccess(res.message);
+                    await fetchProjects();
+                } catch (e) { failAlert(e); }
+            });
+        }
+
+        // วางจากตาราง Excel: รหัส | ชื่อ | ผู้รับผิดชอบ | ยุทธศาสตร์ | กลยุทธ์ | งบประมาณ | กลุ่มบริหารงาน
+        const AP_PASTE_COLS = ['รหัส', 'ชื่อโครงการ', 'ผู้รับผิดชอบ', 'ยุทธศาสตร์', 'กลยุทธ์', 'งบประมาณ', 'กลุ่มบริหารงาน'];
+        function parsePaste(text) {
+            const rows = String(text || '').replace(/\r/g, '').split('\n').map(l => l.split('\t').map(c => c.replace(/^"|"$/g, '').trim()))
+                .filter(r => r.some(c => c !== ''));
+            if (rows.length && !AP_ID_RE.test(rows[0][0])) rows.shift();   // แถวหัวตาราง
+            return rows.map(r => AP_PASTE_COLS.map((_, i) => r[i] || ''));
+        }
+
+        async function pasteImport(prefill) {
+            const r = await Swal.fire({
+                title: 'วางจากตาราง', width: 760, showCancelButton: true, confirmButtonText: 'ตรวจข้อมูล', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#16a34a',
+                html: `<div class="text-left text-sm">
+                    <p class="text-gray-600 mb-2">คัดลอกจาก Excel แล้ววางที่นี่ (มีหรือไม่มีแถวหัวตารางก็ได้) เรียงคอลัมน์ดังนี้</p>
+                    <div class="flex flex-wrap gap-1 mb-2">${AP_PASTE_COLS.map((c, i) => `<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs font-bold">${i + 1}. ${c}</span>`).join('')}</div>
+                    <textarea id="pi-text" rows="10" class="w-full border border-slate-300 rounded-lg p-2 font-mono text-xs outline-none focus:border-green-500" placeholder="A6901&#9;ปรับปรุงและพัฒนาหลักสูตรสถานศึกษา&#9;นายพีระศิน ไชยศร&#9;1&#9;1.1&#9;20000&#9;วิชาการ">${esc(prefill || '')}</textarea>
+                    <p class="text-[11px] text-gray-400 mt-1">ยุทธศาสตร์/กลยุทธ์ใส่เลขอย่างเดียวได้ เช่น 1 และ 1.1 · รหัสที่มีอยู่แล้วจะเป็นการแก้ไขข้อมูลเดิม</p>
+                </div>`,
+                preConfirm: () => {
+                    const rows = parsePaste(document.getElementById('pi-text').value);
+                    if (!rows.length) { Swal.showValidationMessage('ไม่พบข้อมูล'); return false; }
+                    return { rows: rows, text: document.getElementById('pi-text').value };
+                }
+            });
+            if (!r.isConfirmed) return;
+            showLoading('กำลังตรวจข้อมูล...');
+            let res;
+            try { res = await wemApi({ action: 'importApProjects', year: apYear, rows: r.value.rows, commit: false }); }
+            catch (e) { return failAlert(e); }
+            if (res.status !== 'success') return Swal.fire('ตรวจไม่สำเร็จ', res.message, 'error');
+            const list = res.data || [];
+            const n = a => list.filter(x => x.action === a).length;
+            const tag = { new: ['เพิ่มใหม่', 'success'], update: ['แก้ไขเดิม', 'info'], error: ['ผิดพลาด', 'danger'] };
+            const ok = n('new') + n('update');
+            const c = await Swal.fire({
+                title: 'ตรวจข้อมูลแล้ว', width: 860, showCancelButton: true, showDenyButton: true,
+                confirmButtonText: `บันทึก ${ok} รายการ`, denyButtonText: 'กลับไปแก้', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#16a34a',
+                didOpen: () => { if (!ok) Swal.getConfirmButton().disabled = true; },
+                html: `<div class="text-left text-sm">
+                    <div class="flex flex-wrap gap-2 mb-3">${badge(`เพิ่มใหม่ ${n('new')}`, 'success')} ${badge(`แก้ไขเดิม ${n('update')}`, 'info')} ${badge(`ผิดพลาด ${n('error')}`, n('error') ? 'danger' : 'neutral')}</div>
+                    ${n('error') ? '<p class="text-xs text-red-600 mb-2">แถวที่ผิดพลาดจะไม่ถูกบันทึก แก้ใน Excel แล้ววางใหม่ หรือกด "กลับไปแก้"</p>' : ''}
+                    <div class="max-h-96 overflow-y-auto border border-slate-200 rounded-lg"><table class="w-full text-xs">
+                        <thead class="bg-slate-50 sticky top-0"><tr><th class="p-2 text-left">แถว</th><th class="p-2 text-left">รหัส</th><th class="p-2 text-left">ชื่อ / ผู้รับผิดชอบ</th><th class="p-2 text-left">ผล</th></tr></thead>
+                        <tbody>${list.map(x => `<tr class="border-t border-slate-100 ${x.action === 'error' ? 'bg-red-50' : ''}">
+                            <td class="p-2 align-top">${x.line}</td><td class="p-2 align-top font-bold whitespace-nowrap">${esc(x.id)}</td>
+                            <td class="p-2 align-top">${esc(x.name)}<div class="text-gray-400">${esc(x.owner)}</div>${x.errors.length ? `<ul class="text-red-600 mt-1 list-disc pl-4">${x.errors.map(e => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}</td>
+                            <td class="p-2 align-top">${badge(tag[x.action][0], tag[x.action][1])}</td></tr>`).join('')}</tbody>
+                    </table></div></div>`
+            });
+            if (c.isDenied) return pasteImport(r.value.text);
+            if (!c.isConfirmed) return;
+            showLoading('กำลังบันทึก...');
+            try {
+                const s = await wemApi({ action: 'importApProjects', year: apYear, rows: r.value.rows, commit: true });
+                if (s.status !== 'success') return Swal.fire('บันทึกไม่สำเร็จ', s.message, 'error');
+                await Swal.fire('บันทึกแล้ว', s.message, 'success');
+                await fetchProjects();
+            } catch (e) { failAlert(e); }
+        }
+
+        // ---------- ตั้งค่ายุทธศาสตร์/กลยุทธ์ และรอง ผอ. ของปี (อยู่ในแท็บตั้งค่า) ----------
+        let apCfgDraft = null;
+        async function renderConfigSection() {
+            const box = document.getElementById('ap-config');
+            if (!box || !apYear) return;
+            box.innerHTML = '<div class="text-center py-6"><span class="wem-dots" role="status" aria-label="กำลังโหลด"><span></span><span></span><span></span></span></div>';
+            try { await loadConfig(true); } catch (e) { box.innerHTML = errorBox(e.message || 'โหลดการตั้งค่าไม่สำเร็จ'); return; }
+            apCfgDraft = JSON.parse(JSON.stringify(apCfg.config || { strategies: [], deputies: {} }));
+            renderConfigEditor();
+        }
+
+        function renderConfigEditor() {
+            const box = document.getElementById('ap-config');
+            if (!box) return;
+            const ro = !apCfg.canEdit, d = apCfgDraft;
+            const dis = ro ? 'disabled' : '';
+            const inp = 'border border-slate-300 rounded-lg px-2 py-1.5 text-sm outline-none focus:border-green-500 bg-white disabled:bg-slate-50';
+            const rm = (onclick) => ro ? '' : `<button onclick="${onclick}" class="w-8 h-8 shrink-0 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50" title="เอาออก"><i class="fa-solid fa-xmark"></i></button>`;
+            const strategies = d.strategies.map((s, i) => `
+                <div class="border border-slate-200 rounded-xl p-3 bg-slate-50">
+                    <div class="flex gap-2 items-center">
+                        <span class="text-xs font-bold text-slate-500 shrink-0">ยุทธศาสตร์ที่</span>
+                        <input ${dis} value="${esc(s.no)}" oninput="apCfgDraft.strategies[${i}].no=this.value" class="${inp} w-14 text-center">
+                        <input ${dis} value="${esc(s.name)}" oninput="apCfgDraft.strategies[${i}].name=this.value" class="${inp} flex-1 font-bold" placeholder="ชื่อยุทธศาสตร์">
+                        ${rm(`cfgRemove(${i})`)}
+                    </div>
+                    <div class="pl-6 mt-2 space-y-2">${s.tactics.map((t, j) => `
+                        <div class="flex gap-2 items-center">
+                            <span class="text-xs text-slate-500 shrink-0">กลยุทธ์</span>
+                            <input ${dis} value="${esc(t.no)}" oninput="apCfgDraft.strategies[${i}].tactics[${j}].no=this.value" class="${inp} w-16 text-center">
+                            <input ${dis} value="${esc(t.name)}" oninput="apCfgDraft.strategies[${i}].tactics[${j}].name=this.value" class="${inp} flex-1" placeholder="ชื่อกลยุทธ์">
+                            ${rm(`cfgRemove(${i}, ${j})`)}
+                        </div>`).join('')}
+                        ${ro ? '' : `<button onclick="cfgAddTactic(${i})" class="text-xs font-bold text-green-700 hover:underline"><i class="fa-solid fa-plus mr-1"></i>เพิ่มกลยุทธ์</button>`}
+                    </div>
+                </div>`).join('');
+            const deputies = apCfg.groups.map(g => {
+                const dp = d.deputies[g.name] || {};
+                return `<div class="grid grid-cols-1 sm:grid-cols-[8rem_1fr_2fr] gap-2 items-center">
+                    <span class="text-sm font-bold text-slate-700">${esc(g.name)} (${g.prefix})</span>
+                    <input ${dis} list="cfg-users" value="${esc(dp.name || '')}" oninput="cfgDeputy('${g.name}', 'name', this.value)" class="${inp}" placeholder="ชื่อรอง ผอ.">
+                    <input ${dis} value="${esc(dp.position || '')}" oninput="cfgDeputy('${g.name}', 'position', this.value)" class="${inp}" placeholder="ตำแหน่ง (ตามที่พิมพ์ในเล่ม)">
+                </div>`;
+            }).join('');
+            const copy = apCfg.copyFrom && !ro ? `<button onclick="cfgCopy()" class="px-3 py-1.5 rounded-lg text-sm font-bold bg-white text-slate-700 border border-slate-300 hover:bg-slate-50"><i class="fa-solid fa-copy mr-1"></i>คัดลอกจากปี ${apCfg.copyFrom.year}</button>` : '';
+            box.innerHTML = `
+                <div class="bg-white border border-slate-200 rounded-2xl p-4">
+                    <div class="flex flex-wrap items-center gap-2 mb-3">
+                        <h4 class="font-bold text-navy-900 flex-1"><i class="fa-solid fa-sitemap text-green-600 mr-1"></i>ยุทธศาสตร์และกลยุทธ์ ปีการศึกษา ${apYear}</h4>${copy}
+                    </div>
+                    ${ro ? `<p class="text-xs text-amber-700 bg-amber-50 rounded-lg p-2 mb-3">${apCfg.yearStatus === 'ปิด' ? 'ปีนี้ปิดแล้ว ดูได้อย่างเดียว' : 'ปีนี้เปิดแล้ว แก้ได้เฉพาะผู้ดูแลระบบ'}</p>` : ''}
+                    ${!apCfg.config && !d.strategies.length ? `<p class="text-sm text-gray-500 mb-3">ยังไม่ได้ตั้งยุทธศาสตร์ของปีนี้${apCfg.copyFrom ? ` — กด "คัดลอกจากปี ${apCfg.copyFrom.year}" แล้วแก้เฉพาะที่เปลี่ยน` : ''}</p>` : ''}
+                    <div class="space-y-3">${strategies}</div>
+                    ${ro ? '' : `<button onclick="cfgAddStrategy()" class="mt-3 text-sm font-bold text-green-700 hover:underline"><i class="fa-solid fa-plus mr-1"></i>เพิ่มยุทธศาสตร์</button>`}
+                    <h4 class="font-bold text-navy-900 mt-6 mb-2"><i class="fa-solid fa-user-tie text-green-600 mr-1"></i>รองผู้อำนวยการประจำกลุ่มงาน</h4>
+                    <p class="text-xs text-gray-500 mb-2">ระบบใส่ให้ทุกโครงการตามกลุ่มงาน และใช้ลงนามในบันทึกข้อความของเล่มรายงาน</p>
+                    <div class="space-y-2">${deputies}</div>${usersDatalist('cfg-users')}
+                    ${ro ? '' : `<div class="mt-4 text-right"><button onclick="cfgSave()" class="px-4 py-2 rounded-lg text-sm font-bold bg-green-600 text-white hover:bg-green-700"><i class="fa-solid fa-floppy-disk mr-1"></i>บันทึกการตั้งค่า</button></div>`}
+                </div>`;
+        }
+
+        function cfgAddStrategy() {
+            const nums = apCfgDraft.strategies.map(s => parseInt(s.no, 10) || 0);
+            apCfgDraft.strategies.push({ no: String((nums.length ? Math.max(...nums) : 0) + 1), name: '', tactics: [] });
+            renderConfigEditor();
+        }
+        function cfgAddTactic(i) {
+            const s = apCfgDraft.strategies[i];
+            const nums = s.tactics.map(t => parseInt(String(t.no).split('.')[1], 10) || 0);
+            s.tactics.push({ no: `${s.no}.${(nums.length ? Math.max(...nums) : 0) + 1}`, name: '' });
+            renderConfigEditor();
+        }
+        function cfgRemove(i, j) {
+            if (j === undefined) apCfgDraft.strategies.splice(i, 1); else apCfgDraft.strategies[i].tactics.splice(j, 1);
+            renderConfigEditor();
+        }
+        function cfgDeputy(group, key, value) {
+            const dp = apCfgDraft.deputies[group] = apCfgDraft.deputies[group] || {};
+            dp[key] = value;
+        }
+        function cfgCopy() {
+            const go = () => { apCfgDraft = JSON.parse(JSON.stringify(apCfg.copyFrom.config)); renderConfigEditor(); };
+            if (!apCfgDraft.strategies.length) return go();
+            Swal.fire({ title: `แทนที่ด้วยข้อมูลปี ${apCfg.copyFrom.year}?`, text: 'ข้อมูลที่แก้ไว้แต่ยังไม่บันทึกจะถูกแทนที่', icon: 'question', showCancelButton: true, confirmButtonText: 'แทนที่', cancelButtonText: 'ยกเลิก' })
+                .then(r => { if (r.isConfirmed) go(); });
+        }
+        async function cfgSave() {
+            showLoading('กำลังบันทึก...');
+            try {
+                const res = await wemApi({ action: 'saveApConfig', year: apYear, config: apCfgDraft });
+                if (res.status !== 'success') return Swal.fire('บันทึกไม่สำเร็จ', res.message, 'error');
+                alertSuccess(res.message);
+                await renderConfigSection();
+            } catch (e) { failAlert(e); }
+        }
+
         // ---------- ③ ตั้งค่าปีการศึกษา (งานงบประมาณ) ----------
         function renderSettingsTab(box) {
             const next = apYears.length ? Math.max(...apYears.map(y => y.year)) + 1 : 2569;
@@ -311,7 +623,9 @@
                 ${apMeta.isAdmin ? `<div class="mt-4 bg-amber-50 border border-amber-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center gap-2">
                     <span class="text-sm text-amber-800 flex-1"><i class="fa-solid fa-database mr-1"></i>นำเข้าข้อมูลปีการศึกษา 2568 จากชีต Project (คัดลอก ไม่แก้ชีตเดิม รันซ้ำได้) ${apMeta.legacyImported ? '— นำเข้าแล้ว' : ''}</span>
                     <button onclick="importLegacy()" class="px-3 py-1.5 rounded-lg text-sm font-bold bg-amber-500 text-white hover:bg-amber-600">${apMeta.legacyImported ? 'นำเข้าส่วนที่ยังไม่มี' : 'นำเข้าปี 2568'}</button>
-                </div>` : ''}`;
+                </div>` : ''}
+                <div id="ap-config" class="mt-6"></div>`;
+            renderConfigSection();
         }
 
         const failAlert = err => Swal.fire('เชื่อมต่อไม่สำเร็จ', 'ไม่สามารถติดต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่อีกครั้ง' + (err && err.message ? `<br><small class="text-gray-400">${esc(err.message)}</small>` : ''), 'error');
