@@ -185,16 +185,32 @@
                 const res = await wemApi({ action: 'getApProjects', year: apYear });
                 if (res.status !== 'success') throw new Error(res.message);
                 apProjects = res.data || [];
+                deriveMainStatus();
                 apMeta.canSeeAll = res.canSeeAll;
                 apMeta.canEdit = !!res.canEdit;
                 renderContent();
             } catch (e) { box.innerHTML = errorBox(e.message || 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้'); }
         }
 
+        // สถานะโครงการหลัก คิดจากกิจกรรมย่อยที่ไม่ถูกยกเลิก:
+        // ประเมินครบทุกกิจกรรม = ประเมินครบ / ส่งครบทุกกิจกรรม = ส่งรายงานแล้ว / เริ่มบางกิจกรรม = กำลังกรอก / ยังไม่เริ่ม = ยังไม่รายงาน
+        function mainStatusOf(subs) {
+            const live = subs.filter(x => !x.cancelled);
+            const sent = live.filter(x => x.reportStatus === SUBMITTED).length;
+            let status = 'ยังไม่รายงาน';
+            if (live.length && live.every(x => x.status === 'ประเมินครบ')) status = 'ประเมินครบ';
+            else if (live.length && sent === live.length) status = SUBMITTED;
+            else if (live.some(x => x.reportStatus)) status = 'กำลังกรอก';
+            return { status: status, sent: sent, total: live.length };
+        }
+        function deriveMainStatus() {
+            apProjects.filter(p => p.isMain).forEach(m => Object.assign(m, mainStatusOf(apProjects.filter(x => x.parentId === m.id))));
+        }
+
         function renderProjectsTab(box) {
             if (!apYear) { box.innerHTML = emptyBox('fa-folder-open', 'ยังไม่มีปีการศึกษา', apMeta.isAdmin ? 'ไปที่ "ตั้งค่าปีการศึกษา" เพื่อนำเข้าข้อมูลปี 2568' : ''); return; }
             const all = apMeta.canSeeAll;
-            const active = apProjects.filter(p => !p.cancelled && !p.isMain);   // รายการที่ต้องรายงาน
+            const active = apProjects.filter(p => !p.cancelled && !p.parentId);   // นับเป็นโครงการ: โครงการเดี่ยว + โครงการหลัก (ไม่นับกิจกรรมย่อย)
             let html = '';
             // แถบจัดการโครงการ (งานงบประมาณ ตอนปีเตรียมการ / admin ตอนเปิดปี)
             if (apMeta.canEdit) {
@@ -207,14 +223,11 @@
                 </div>`;
             }
             if (all && apProjects.length) {
-                // นับรายการที่ต้องรายงาน แยกบรรทัดล่างเป็น โครงการ (เดี่ยว) / กิจกรรม (ย่อยของโครงการหลัก)
-                const inStatus = (p, s) => s === '' || p.status === s || (s === 'ส่งรายงานแล้ว' && p.status.indexOf('ประเมินแล้ว') === 0);
-                const tally = s => { const r = active.filter(p => inStatus(p, s)); const sub = r.filter(p => p.parentId).length; return [r.length, r.length - sub, sub]; };
-                const stats = [['รายการที่ต้องรายงาน', '', 'slate'], ['ยังไม่รายงาน', 'ยังไม่รายงาน', 'slate'], ['กำลังกรอก', 'กำลังกรอก', 'amber'],
-                    ['ส่งรายงานแล้ว', 'ส่งรายงานแล้ว', 'blue'], ['ประเมินครบ', 'ประเมินครบ', 'emerald']];
-                html += `<div class="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-4">${stats.map(([label, st, tone]) => { const [n, proj, sub] = tally(st); return `
-                    <div class="bg-white border border-slate-200 rounded-xl p-3 text-center"><div class="text-2xl font-bold text-${tone}-600">${n}</div><div class="text-xs text-gray-500">${label}</div>
-                        <div class="text-[11px] text-gray-400 mt-0.5">โครงการ ${proj} · กิจกรรม ${sub}</div></div>`; }).join('')}</div>`;
+                const inStatus = (p, s) => s === '' || p.status === s || (s === SUBMITTED && p.status.indexOf('ประเมินแล้ว') === 0);
+                const stats = [['โครงการทั้งหมด', '', 'slate'], ['ยังไม่รายงาน', 'ยังไม่รายงาน', 'slate'], ['กำลังกรอก', 'กำลังกรอก', 'amber'],
+                    [SUBMITTED, SUBMITTED, 'blue'], ['ประเมินครบ', 'ประเมินครบ', 'emerald']];
+                html += `<div class="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-4">${stats.map(([label, st, tone]) => `
+                    <div class="bg-white border border-slate-200 rounded-xl p-3 text-center"><div class="text-2xl font-bold text-${tone}-600">${active.filter(p => inStatus(p, st)).length}</div><div class="text-xs text-gray-500">${label}</div></div>`).join('')}</div>`;
                 const groups = [...new Set(apProjects.map(p => p.group).filter(Boolean))];
                 const statuses = [...new Set(apProjects.map(p => p.status))];
                 html += `<div class="flex flex-col sm:flex-row gap-2 mb-4">
@@ -232,8 +245,8 @@
             if (!list) return;
             const all = apMeta.canSeeAll, q = apFilter.q.trim().toLowerCase();
             const showable = p => !p.cancelled || apFilter.showCancelled;
-            const matches = p => !all || ((!apFilter.group || p.group === apFilter.group) && (!apFilter.status || p.status === apFilter.status)
-                && (!q || `${p.id} ${p.name} ${p.owner}`.toLowerCase().indexOf(q) !== -1));
+            const baseMatch = p => !all || ((!apFilter.group || p.group === apFilter.group) && (!q || `${p.id} ${p.name} ${p.owner}`.toLowerCase().indexOf(q) !== -1));
+            const matches = p => baseMatch(p) && (!all || !apFilter.status || p.status === apFilter.status);
             // กิจกรรมย่อยอยู่ในการ์ดโครงการหลัก: ค้น/กรองเจอโครงการหลัก = แสดงทุกกิจกรรม, เจอกิจกรรม = แสดงเฉพาะกิจกรรมที่ตรง
             const items = [], done = {};
             apProjects.forEach(p => {
@@ -245,8 +258,10 @@
                 const main = apProjects.find(x => x.id === mainId && x.isMain) ||
                     { id: mainId, name: p.parentName, budget: p.parentBudget, group: p.group, isMain: true, synthetic: true };
                 const subs = apProjects.filter(x => x.parentId === mainId && showable(x));
-                const mainHit = !main.synthetic && showable(main) && matches(main);
-                const shown = mainHit ? subs : subs.filter(matches);
+                // กรองสถานะ = ใช้สถานะของโครงการหลัก (คิดจากกิจกรรมย่อย)
+                if (all && apFilter.status && main.status !== apFilter.status) return;
+                const mainHit = !main.synthetic && showable(main) && baseMatch(main);
+                const shown = mainHit ? subs : subs.filter(baseMatch);
                 if (mainHit || shown.length) items.push({ p: main, subs: shown, total: subs.length });
             });
             list.innerHTML = '';
@@ -275,8 +290,9 @@
             if (p.cancelled) return cancelledCard(p);
             return wemRowCard({
                 icon: 'fa-solid fa-folder-tree', iconTone: 'blue', title: `${esc(p.id)} ${esc(p.name)}`,
-                meta: [`โครงการหลัก · ${total} กิจกรรมย่อย`, p.group, apMeta.canSeeAll && p.owner ? esc(p.owner) : '', `งบรวม ${money(p.budget)} บาท`].filter(Boolean).join(' · '),
-                status: { text: 'โครงการหลัก', tone: 'info' },
+                meta: [`โครงการหลัก · ${total} กิจกรรมย่อย`, p.sent !== undefined ? `ส่งแล้ว ${p.sent}/${p.total} กิจกรรม` : '', p.group,
+                    apMeta.canSeeAll && p.owner ? esc(p.owner) : '', `งบรวม ${money(p.budget)} บาท`].filter(Boolean).join(' · '),
+                status: p.sent !== undefined ? { text: p.status, tone: AP_PROJECT_TONE[p.status] || 'info' } : { text: 'โครงการหลัก', tone: 'info' },
                 actions: apMeta.canEdit && !p.synthetic ? [{ label: 'จัดการ', icon: 'fa-solid fa-pen-to-square', onclick: `manageProject('${p.id}')`, kind: 'secondary' }] : []
             });
         }
