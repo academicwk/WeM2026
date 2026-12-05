@@ -228,47 +228,82 @@
             const list = document.getElementById('ap-list');
             if (!list) return;
             const all = apMeta.canSeeAll, q = apFilter.q.trim().toLowerCase();
-            const rows = apProjects.filter(p => (!p.cancelled || apFilter.showCancelled) && (!all || ((!apFilter.group || p.group === apFilter.group) && (!apFilter.status || p.status === apFilter.status)
-                && (!q || `${p.id} ${p.name} ${p.owner}`.toLowerCase().indexOf(q) !== -1))));
+            const showable = p => !p.cancelled || apFilter.showCancelled;
+            const matches = p => !all || ((!apFilter.group || p.group === apFilter.group) && (!apFilter.status || p.status === apFilter.status)
+                && (!q || `${p.id} ${p.name} ${p.owner}`.toLowerCase().indexOf(q) !== -1));
+            // กิจกรรมย่อยอยู่ในการ์ดโครงการหลัก: ค้น/กรองเจอโครงการหลัก = แสดงทุกกิจกรรม, เจอกิจกรรม = แสดงเฉพาะกิจกรรมที่ตรง
+            const items = [], done = {};
+            apProjects.forEach(p => {
+                const mainId = p.isMain ? p.id : p.parentId;
+                if (!mainId) { if (showable(p) && matches(p)) items.push({ p: p }); return; }
+                if (done[mainId]) return;
+                done[mainId] = true;
+                // ครูไม่ได้รับแถวโครงการหลัก → สร้างหัวการ์ดจากข้อมูลที่แนบมากับกิจกรรม
+                const main = apProjects.find(x => x.id === mainId && x.isMain) ||
+                    { id: mainId, name: p.parentName, budget: p.parentBudget, group: p.group, isMain: true, synthetic: true };
+                const subs = apProjects.filter(x => x.parentId === mainId && showable(x));
+                const mainHit = !main.synthetic && showable(main) && matches(main);
+                const shown = mainHit ? subs : subs.filter(matches);
+                if (mainHit || shown.length) items.push({ p: main, subs: shown, total: subs.length });
+            });
             list.innerHTML = '';
-            if (!rows.length) {
+            if (!items.length) {
                 list.innerHTML = all ? emptyBox('fa-folder-open', 'ไม่พบโครงการ', apProjects.length ? 'ลองเปลี่ยนตัวกรอง' : 'ยังไม่มีโครงการในปีการศึกษานี้')
                     : emptyBox('fa-folder-open', 'ยังไม่มีข้อมูลโครงการ', `ไม่พบโครงการ/กิจกรรมที่คุณเป็นผู้รับผิดชอบ ในปีการศึกษา ${apYear}`);
                 return;
             }
-            rows.forEach(p => {
-                if (p.cancelled) {
-                    list.appendChild(wemRowCard({
-                        icon: 'fa-solid fa-ban', iconTone: 'slate', title: `${esc(p.id)} ${esc(p.name)}`,
-                        meta: [p.group, p.owner].filter(Boolean).map(esc).join(' · '),
-                        status: { text: 'ยกเลิก', tone: 'danger' },
-                        actions: apMeta.canEdit ? [{ label: 'นำกลับ', icon: 'fa-solid fa-rotate-left', onclick: `cancelProject('${p.id}', false)`, kind: 'secondary' }] : []
-                    }));
-                    return;
-                }
-                if (p.isMain) {
-                    list.appendChild(wemRowCard({
-                        icon: 'fa-solid fa-folder-tree', iconTone: 'blue', title: `${esc(p.id)} ${esc(p.name)}`,
-                        meta: [`โครงการหลัก · ${p.subCount} กิจกรรมย่อย`, p.group, all ? esc(p.owner) : '', `งบรวม ${money(p.budget)} บาท`].filter(Boolean).join(' · '),
-                        status: { text: 'โครงการหลัก', tone: 'info' },
-                        actions: apMeta.canEdit ? [{ label: 'จัดการ', icon: 'fa-solid fa-pen-to-square', onclick: `manageProject('${p.id}')`, kind: 'secondary' }] : []
-                    }));
-                    return;
-                }
-                const tone = AP_PROJECT_TONE[p.status] || (p.status.indexOf('ประเมินแล้ว') === 0 ? 'info' : 'neutral');
-                list.appendChild(wemRowCard({
-                    icon: 'fa-solid fa-clipboard-list', iconTone: 'green',
-                    title: `${p.id} ${p.name || 'ไม่ระบุชื่อโครงการ'}`,
-                    meta: [p.group, all ? p.owner : '', p.parentId ? `ใช้งบรวมของโครงการ ${esc(p.parentId)} ${money(p.parentBudget)} บาท`
-                        : (p.budget ? `งบประมาณ ${Number(p.budget).toLocaleString('th-TH')} บาท` : '')].filter(Boolean).join(' · '),
-                    status: { text: p.status, tone: tone },
-                    actions: [
-                        { label: 'เล่มรายงาน', icon: 'fa-solid fa-file-pdf', href: p.reportUrl || '', kind: 'primary', disabledLabel: 'ยังไม่มีเล่ม' },
-                        { label: 'ผลการประเมิน', icon: 'fa-solid fa-file-pdf', href: p.evalUrl || '', disabledLabel: 'ยังไม่มีผลประเมิน' },
-                        ...reportActions(p),
-                        apMeta.canEdit ? { label: 'จัดการ', icon: 'fa-solid fa-pen-to-square', onclick: `manageProject('${p.id}')`, kind: 'secondary', title: 'แก้ไข / เพิ่มกิจกรรมย่อย / ยกเลิก' } : null
-                    ]
-                }));
+            items.forEach(it => {
+                if (!it.subs) { list.appendChild(projectCard(it.p)); return; }
+                // การ์ดโครงการหลัก: หัว + แถวกิจกรรมย่อยด้านใน
+                const box = document.createElement('div');
+                box.className = 'rounded-2xl border border-blue-200 bg-blue-50/40 p-2 space-y-2';
+                box.appendChild(mainCard(it.p, it.total));
+                const inner = document.createElement('div');
+                inner.className = 'ml-3 sm:ml-8 pl-3 border-l-2 border-blue-200 space-y-2';
+                it.subs.forEach(sp => inner.appendChild(projectCard(sp, true)));
+                if (!it.subs.length) inner.innerHTML = '<p class="text-xs text-gray-400 py-2">ไม่มีกิจกรรมย่อยที่ตรงกับตัวกรอง</p>';
+                box.appendChild(inner);
+                list.appendChild(box);
+            });
+        }
+
+        // หัวการ์ดโครงการหลัก
+        function mainCard(p, total) {
+            if (p.cancelled) return cancelledCard(p);
+            return wemRowCard({
+                icon: 'fa-solid fa-folder-tree', iconTone: 'blue', title: `${esc(p.id)} ${esc(p.name)}`,
+                meta: [`โครงการหลัก · ${total} กิจกรรมย่อย`, p.group, apMeta.canSeeAll && p.owner ? esc(p.owner) : '', `งบรวม ${money(p.budget)} บาท`].filter(Boolean).join(' · '),
+                status: { text: 'โครงการหลัก', tone: 'info' },
+                actions: apMeta.canEdit && !p.synthetic ? [{ label: 'จัดการ', icon: 'fa-solid fa-pen-to-square', onclick: `manageProject('${p.id}')`, kind: 'secondary' }] : []
+            });
+        }
+
+        function cancelledCard(p) {
+            return wemRowCard({
+                icon: 'fa-solid fa-ban', iconTone: 'slate', title: `${esc(p.id)} ${esc(p.name)}`,
+                meta: [p.group, p.owner].filter(Boolean).map(esc).join(' · '),
+                status: { text: 'ยกเลิก', tone: 'danger' },
+                actions: apMeta.canEdit ? [{ label: 'นำกลับ', icon: 'fa-solid fa-rotate-left', onclick: `cancelProject('${p.id}', false)`, kind: 'secondary' }] : []
+            });
+        }
+
+        // การ์ดโครงการ / กิจกรรมย่อย (nested = อยู่ในการ์ดโครงการหลัก ไม่ต้องบอกงบรวมซ้ำ)
+        function projectCard(p, nested) {
+            if (p.cancelled) return cancelledCard(p);
+            const all = apMeta.canSeeAll;
+            const tone = AP_PROJECT_TONE[p.status] || (p.status.indexOf('ประเมินแล้ว') === 0 ? 'info' : 'neutral');
+            return wemRowCard({
+                icon: nested ? 'fa-solid fa-diagram-project' : 'fa-solid fa-clipboard-list', iconTone: 'green',
+                title: `${p.id} ${p.name || 'ไม่ระบุชื่อโครงการ'}`,
+                meta: [nested ? 'กิจกรรมย่อย' : p.group, all ? p.owner : '',
+                    nested ? '' : (p.budget ? `งบประมาณ ${Number(p.budget).toLocaleString('th-TH')} บาท` : '')].filter(Boolean).join(' · '),
+                status: { text: p.status, tone: tone },
+                actions: [
+                    { label: 'เล่มรายงาน', icon: 'fa-solid fa-file-pdf', href: p.reportUrl || '', kind: 'primary', disabledLabel: 'ยังไม่มีเล่ม' },
+                    { label: 'ผลการประเมิน', icon: 'fa-solid fa-file-pdf', href: p.evalUrl || '', disabledLabel: 'ยังไม่มีผลประเมิน' },
+                    ...reportActions(p),
+                    apMeta.canEdit ? { label: 'จัดการ', icon: 'fa-solid fa-pen-to-square', onclick: `manageProject('${p.id}')`, kind: 'secondary', title: 'แก้ไข / เพิ่มกิจกรรมย่อย / ยกเลิก' } : null
+                ]
             });
         }
 
