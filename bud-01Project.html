@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>แผนปฏิบัติการประจำปีการศึกษา | WeM</title>
-    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@500;700;800&family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
@@ -275,11 +275,87 @@
         // ---------- เล่ม PDF ที่ระบบสร้าง (ทดลอง) ----------
         const b64ToBytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
 
-        // รวมเล่มจากหลังบ้าน + ไฟล์แนบ (PDF ต่อหน้า / ภาพวางกลางหน้า A4)
+        // ---------- หน้าปกเต็มหน้า (แบบ C: พื้นสว่าง + เลขปีตัวใหญ่ + คลื่นสีของกลุ่มงาน) ----------
+        const COVER_W = 1240, COVER_H = 1754;   // A4 ที่ 150 dpi
+        // ปรับสี: k < 0 เข้มขึ้น, k > 0 อ่อนลง
+        function shade(hex, k) {
+            const n = parseInt(String(hex).replace('#', ''), 16), c = [n >> 16, (n >> 8) & 255, n & 255];
+            const f = v => Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k);
+            return `rgb(${c.map(f).join(',')})`;
+        }
+        // ตัดบรรทัดภาษาไทยตามคำ (ภาษาไทยไม่มีช่องว่างระหว่างคำ)
+        function thaiWrap(ctx, text, maxW) {
+            const words = (window.Intl && Intl.Segmenter) ? Array.from(new Intl.Segmenter('th', { granularity: 'word' }).segment(text), x => x.segment) : Array.from(text);
+            const lines = [];
+            let line = '';
+            words.forEach(w => {
+                if (line && ctx.measureText(line + w).width > maxW) { lines.push(line.trim()); line = w.trimStart(); }
+                else line += w;
+            });
+            if (line.trim()) lines.push(line.trim());
+            return lines;
+        }
+        const loadImg = src => new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fail; i.src = src; });
+
+        async function drawCover(c) {
+            try { await Promise.all(['800 100px Prompt', '700 60px Prompt', '500 40px Prompt', '400 30px Sarabun', '600 30px Sarabun'].map(f => document.fonts.load(f, 'กขค 2569'))); } catch (e) {}
+            const W = COVER_W, H = COVER_H, M = 110;
+            const cv = document.createElement('canvas');
+            cv.width = W; cv.height = H;
+            const x = cv.getContext('2d');
+            x.fillStyle = '#f8fafc'; x.fillRect(0, 0, W, H);
+            // เลขปี 2 หลักตัวใหญ่ สีอ่อน มุมขวาบน
+            x.fillStyle = c.light; x.font = '800 520px Prompt'; x.textAlign = 'right'; x.textBaseline = 'top';
+            x.fillText(String(c.year).slice(-2), W + 40, 250);
+            // คลื่นสี 2 ชั้นด้านล่าง
+            const poly = (pts, fill) => { x.beginPath(); pts.forEach(([px, py], i) => i ? x.lineTo(px, py) : x.moveTo(px, py)); x.closePath(); x.fillStyle = fill; x.fill(); };
+            const top = H * 0.58, band = H * 0.42;
+            poly([[0, top + band * 0.22], [W, top], [W, H], [0, H]], c.color);
+            poly([[0, top + band * 0.70], [W, top + band * 0.40], [W, H], [0, H]], shade(c.color, -0.25));
+            // ตราโรงเรียน
+            if (c.logo) { try { const img = await loadImg(c.logo); const k = 190 / Math.max(img.width, img.height); x.drawImage(img, M, M, img.width * k, img.height * k); } catch (e) {} }
+            // ป้ายรหัสโครงการ มุมขวาบน
+            x.textAlign = 'left'; x.textBaseline = 'middle'; x.font = '500 34px Prompt';
+            const pw = x.measureText(c.id).width + 56, py = M + 95, px = W - M - pw;
+            x.beginPath(); x.moveTo(px + 30, py - 30); x.arcTo(px + pw, py - 30, px + pw, py + 30, 30); x.arcTo(px + pw, py + 30, px, py + 30, 30);
+            x.arcTo(px, py + 30, px, py - 30, 30); x.arcTo(px, py - 30, px + pw, py - 30, 30); x.closePath();
+            x.fillStyle = c.light; x.fill(); x.fillStyle = c.color; x.fillText(c.id, px + 28, py + 2);
+            // ชื่อเล่ม + ชื่อโครงการ
+            x.textBaseline = 'alphabetic';
+            let size = 76;
+            x.font = `700 ${size}px Prompt`;
+            let lines = thaiWrap(x, c.name, W - 2 * M);
+            if (lines.length > 3) { size = 62; x.font = `700 ${size}px Prompt`; lines = thaiWrap(x, c.name, W - 2 * M).slice(0, 5); }
+            // ชื่อยาวหลายบรรทัด → เลื่อนทั้งก้อนขึ้น ไม่ให้ชื่อผู้รับผิดชอบลงไปทับคลื่นสี
+            let y = Math.max(430, 600 - Math.max(0, lines.length - 2) * size * 1.32);
+            x.fillStyle = c.color; x.font = '500 38px Prompt';
+            x.fillText(`รายงานผลการดำเนินงานโครงการ · ${c.year}`, M, y);
+            x.font = `700 ${size}px Prompt`;
+            x.fillStyle = '#0f172a';
+            y += 36;
+            lines.forEach(l => { y += size * 1.32; x.fillText(l, M, y); });
+            y += 48; x.fillStyle = c.color; x.fillRect(M, y, 90, 10);
+            // ผู้รับผิดชอบ
+            y += 86; x.fillStyle = '#0f172a'; x.font = '600 42px Sarabun'; x.fillText(c.owner, M, y);
+            y += 52; x.fillStyle = '#64748b'; x.font = '400 34px Sarabun'; x.fillText('ผู้รับผิดชอบโครงการ', M, y);
+            // กลุ่มงาน / โรงเรียน / สังกัด บนคลื่นสี
+            x.fillStyle = '#ffffff';
+            x.font = '500 46px Prompt'; x.fillText(c.group, M, H - M - 100);
+            x.font = '400 36px Sarabun'; x.fillText(c.school, M, H - M - 48); x.fillText(c.affiliation, M, H - M + 2);
+            return cv.toDataURL('image/jpeg', 0.92);
+        }
+
+        // รวมเล่มจากหลังบ้าน + หน้าปก + ไฟล์แนบ (PDF ต่อหน้า / ภาพวางกลางหน้า A4)
         async function mergeBook(res) {
             const { PDFDocument } = PDFLib;
             const book = await PDFDocument.load(b64ToBytes(res.base64));
             const skipped = (res.skipped || []).slice();
+            if (res.cover) {
+                try {
+                    const jpg = await book.embedJpg(b64ToBytes((await drawCover(res.cover)).split(',')[1]));
+                    book.insertPage(0, [595.28, 841.89]).drawImage(jpg, { x: 0, y: 0, width: 595.28, height: 841.89 });
+                } catch (e) { skipped.push('หน้าปก'); }
+            }
             for (const a of (res.attachments || [])) {
                 try {
                     const bytes = b64ToBytes(a.base64);

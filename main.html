@@ -363,6 +363,26 @@
             `;
             container.appendChild(bgDiv);
 
+            // 1.2 ตราโรงเรียน (ใช้กับปกเล่มรายงานโครงการ และงานอื่นที่ต้องใช้ตรา)
+            const logoUrl = savedSettings['schoolLogo'] || SCHOOL_LOGO_DEFAULT;
+            const logoDiv = document.createElement('div');
+            logoDiv.className = 'mb-6 p-4 bg-slate-50 rounded-xl border border-slate-200 shadow-sm';
+            logoDiv.innerHTML = `
+                <label class="block text-sm font-bold text-navy-900 mb-2"><i class="fa-solid fa-shield-halved text-amber-600 mr-2"></i>ตราโรงเรียน</label>
+                <div class="flex flex-col sm:flex-row gap-3 sm:items-center">
+                    <img src="${logoUrl}" alt="ตราโรงเรียนปัจจุบัน" class="w-28 h-28 object-contain rounded-lg border border-slate-300 bg-white p-1">
+                    <div class="flex flex-col gap-2 flex-1">
+                        <p class="text-xs text-gray-500">${savedSettings['schoolLogo'] ? 'ใช้ตราที่ตั้งไว้' : 'ใช้ตราเดิมของระบบ'} · ใช้บนปกเล่มรายงานโครงการ · แนะนำ PNG พื้นใส ระบบย่อให้ไม่เกิน 800 px</p>
+                        <input type="file" id="school-logo-input" accept="image/png,image/jpeg" class="hidden" onchange="uploadSchoolLogo(this)">
+                        <div class="flex gap-2">
+                            <button onclick="document.getElementById('school-logo-input').click()" class="bg-amber-500 hover:bg-amber-600 text-white px-4 py-2 rounded-lg text-sm font-bold shadow-sm transition-colors"><i class="fa-solid fa-upload mr-1"></i>เลือกภาพใหม่</button>
+                            ${savedSettings['schoolLogo'] ? '<button onclick="resetSchoolLogo()" class="bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 px-4 py-2 rounded-lg text-sm font-bold transition-colors"><i class="fa-solid fa-rotate-left mr-1"></i>กลับไปใช้ตราเดิม</button>' : ''}
+                        </div>
+                    </div>
+                </div>
+            `;
+            container.appendChild(logoDiv);
+
 // 2. ตั้งค่าหัวหน้าสายชั้น (รวบอนุบาล และตัดบุคลากรทางการศึกษาออก)
             let rawGrades = allUsersList.map(u => {
                 if (!u.Room || u.Room === "-") return null;
@@ -498,6 +518,53 @@
                 if (!r.isConfirmed) return;
                 showLoading('กำลังบันทึก...');
                 saveLoginBackgroundSetting('').then(() => { alertSuccess('กลับไปใช้ภาพเดิมแล้ว'); openSettingsModal(); })
+                    .catch(err => Swal.fire('ผิดพลาด', err.message, 'error'));
+            });
+        }
+
+        // ---------- ตราโรงเรียน (ค่า schoolLogo ในชีต Settings) ----------
+        const SCHOOL_LOGO_DEFAULT = 'https://drive.google.com/thumbnail?id=1FegkyIt6MAFgQhd62G2YJoRwvaGa9OCB&sz=w300';
+        const SCHOOL_LOGO_MAX_PX = 800;
+
+        function saveSchoolLogoSetting(url) {
+            return wemApi({ action: 'saveSetting', menuId: 'schoolLogo', isEnabled: url }).then(res => {
+                if (res.status !== 'success') throw new Error(res.message || 'บันทึกไม่สำเร็จ');
+                const saved = JSON.parse(localStorage.getItem('wem_sys_settings')) || {};
+                saved['schoolLogo'] = url;
+                localStorage.setItem('wem_sys_settings', JSON.stringify(saved));
+            });
+        }
+
+        async function uploadSchoolLogo(input) {
+            const file = input.files[0];
+            input.value = '';
+            if (!file) return;
+            if (!/^image\/(jpeg|png)$/.test(file.type)) { Swal.fire('ไฟล์ไม่ถูกต้อง', 'กรุณาเลือกภาพ PNG หรือ JPG', 'warning'); return; }
+            showLoading('กำลังอัปโหลดตราโรงเรียน...');
+            try {
+                // ย่อให้ด้านยาวไม่เกิน 800 px; PNG คงพื้นใสไว้
+                const bmp = await createImageBitmap(file);
+                const scale = Math.min(1, SCHOOL_LOGO_MAX_PX / Math.max(bmp.width, bmp.height));
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.round(bmp.width * scale); canvas.height = Math.round(bmp.height * scale);
+                canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
+                const png = file.type === 'image/png';
+                const dataUrl = png ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', 0.92);
+                const res = await wemApi({ action: 'uploadSchoolLogo', base64: dataUrl });
+                if (res.status !== 'success') throw new Error(res.message || 'อัปโหลดไม่สำเร็จ');
+                await saveSchoolLogoSetting(res.imageUrl);
+                alertSuccess('เปลี่ยนตราโรงเรียนแล้ว');
+                openSettingsModal();
+            } catch (err) {
+                Swal.fire('ผิดพลาด', err.message || 'อัปโหลดภาพไม่สำเร็จ', 'error');
+            }
+        }
+
+        function resetSchoolLogo() {
+            Swal.fire({ title: 'กลับไปใช้ตราเดิม?', text: 'ปกเล่มรายงานจะกลับไปใช้ตราเดิมของระบบ', icon: 'question', showCancelButton: true, confirmButtonText: 'ยืนยัน', cancelButtonText: 'ยกเลิก' }).then(r => {
+                if (!r.isConfirmed) return;
+                showLoading('กำลังบันทึก...');
+                saveSchoolLogoSetting('').then(() => { alertSuccess('กลับไปใช้ตราเดิมแล้ว'); openSettingsModal(); })
                     .catch(err => Swal.fire('ผิดพลาด', err.message, 'error'));
             });
         }

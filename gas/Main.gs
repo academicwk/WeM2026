@@ -55,6 +55,7 @@ function buildRoutes_() { return {
   deleteUser:           { auth: 'admin',    fn: handleDeleteUser },
   uploadImage:          { auth: 'admin',    fn: handleUploadImage },
   uploadBackground:     { auth: 'admin',    fn: (data) => handleUploadBackground(data) },
+  uploadSchoolLogo:     { auth: 'admin',    fn: (data) => handleUploadSchoolLogo(data) },
 
   // ตั้งค่าระบบ
   getSettings:          { auth: 'user',     fn: (data, ss) => handleGetSettings(ss) },
