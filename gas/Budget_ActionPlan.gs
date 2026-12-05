@@ -619,3 +619,182 @@ function importApLegacy_(ss, session) {
 
   return { status: 'success', message: `นำเข้าโครงการ ${projRows.length} รายการ, ผลประเมิน ${evalRows.length} รายการ`, projects: projRows.length, evaluations: evalRows.length };
 }
+
+// ==========================================
+// บันทึกผลการดำเนินงาน (ครูผู้รับผิดชอบ)
+// ------------------------------------------
+// - บันทึกได้เมื่อปี "เปิด" โดยผู้รับผิดชอบ (หรือ admin) โครงการหลักไม่ต้องบันทึก
+// - รายละเอียดโครงการ (ระยะเวลา … Action) เก็บในคอลัมน์ 11–22 ของ AP_Projects (ที่เดียวกับปี 2568)
+// - ผลการดำเนินงานเก็บเป็น JSON ใน AP_Reports (รูปแบบเดียวกับปี 2568 → เล่มรายงานอ่านได้ทันที)
+// - บันทึกร่าง = "กำลังกรอก", ส่งรายงาน = "ส่งรายงานแล้ว" (ล็อก) → งานงบประมาณคืนให้แก้ได้ถ้ายังไม่มีผลประเมิน
+// - ภาพ/ไฟล์แนบเก็บในโฟลเดอร์ WeM_APReports (ทุกคนที่มีลิงก์ดูได้) เล่มฉบับรวมไฟล์แนบเก็บใน WeM_APBooks
+// ==========================================
+const AP_REPORT_FOLDER = 'WeM_APReports';
+const AP_MAX_IMAGES = 6;
+const AP_DETAIL_KEYS = ['startMonth', 'startYear', 'endMonth', 'endYear', 'rationale', 'objectives',
+  'goalsQuant', 'goalsQual', 'plan', 'do', 'check', 'action'];   // = คอลัมน์ 11–22
+
+// ข้อมูลที่ต้องใช้ตรวจสิทธิ์และแสดงฟอร์มของรายการหนึ่ง
+function apReportCtx_(ss, session, id) {
+  id = apClean_(id);
+  const all = apRows_(ss, 'AP_Projects');
+  const p = all.find(r => String(r[0]) === id);
+  if (!p) return { error: 'ไม่พบโครงการ' };
+  const year = Number(p[1]);
+  const yearRows = all.filter(r => Number(r[1]) === year);
+  const mains = apMainMap_(yearRows);
+  if (mains[id]) return { error: `${id} เป็นโครงการหลัก ให้บันทึกผลที่กิจกรรมย่อยแต่ละรายการ` };
+  const isOwner = apClean_(p[4]) === apClean_(session.name);
+  if (!isOwner && !apCanSeeAll_(ss, session)) return { error: 'ไม่มีสิทธิ์ดูโครงการนี้' };
+  const repSheet = apSheet_(ss, 'AP_Reports');
+  const rep = findRow_(repSheet, r => String(r[0]) === id && Number(r[1]) === year);
+  const status = rep ? (rep.values[5] || '') : '';
+  const evaluated = apRows_(ss, 'AP_Evaluations').some(r => String(r[0]) === id && Number(r[1]) === year);
+  const open = apYearStatus_(ss, year) === AP_STATUS.OPEN;
+  const cancelled = String(p[26] || '').trim() === AP_CANCELLED;
+  const canEdit = open && !cancelled && status !== AP_REPORT_STATUS.SUBMITTED && (isOwner || hasRole_(session, 'admin'));
+  return { id: id, p: p, year: year, yearRows: yearRows, mains: mains, rep: rep, repSheet: repSheet, status: status,
+    evaluated: evaluated, open: open, canEdit: canEdit, isOwner: isOwner };
+}
+
+const apParseReport_ = s => { try { return JSON.parse(s || '{}') || {}; } catch (e) { return {}; } };
+const apNumOrBlank_ = v => { const s = String(v == null ? '' : v).replace(/[,\s]|บาท/g, ''); return s === '' || isNaN(Number(s)) ? '' : Number(s); };
+
+// ยอดใช้จริงรวมของรายงาน
+const apUsedSum_ = report => (report.budgetByYear || []).reduce((s, b) => s + (Number(apNumOrBlank_(b.used)) || 0), 0);
+
+// เปิดฟอร์ม: ข้อมูลโครงการ + รายงาน + บริบทงบ (กิจกรรมย่อย: งบรวมของโครงการหลัก และยอดที่กิจกรรมอื่นใช้)
+function handleGetApReport(data, ss, session) {
+  const c = apReportCtx_(ss, session, data.id);
+  if (c.error) return { status: 'error', message: c.error };
+  const p = c.p, base = apBaseId_(c.id);
+  const detail = {};
+  AP_DETAIL_KEYS.forEach((k, i) => { detail[k] = p[10 + i] === undefined ? '' : p[10 + i]; });
+  let shared = null;
+  if (base !== c.id && c.mains[base]) {
+    const subs = c.yearRows.filter(r => String(r[0]).indexOf(base + '.') === 0 && String(r[0]) !== c.id && String(r[26] || '').trim() !== AP_CANCELLED);
+    const reps = {};
+    apRows_(ss, 'AP_Reports').filter(r => Number(r[1]) === c.year).forEach(r => { reps[String(r[0])] = r; });
+    shared = { mainId: base, mainName: c.mains[base].name, total: Number(apNumOrBlank_(c.mains[base].budget)) || 0,
+      others: subs.map(r => ({ id: String(r[0]), owner: r[4], used: reps[String(r[0])] ? apUsedSum_(apParseReport_(reps[String(r[0])][2])) : 0 })) };
+  }
+  return {
+    status: 'success',
+    project: { id: c.id, year: c.year, group: p[2], name: p[3], owner: p[4], ownerPos: p[5], strategy: p[6], tactic: p[7], budget: p[22] },
+    detail: detail, report: c.rep ? apParseReport_(c.rep.values[2]) : {}, reportStatus: c.status,
+    bookUrl: c.rep ? (c.rep.values[3] || '') : '', shared: shared, fiscalYears: [c.year, c.year + 1],
+    canEdit: c.canEdit, canReturn: hasRole_(session, 'budget') && c.open && c.status === AP_REPORT_STATUS.SUBMITTED && !c.evaluated,
+    yearOpen: c.open, maxImages: AP_MAX_IMAGES
+  };
+}
+
+// ทำความสะอาดข้อมูลรายงานจากฟอร์ม (เก็บเฉพาะช่องที่รู้จัก)
+function apCleanReport_(r, fiscalYears) {
+  const t = v => String(v == null ? '' : v).replace(/\r\n?/g, '\n').trim();
+  const pair = o => ({ quantitative: t((o || {}).quantitative), qualitative: t((o || {}).qualitative) });
+  const crit = r.criteria || {}, att = r.attachments || {};
+  const budgets = fiscalYears.map(fy => {
+    const b = (r.budgetByYear || []).find(x => Number(x.fiscalYear) === fy) || {};
+    const planned = apNumOrBlank_(b.planned), used = apNumOrBlank_(b.used);
+    return { fiscalYear: fy, planned: planned, used: used,
+      remaining: planned === '' && used === '' ? '' : (Number(planned) || 0) - (Number(used) || 0) };
+  });
+  const url = v => /^https:\/\/(drive|docs)\.google\.com\//.test(t(v)) ? t(v) : '';
+  return {
+    budgetByYear: budgets, tools: pair(r.tools), analysis: pair(r.analysis),
+    criteria: { quantPass: t(crit.quantPass), quantFail: t(crit.quantFail), qualPass: t(crit.qualPass), qualFail: t(crit.qualFail) },
+    outputs: pair(r.outputs), problems: t(r.problems), suggestions: t(r.suggestions),
+    images: (r.images || []).map(url).filter(String).slice(0, AP_MAX_IMAGES),
+    attachments: { project: url(att.project), order: url(att.order), others: url(att.others) }
+  };
+}
+
+// บันทึก (ใช้ทั้งบันทึกร่างและส่งรายงาน)
+function apSaveReport_(ss, session, data, submit) {
+  const c = apReportCtx_(ss, session, data.id);
+  if (c.error) return { status: 'error', message: c.error };
+  if (!c.canEdit) {
+    if (!c.open) return { status: 'error', message: 'ปีการศึกษานี้ยังไม่เปิดให้บันทึกผล' };
+    if (c.status === AP_REPORT_STATUS.SUBMITTED) return { status: 'error', message: 'ส่งรายงานแล้ว ถ้าต้องแก้ไขให้ติดต่องานงบประมาณเพื่อคืนให้แก้' };
+    return { status: 'error', message: 'บันทึกได้เฉพาะผู้รับผิดชอบโครงการ' };
+  }
+  const detailIn = data.detail || {};
+  const detail = AP_DETAIL_KEYS.map(k => String(detailIn[k] == null ? '' : detailIn[k]).replace(/\r\n?/g, '\n').trim());
+  const report = apCleanReport_(data.report || {}, [c.year, c.year + 1]);
+
+  if (submit) {
+    const miss = [];
+    const d = k => detail[AP_DETAIL_KEYS.indexOf(k)];
+    if (!d('startMonth') || !d('endMonth')) miss.push('ระยะเวลาดำเนินงาน');
+    if (!d('rationale')) miss.push('หลักการและเหตุผล');
+    if (!d('objectives')) miss.push('วัตถุประสงค์');
+    if (!d('goalsQuant') && !d('goalsQual')) miss.push('เป้าหมาย');
+    if (!report.outputs.quantitative && !report.outputs.qualitative) miss.push('ผลการดำเนินงาน (ผลผลิต)');
+    if (miss.length) return { status: 'error', message: 'กรุณากรอกให้ครบก่อนส่ง: ' + miss.join(', ') };
+  }
+
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) return { status: 'error', message: 'มีการบันทึกอยู่ กรุณาลองใหม่' };
+  try {
+    const projSheet = apProjectsSheet_(ss);
+    const row = apProjectRowMap_(projSheet, c.year)[c.id];
+    projSheet.getRange(row, 11, 1, AP_DETAIL_KEYS.length).setValues([detail]);
+    const now = new Date().toISOString();
+    const status = submit ? AP_REPORT_STATUS.SUBMITTED : AP_REPORT_STATUS.DRAFT;
+    const rep = findRow_(c.repSheet, r => String(r[0]) === c.id && Number(r[1]) === c.year);
+    if (rep) {
+      c.repSheet.getRange(rep.row, 3).setValue(JSON.stringify(report));
+      c.repSheet.getRange(rep.row, 6, 1, 4).setValues([[status, submit ? now : (rep.values[6] || ''), session.name, now]]);
+    } else {
+      c.repSheet.appendRow([c.id, c.year, JSON.stringify(report), '', '', status, submit ? now : '', session.name, now]);
+    }
+    return { status: 'success', message: submit ? 'ส่งรายงานแล้ว' : 'บันทึกร่างแล้ว', reportStatus: status };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleSaveApReport(data, ss, session) { return apSaveReport_(ss, session, data, false); }
+function handleSubmitApReport(data, ss, session) { return apSaveReport_(ss, session, data, true); }
+
+// อัปโหลดภาพ/ไฟล์แนบทีละไฟล์ → คืนลิงก์ (หน้าเว็บนำลิงก์ไปใส่ในรายงานแล้วบันทึก)
+// kind: image | project | order | others
+function handleUploadApReportFile(data, ss, session) {
+  const c = apReportCtx_(ss, session, data.id);
+  if (c.error) return { status: 'error', message: c.error };
+  if (!c.canEdit) return { status: 'error', message: 'แก้ไขรายงานนี้ไม่ได้' };
+  const kinds = { image: 'ภาพ', project: 'สำเนาโครงการ', order: 'สำเนาคำสั่ง', others: 'เอกสารอื่น' };
+  if (!kinds[data.kind] || !data.base64) return { status: 'error', message: 'ข้อมูลไฟล์ไม่ถูกต้อง' };
+  const mime = data.kind === 'image' ? 'image/jpeg' : 'application/pdf';
+  const stamp = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyyMMdd_HHmmss');
+  const file = saveBase64File_(getFolder_(AP_REPORT_FOLDER), data.base64, mime,
+    `${c.id}_${kinds[data.kind]}_${stamp}.${data.kind === 'image' ? 'jpg' : 'pdf'}`);
+  return { status: 'success', url: fileViewUrl_(file.getId()), id: file.getId() };
+}
+
+// คืนรายงานให้แก้ (งานงบประมาณ) — เฉพาะที่ส่งแล้วและยังไม่มีผลประเมิน
+function handleReturnApReport(data, ss, session) {
+  const c = apReportCtx_(ss, session, data.id);
+  if (c.error) return { status: 'error', message: c.error };
+  if (!c.open) return { status: 'error', message: 'คืนให้แก้ได้เฉพาะปีการศึกษาที่เปิดอยู่' };
+  if (c.status !== AP_REPORT_STATUS.SUBMITTED) return { status: 'error', message: 'รายงานนี้ยังไม่ได้ส่ง' };
+  if (c.evaluated) return { status: 'error', message: 'กรรมการประเมินแล้ว คืนให้แก้ไม่ได้' };
+  c.repSheet.getRange(c.rep.row, 6).setValue(AP_REPORT_STATUS.DRAFT);
+  c.repSheet.getRange(c.rep.row, 8, 1, 2).setValues([[session.name, new Date().toISOString()]]);
+  return { status: 'success', message: `คืน ${c.id} ให้ผู้รับผิดชอบแก้ไขแล้ว` };
+}
+
+// เก็บเล่มรายงานฉบับรวมไฟล์แนบ (หน้าเว็บรวมด้วย pdf-lib แล้วส่งมา) → ลิงก์ในคอลัมน์ "ไฟล์เล่มรายงาน"
+function handleSaveApReportBook(data, ss, session) {
+  const c = apReportCtx_(ss, session, data.id);
+  if (c.error) return { status: 'error', message: c.error };
+  if (!c.open) return { status: 'error', message: 'เก็บเล่มได้เฉพาะปีการศึกษาที่เปิดอยู่' };
+  if (c.status !== AP_REPORT_STATUS.SUBMITTED) return { status: 'error', message: 'ต้องส่งรายงานก่อนจึงจะเก็บเล่มได้' };
+  if (!c.isOwner && !hasRole_(session, 'budget')) return { status: 'error', message: 'ไม่มีสิทธิ์' };
+  if (!data.base64) return { status: 'error', message: 'ไม่มีไฟล์เล่ม' };
+  const stamp = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyyMMdd_HHmm');
+  const file = saveBase64File_(getFolder_(AP_BOOK_FOLDER), data.base64, MimeType.PDF, `เล่มรายงาน_${c.id}_${stamp}.pdf`);
+  const url = fileViewUrl_(file.getId());
+  c.repSheet.getRange(c.rep.row, 4).setValue(url);
+  return { status: 'success', url: url };
+}
