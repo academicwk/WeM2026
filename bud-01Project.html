@@ -299,7 +299,8 @@
 
         async function drawCover(c) {
             try { await Promise.all(['800 100px Prompt', '700 60px Prompt', '500 40px Prompt', '400 30px Sarabun', '600 30px Sarabun'].map(f => document.fonts.load(f, 'กขค 2569'))); } catch (e) {}
-            const W = COVER_W, H = COVER_H, M = 110;
+            // M = ขอบ, L = ขอบซ้าย + ระยะเย็บ 1.5 ซม. (150 dpi: 1 มม. ≈ 5.9 px)
+            const W = COVER_W, H = COVER_H, M = 110, L = M + Math.round(15 * W / 210);
             const cv = document.createElement('canvas');
             cv.width = W; cv.height = H;
             const x = cv.getContext('2d');
@@ -313,7 +314,7 @@
             poly([[0, top + band * 0.22], [W, top], [W, H], [0, H]], c.color);
             poly([[0, top + band * 0.70], [W, top + band * 0.40], [W, H], [0, H]], shade(c.color, -0.25));
             // ตราโรงเรียน
-            if (c.logo) { try { const img = await loadImg(c.logo); const k = 190 / Math.max(img.width, img.height); x.drawImage(img, M, M, img.width * k, img.height * k); } catch (e) {} }
+            if (c.logo) { try { const img = await loadImg(c.logo); const k = 190 / Math.max(img.width, img.height); x.drawImage(img, L, M, img.width * k, img.height * k); } catch (e) {} }
             // ป้ายรหัสโครงการ มุมขวาบน
             x.textAlign = 'left'; x.textBaseline = 'middle'; x.font = '500 34px Prompt';
             const pw = x.measureText(c.id).width + 56, py = M + 95, px = W - M - pw;
@@ -322,26 +323,30 @@
             x.fillStyle = c.light; x.fill(); x.fillStyle = c.color; x.fillText(c.id, px + 28, py + 2);
             // ชื่อเล่ม + ชื่อโครงการ
             x.textBaseline = 'alphabetic';
+            const TW = W - L - M;   // ความกว้างข้อความ
+            x.font = '500 38px Prompt';
+            // ข้อความด้านบน 2 บรรทัด ตัดที่วลี (ถ้ายาวเกินความกว้าง ตัดตามคำต่อ)
+            const head = [].concat(...['รายงานผลการดำเนินงานโครงการ', `ตามแผนปฏิบัติการประจำปีการศึกษา ${c.year}`].map(t => thaiWrap(x, t, TW)));
             let size = 76;
             x.font = `700 ${size}px Prompt`;
-            let lines = thaiWrap(x, c.name, W - 2 * M);
-            if (lines.length > 3) { size = 62; x.font = `700 ${size}px Prompt`; lines = thaiWrap(x, c.name, W - 2 * M).slice(0, 5); }
-            // ชื่อยาวหลายบรรทัด → เลื่อนทั้งก้อนขึ้น ไม่ให้ชื่อผู้รับผิดชอบลงไปทับคลื่นสี
-            let y = Math.max(430, 600 - Math.max(0, lines.length - 2) * size * 1.32);
+            let lines = thaiWrap(x, c.name, TW);
+            if (lines.length > 3) { size = 62; x.font = `700 ${size}px Prompt`; lines = thaiWrap(x, c.name, TW).slice(0, 5); }
+            // ข้อความยาวหลายบรรทัด → เลื่อนทั้งก้อนขึ้น ไม่ให้ชื่อผู้รับผิดชอบลงไปทับคลื่นสี
+            let y = Math.max(400, 600 - Math.max(0, lines.length - 2) * size * 1.32 - (head.length - 1) * 50);
             x.fillStyle = c.color; x.font = '500 38px Prompt';
-            x.fillText(`รายงานผลการดำเนินงานโครงการ · ${c.year}`, M, y);
+            head.forEach((h, i) => { if (i) y += 50; x.fillText(h, L, y); });
             x.font = `700 ${size}px Prompt`;
             x.fillStyle = '#0f172a';
             y += 36;
-            lines.forEach(l => { y += size * 1.32; x.fillText(l, M, y); });
-            y += 48; x.fillStyle = c.color; x.fillRect(M, y, 90, 10);
+            lines.forEach(l => { y += size * 1.32; x.fillText(l, L, y); });
+            y += 48; x.fillStyle = c.color; x.fillRect(L, y, 90, 10);
             // ผู้รับผิดชอบ
-            y += 86; x.fillStyle = '#0f172a'; x.font = '600 42px Sarabun'; x.fillText(c.owner, M, y);
-            y += 52; x.fillStyle = '#64748b'; x.font = '400 34px Sarabun'; x.fillText('ผู้รับผิดชอบโครงการ', M, y);
+            y += 86; x.fillStyle = '#0f172a'; x.font = '600 42px Sarabun'; x.fillText(c.owner, L, y);
+            y += 52; x.fillStyle = '#64748b'; x.font = '400 34px Sarabun'; x.fillText('ผู้รับผิดชอบโครงการ', L, y);
             // กลุ่มงาน / โรงเรียน / สังกัด บนคลื่นสี
             x.fillStyle = '#ffffff';
-            x.font = '500 46px Prompt'; x.fillText(c.group, M, H - M - 100);
-            x.font = '400 36px Sarabun'; x.fillText(c.school, M, H - M - 48); x.fillText(c.affiliation, M, H - M + 2);
+            x.font = '500 46px Prompt'; x.fillText(c.group, L, H - M - 100);
+            x.font = '400 36px Sarabun'; x.fillText(c.school, L, H - M - 48); x.fillText(c.affiliation, L, H - M + 2);
             return cv.toDataURL('image/jpeg', 0.92);
         }
 
