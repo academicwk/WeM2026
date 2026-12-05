@@ -265,8 +265,6 @@
                     actions: [
                         { label: 'เล่มรายงาน', icon: 'fa-solid fa-file-pdf', href: p.reportUrl || '', kind: 'primary', disabledLabel: 'ยังไม่มีเล่ม' },
                         { label: 'ผลการประเมิน', icon: 'fa-solid fa-file-pdf', href: p.evalUrl || '', disabledLabel: 'ยังไม่มีผลประเมิน' },
-                        { label: 'เล่มรายงาน (ตัวอย่าง)', icon: 'fa-solid fa-book', onclick: `buildBook('${p.id}', 'report')`, title: 'สร้างเล่มรายงานแบบใหม่ด้วยระบบ' },
-                        p.status.indexOf('ประเมิน') === 0 ? { label: 'แบบประเมิน (ตัวอย่าง)', icon: 'fa-solid fa-table-list', onclick: `buildBook('${p.id}', 'eval')`, title: 'สร้างแบบประเมินแบบใหม่ด้วยระบบ' } : null,
                         apMeta.canEdit ? { label: 'จัดการ', icon: 'fa-solid fa-pen-to-square', onclick: `manageProject('${p.id}')`, kind: 'secondary', title: 'แก้ไข / เพิ่มกิจกรรมย่อย / ยกเลิก' } : null
                     ]
                 }));
