@@ -626,7 +626,7 @@ function importApLegacy_(ss, session) {
 // - บันทึกได้เมื่อปี "เปิด" โดยผู้รับผิดชอบ (หรือ admin) โครงการหลักไม่ต้องบันทึก
 // - รายละเอียดโครงการ (ระยะเวลา … Action) เก็บในคอลัมน์ 11–22 ของ AP_Projects (ที่เดียวกับปี 2568)
 // - ผลการดำเนินงานเก็บเป็น JSON ใน AP_Reports (รูปแบบเดียวกับปี 2568 → เล่มรายงานอ่านได้ทันที)
-// - บันทึกร่าง = "กำลังกรอก", ส่งรายงาน = "ส่งรายงานแล้ว" (ล็อก) → งานงบประมาณคืนให้แก้ได้ถ้ายังไม่มีผลประเมิน
+// - บันทึกร่าง = "กำลังกรอก", ส่งรายงาน = "ส่งรายงานแล้ว" → ผู้รับผิดชอบแก้ไขเองได้จนกว่ากรรมการจะเริ่มประเมิน
 // - ภาพ/ไฟล์แนบเก็บในโฟลเดอร์ WeM_APReports (ทุกคนที่มีลิงก์ดูได้) เล่มฉบับรวมไฟล์แนบเก็บใน WeM_APBooks
 // ==========================================
 const AP_REPORT_FOLDER = 'WeM_APReports';
@@ -652,7 +652,7 @@ function apReportCtx_(ss, session, id) {
   const evaluated = apRows_(ss, 'AP_Evaluations').some(r => String(r[0]) === id && Number(r[1]) === year);
   const open = apYearStatus_(ss, year) === AP_STATUS.OPEN;
   const cancelled = String(p[26] || '').trim() === AP_CANCELLED;
-  const canEdit = open && !cancelled && status !== AP_REPORT_STATUS.SUBMITTED && (isOwner || hasRole_(session, 'admin'));
+  const canEdit = open && !cancelled && !evaluated && (isOwner || hasRole_(session, 'admin'));
   return { id: id, p: p, year: year, yearRows: yearRows, mains: mains, rep: rep, repSheet: repSheet, status: status,
     evaluated: evaluated, open: open, canEdit: canEdit, isOwner: isOwner };
 }
@@ -683,7 +683,7 @@ function handleGetApReport(data, ss, session) {
     project: { id: c.id, year: c.year, group: p[2], name: p[3], owner: p[4], ownerPos: p[5], strategy: p[6], tactic: p[7], budget: p[22] },
     detail: detail, report: c.rep ? apParseReport_(c.rep.values[2]) : {}, reportStatus: c.status,
     bookUrl: c.rep ? (c.rep.values[3] || '') : '', shared: shared, fiscalYears: [c.year, c.year + 1],
-    canEdit: c.canEdit, canReturn: hasRole_(session, 'budget') && c.open && c.status === AP_REPORT_STATUS.SUBMITTED && !c.evaluated,
+    canEdit: c.canEdit, evaluated: c.evaluated,
     yearOpen: c.open, maxImages: AP_MAX_IMAGES
   };
 }
@@ -715,7 +715,7 @@ function apSaveReport_(ss, session, data, submit) {
   if (c.error) return { status: 'error', message: c.error };
   if (!c.canEdit) {
     if (!c.open) return { status: 'error', message: 'ปีการศึกษานี้ยังไม่เปิดให้บันทึกผล' };
-    if (c.status === AP_REPORT_STATUS.SUBMITTED) return { status: 'error', message: 'ส่งรายงานแล้ว ถ้าต้องแก้ไขให้ติดต่องานงบประมาณเพื่อคืนให้แก้' };
+    if (c.evaluated) return { status: 'error', message: 'กรรมการเริ่มประเมินแล้ว แก้ไขรายงานไม่ได้' };
     return { status: 'error', message: 'บันทึกได้เฉพาะผู้รับผิดชอบโครงการ' };
   }
   const detailIn = data.detail || {};
@@ -770,18 +770,6 @@ function handleUploadApReportFile(data, ss, session) {
   const file = saveBase64File_(getFolder_(AP_REPORT_FOLDER), data.base64, mime,
     `${c.id}_${kinds[data.kind]}_${stamp}.${data.kind === 'image' ? 'jpg' : 'pdf'}`);
   return { status: 'success', url: fileViewUrl_(file.getId()), id: file.getId() };
-}
-
-// คืนรายงานให้แก้ (งานงบประมาณ) — เฉพาะที่ส่งแล้วและยังไม่มีผลประเมิน
-function handleReturnApReport(data, ss, session) {
-  const c = apReportCtx_(ss, session, data.id);
-  if (c.error) return { status: 'error', message: c.error };
-  if (!c.open) return { status: 'error', message: 'คืนให้แก้ได้เฉพาะปีการศึกษาที่เปิดอยู่' };
-  if (c.status !== AP_REPORT_STATUS.SUBMITTED) return { status: 'error', message: 'รายงานนี้ยังไม่ได้ส่ง' };
-  if (c.evaluated) return { status: 'error', message: 'กรรมการประเมินแล้ว คืนให้แก้ไม่ได้' };
-  c.repSheet.getRange(c.rep.row, 6).setValue(AP_REPORT_STATUS.DRAFT);
-  c.repSheet.getRange(c.rep.row, 8, 1, 2).setValues([[session.name, new Date().toISOString()]]);
-  return { status: 'success', message: `คืน ${c.id} ให้ผู้รับผิดชอบแก้ไขแล้ว` };
 }
 
 // เก็บเล่มรายงานฉบับรวมไฟล์แนบ (หน้าเว็บรวมด้วย pdf-lib แล้วส่งมา) → ลิงก์ในคอลัมน์ "ไฟล์เล่มรายงาน"

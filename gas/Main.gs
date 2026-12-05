@@ -121,7 +121,6 @@ function buildRoutes_() { return {
   submitApReport:       { auth: 'user',     fn: handleSubmitApReport },
   uploadApReportFile:   { auth: 'user',     fn: handleUploadApReportFile },
   saveApReportBook:     { auth: 'user',     fn: handleSaveApReportBook },
-  returnApReport:       { auth: 'budget',   fn: handleReturnApReport },
   buildApBook:          { auth: 'user',     fn: handleBuildApBook },
   saveDevPlan:          { auth: 'budget',   fn: handleSaveDevPlan,    self: { editor: 'name' } },
   deleteDevPlan:        { auth: 'budget',   fn: handleDeleteDevPlan },

@@ -13,6 +13,15 @@ const AP_SCHOOL = 'โรงเรียนเทศบาลวัดโขด�
 const AP_AFFILIATION = 'สังกัดกองการศึกษา เทศบาลนครระยอง';
 const AP_FONT = 'Sarabun';
 const AP_ATTACH_MAX_BYTES = 20 * 1024 * 1024;
+const AP_LOGO_ID = '1FegkyIt6MAFgQhd62G2YJoRwvaGa9OCB';   // ตราโรงเรียน (logo.png ใน Drive ของผู้ดูแลระบบ)
+// สีของกลุ่มบริหารงาน [สีหลัก, สีอ่อน] ใช้กับหน้าปกและแถบหัวข้อส่วน
+const AP_GROUP_COLORS = {
+  'วิชาการ': ['#1e3a8a', '#dbeafe'],        // น้ำเงินเข้ม
+  'งบประมาณ': ['#0284c7', '#e0f2fe'],       // ฟ้า
+  'บริหารทั่วไป': ['#b91c1c', '#fee2e2'],    // แดง
+  'บุคคล': ['#15803d', '#dcfce7']           // เขียว
+};
+const apGroupColors_ = g => AP_GROUP_COLORS[apText_(g).replace(/^กลุ่มบริหารงาน/, '')] || ['#0f2a4a', '#e8eef6'];
 
 // ---------- ข้อความช่วย ----------
 const apText_ = v => (v === null || v === undefined) ? '' : String(v).replace(/\r\n?/g, '\n').trim();
@@ -102,7 +111,8 @@ function apBookData_(ss, id) {
     pdca: { Plan: apLines_(p[18]), Do: apLines_(p[19]), Check: apLines_(p[20]), Action: apLines_(p[21]) },
     budget: budget, budgetNote: budgetNote, committees: [p[23], p[24], p[25]].map(apText_),
     report: report, submittedAt: rep ? rep[6] : '', criteria: criteria, evals: evals,
-    director: director, devPlan: devPlan || `แผนพัฒนาการศึกษา${AP_SCHOOL}`
+    director: director, devPlan: devPlan || `แผนพัฒนาการศึกษา${AP_SCHOOL}`,
+    color: apGroupColors_(p[2])[0], light: apGroupColors_(p[2])[1]
   };
 }
 
@@ -138,17 +148,12 @@ function apReportBlocks_(d, splitRows) {
   const yearTh = apThaiNum_(d.year);
   const nameTh = apThaiNum_(d.name);   // บันทึกข้อความใช้เลขไทยทั้งหมด ส่วนอื่นของเล่มใช้เลขอารบิก
 
-  // ปก
-  B.push({ t: 'space', n: 5 },
-    apH_('รายงานผลการดำเนินงานโครงการ', 20, { color: '#475569', bold: false }),
-    { t: 'space', n: 1 },
-    apH_(`โครงการ${d.name}`, 26, { color: '#0f2a4a' }),
-    { t: 'hr' },
-    apH_(`ตามแผนปฏิบัติการประจำปีการศึกษา ${d.year}`, 18, { bold: false }),
-    { t: 'space', n: 8 },
-    apH_(d.owner, 18), apH_('ผู้รับผิดชอบโครงการ', 15, { bold: false, color: '#475569' }),
-    { t: 'space', n: 2 },
-    apH_(d.group, 16, { bold: false }), apH_(AP_SCHOOL, 16, { bold: false }), apH_(AP_AFFILIATION, 16, { bold: false }),
+  // ปก: แถบสีของกลุ่มงาน + ตราโรงเรียน
+  const band = (text, extra) => apH_(text, 16, Object.assign({ band: true, bg: d.light, fg: d.color }, extra || {}));
+  B.push({ t: 'cover', color: d.color, light: d.light,
+    top: ['รายงานผลการดำเนินงานโครงการ', `ตามแผนปฏิบัติการประจำปีการศึกษา ${d.year}`],
+    id: d.id, name: `โครงการ${d.name}`, owner: d.owner, ownerLabel: 'ผู้รับผิดชอบโครงการ',
+    bottom: [d.group, AP_SCHOOL, AP_AFFILIATION] },
     { t: 'break' });
 
   // คำนำ
@@ -182,7 +187,7 @@ function apReportBlocks_(d, splitRows) {
 
   // ส่วนที่ 1
   B.push(apH_('รายงานผลการดำเนินงาน', 18), apH_(`โครงการ${d.name}`, 18), apH_(`ประจำปีการศึกษา ${d.year}`, 16, { bold: false, after: 14 }),
-    apH_('ส่วนที่ 1 ข้อมูลเบื้องต้นเกี่ยวกับโครงการ', 16, { band: true, after: 8 }),
+    band('ส่วนที่ 1 ข้อมูลเบื้องต้นเกี่ยวกับโครงการ', { after: 8 }),
     { t: 'kv', rows: [
       ['ชื่อโครงการ', `โครงการ${d.name}`],
       ['หน่วยงาน', `${d.group}\n${AP_SCHOOL}`],
@@ -195,7 +200,7 @@ function apReportBlocks_(d, splitRows) {
     ], widths: [130, 325], boldLabel: true });
 
   // ส่วนที่ 2
-  B.push(apH_('ส่วนที่ 2 ข้อมูลทั่วไป', 16, { band: true, before: 18, after: 4 }),
+  B.push(band('ส่วนที่ 2 ข้อมูลทั่วไป', { before: 18, after: 4 }),
     apHead_('1. หลักการและเหตุผล'));
   apLines_(d.rationale).forEach(s => B.push(apP_(s, { indent: true })));
   B.push(apHead_('2. วัตถุประสงค์'), apList_(d.objectives),
@@ -236,7 +241,7 @@ function apReportBlocks_(d, splitRows) {
         rows: [['', 'เป้าหมาย', 'ผลการดำเนินงาน (ผลผลิต)'],
           ['เชิงปริมาณ', d.goalsQuant.join('\n') || '-', apText_(out.quantitative) || '-'],
           ['เชิงคุณภาพ', d.goalsQual.join('\n') || '-', apText_(out.qualitative) || '-']], boldFirstCol: true };
-  B.push(apH_('ส่วนที่ 3 ผลการดำเนินงาน', 16, { band: true, before: 18, after: 4 }),
+  B.push(band('ส่วนที่ 3 ผลการดำเนินงาน', { before: 18, after: 4 }),
     apHead_('1. เครื่องมือที่ใช้ในการเก็บรวบรวมข้อมูล'),
     apSub_('1.1 เครื่องมือเชิงปริมาณ'), apList_(apLines_(tools.quantitative), 44),
     apSub_('1.2 เครื่องมือเชิงคุณภาพ'), apList_(apLines_(tools.qualitative), 44),
@@ -408,8 +413,8 @@ function apRenderDoc_(doc, blocks) {
           if (b.before) para('', { after: 0, size: Math.round(b.before / 1.5) });
           const t = table([['']], [455], false);
           const cell = t.getCell(0, 0);
-          cellText(cell, b.text, { size: b.size, bold: true, align: 'center', color: '#0f2a4a' });
-          cell.setBackgroundColor('#e8eef6').setPaddingTop(5).setPaddingBottom(5);
+          cellText(cell, b.text, { size: b.size, bold: true, align: 'center', color: b.fg || '#0f2a4a' });
+          cell.setBackgroundColor(b.bg || '#e8eef6').setPaddingTop(5).setPaddingBottom(5);
           if (b.after) para('', { after: 0, size: Math.round(b.after / 1.5) });
         } else {
           para(b.text, { size: b.size, bold: b.bold, color: b.color, align: 'center', before: b.before, after: b.after === undefined ? 2 : b.after });
@@ -418,6 +423,42 @@ function apRenderDoc_(doc, blocks) {
       case 'p': para(b.text, { size: b.size, bold: b.bold, indent: b.indent, left: b.left, before: b.before, after: b.after, align: b.align || 'justify' }); break;
       case 'list': b.lines.forEach(s => para(s, { left: b.left, align: 'justify' })); break;
       case 'space': for (let i = 0; i < b.n; i++) para('', {}); break;
+      case 'cover': {
+        // ตาราง 1 คอลัมน์ 4 แถว: แถบสีบน (ตรา + ชื่อเล่ม) / เส้นสีอ่อน / กลางหน้า (โครงการ) / แถบล่าง (กลุ่มงาน โรงเรียน)
+        // ย่อหน้าว่างแรกของเอกสาร (Docs บังคับให้มี) ย่อให้เล็กสุด ปกจะได้ชิดขอบบน
+        if (first) { first.setText(' '); style(first, { size: 1 }); first.setSpacingBefore(0).setSpacingAfter(0).setLineSpacing(1); }
+        const t = table([[''], [''], [''], ['']], [455], false);
+        const lines = (cell, items) => items.forEach((it, i) => {
+          const p = i === 0 ? cell.getChild(0).asParagraph() : cell.appendParagraph(' ');
+          p.setText(nz(it.text));
+          style(p, it);
+          p.setAlignment(H.CENTER).setLineSpacing(1.15).setSpacingBefore(it.before || 0).setSpacingAfter(it.after || 0).setIndentStart(0).setIndentFirstLine(0);
+          if (it.logo) {
+            try {
+              const img = p.appendInlineImage(DriveApp.getFileById(AP_LOGO_ID).getBlob());
+              const k = 92 / Math.max(img.getWidth(), img.getHeight());
+              img.setWidth(Math.round(img.getWidth() * k)).setHeight(Math.round(img.getHeight() * k));
+            } catch (e) { console.warn('ตราโรงเรียน: ' + e); }
+          }
+        });
+        const top = t.getCell(0, 0), stripe = t.getCell(1, 0), mid = t.getCell(2, 0), bot = t.getCell(3, 0);
+        top.setBackgroundColor(b.color).setPaddingTop(22).setPaddingBottom(20).setPaddingLeft(16).setPaddingRight(16);
+        lines(top, [{ text: ' ', logo: true, size: 6, after: 10 },
+          { text: b.top[0], size: 22, bold: true, color: '#ffffff', after: 2 },
+          { text: b.top[1], size: 15, color: '#ffffff' }]);
+        stripe.setBackgroundColor(b.light).setPaddingTop(0).setPaddingBottom(0);
+        lines(stripe, [{ text: ' ', size: 4 }]);
+        mid.setPaddingTop(70).setPaddingBottom(60).setPaddingLeft(24).setPaddingRight(24);
+        lines(mid, [{ text: b.id, size: 14, bold: true, color: b.color, after: 10 },
+          { text: b.name, size: 24, bold: true, color: b.color, after: 14 },
+          { text: '━━━━━━', size: 12, color: b.color, after: 26 },
+          { text: b.owner, size: 17, bold: true, color: '#1f2937' },
+          { text: b.ownerLabel, size: 14, color: '#6b7280' }]);
+        t.getRow(2).setMinimumHeight(360);
+        bot.setBackgroundColor(b.light).setPaddingTop(12).setPaddingBottom(12);
+        lines(bot, b.bottom.map((s, i) => ({ text: s, size: i === 0 ? 16 : 14, bold: i === 0, color: b.color })));
+        break;
+      }
       case 'hr': para('', { size: 6, after: 4 }).appendHorizontalRule(); break;   // เส้นคั่นในย่อหน้าเล็ก ไม่เกิดช่องว่างใหญ่
       case 'break': first = null; body.appendPageBreak(); break;
       case 'kv': {
