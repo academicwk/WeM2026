@@ -12,7 +12,7 @@ const AP_BOOK_FOLDER = 'WeM_APBooks';
 const AP_SCHOOL = 'โรงเรียนเทศบาลวัดโขดทิมทาราม';
 const AP_AFFILIATION = 'สังกัดกองการศึกษา เทศบาลนครระยอง';
 const AP_FONT = 'Sarabun';
-const AP_BODY_SIZE = 13;   // Sarabun (Google) 13 ≈ TH SarabunPSK 16 เมื่อพิมพ์
+const AP_BODY_SIZE = 15;   // ขนาดเนื้อความในเล่ม (Sarabun 13 ≈ TH SarabunPSK 16, ผู้ดูแลระบบเลือก 15)
 const AP_ATTACH_MAX_BYTES = 20 * 1024 * 1024;
 // สีของกลุ่มบริหารงาน [สีหลัก, สีอ่อน] ใช้กับหน้าปก (วาดที่หน้าเว็บ) และแถบหัวข้อส่วน
 const AP_GROUP_COLORS = {
