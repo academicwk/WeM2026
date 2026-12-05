@@ -105,12 +105,19 @@ function handleGetApProjects(data, ss, session) {
   apRows_(ss, 'AP_Evaluations').filter(r => Number(r[1]) === year).forEach(r => { evalCount[String(r[0])] = (evalCount[String(r[0])] || 0) + 1; });
 
   const manage = hasRole_(session, 'budget');
-  const list = apRows_(ss, 'AP_Projects')
-    .filter(r => Number(r[1]) === year)
+  const yearRows = apRows_(ss, 'AP_Projects').filter(r => Number(r[1]) === year);
+  const mains = apMainMap_(yearRows);   // โครงการหลักที่มีกิจกรรมย่อย
+  const list = yearRows
     .filter(r => manage || String(r[26] || '').trim() !== AP_CANCELLED)   // โครงการที่ยกเลิก: เห็นเฉพาะงานงบประมาณ
-    .filter(r => all || String(r[4]).trim() === String(session.name).trim())
+    .filter(r => all || (String(r[4]).trim() === String(session.name).trim() && !mains[String(r[0])]))   // ครู: เฉพาะรายการที่ต้องรายงาน
     .map(r => {
       const id = String(r[0]), rep = reports[id], committees = [r[23], r[24], r[25]].filter(String);
+      const main = mains[id], parent = mains[apBaseId_(id)] && apBaseId_(id) !== id ? mains[apBaseId_(id)] : null;
+      if (main) {
+        return { id: id, group: r[2], name: r[3], owner: r[4], budget: r[22], committees: [], status: 'โครงการหลัก',
+          reportUrl: '', evalUrl: '', strategy: r[6], tactic: r[7], cancelled: String(r[26] || '').trim() === AP_CANCELLED,
+          reportStatus: '', isMain: true, subCount: main.subs };
+      }
       const evaluated = evalCount[id] || 0;
       let status = 'ยังไม่รายงาน';
       if (rep && rep[5] === AP_REPORT_STATUS.DRAFT) status = AP_REPORT_STATUS.DRAFT;
@@ -121,7 +128,9 @@ function handleGetApProjects(data, ss, session) {
       return {
         id: id, group: r[2], name: r[3], owner: r[4], budget: r[22], committees: committees,
         status: status, reportUrl: rep ? (rep[3] || '') : '', evalUrl: rep ? (rep[4] || '') : '',
-        strategy: r[6], tactic: r[7], cancelled: String(r[26] || '').trim() === AP_CANCELLED, reportStatus: rep ? (rep[5] || '') : ''
+        strategy: r[6], tactic: r[7], cancelled: String(r[26] || '').trim() === AP_CANCELLED, reportStatus: rep ? (rep[5] || '') : '',
+        // กิจกรรมย่อยที่ใช้งบรวมของโครงการหลัก
+        parentId: parent ? apBaseId_(id) : '', parentName: parent ? parent.name : '', parentBudget: parent ? parent.budget : ''
       };
     });
   list.sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }));
@@ -162,6 +171,25 @@ function apProjectsSheet_(ss) {
 }
 
 const apClean_ = s => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+const apBaseId_ = id => String(id).split('.')[0];
+const apIsSub_ = id => String(id).indexOf('.') !== -1;
+
+// โครงการหลัก = แถวรหัสไม่มีจุด (A6911) ที่มีกิจกรรมย่อย (A6911.1, .2) ในปีเดียวกัน
+// งบรวมเก็บที่โครงการหลัก กิจกรรมย่อยเว้นช่องงบไว้ และรายงาน/ประเมินแยกกัน
+// (ปี 2568 ไม่มีแถวโครงการหลัก กิจกรรมย่อยจึงยังใช้งบของตัวเองตามเดิม)
+function apMainMap_(yearRows) {
+  const ids = {};
+  yearRows.forEach(r => { ids[String(r[0])] = r; });
+  const mains = {};
+  yearRows.forEach(r => {
+    const id = String(r[0]), base = apBaseId_(id);
+    if (base !== id && ids[base]) {
+      mains[base] = mains[base] || { name: ids[base][3], budget: ids[base][22], subs: 0 };
+      mains[base].subs++;
+    }
+  });
+  return mains;
+}
 // "1 การพัฒนา..." / "ยุทธศาสตร์ที่ 1 การพัฒนา..." → { no: '1', name: 'การพัฒนา...' }
 function apSplitNo_(text) {
   const t = apClean_(text).replace(/^(ยุทธศาสตร์|กลยุทธ์)(ที่)?\s*/, '');
@@ -275,9 +303,18 @@ function handleSaveApConfig(data, ss, session) {
 
 // ตรวจข้อมูลโครงการ 1 รายการ → { id, values (คอลัมน์ 1–10 + งบ) } หรือ { errors: [...] }
 function apCheckProject_(p, ctx) {
-  const errors = [];
+  const errors = [], warnings = [];
   const id = apClean_(p.id).toUpperCase();
   let groupName = apClean_(p.group).replace(/^กลุ่ม(บริหาร)?(งาน)?\s*/, '');
+  // กิจกรรมย่อย: ต้องมีโครงการหลัก, ช่องที่เว้นไว้ใช้ตามโครงการหลัก
+  const isSub = apIsSub_(id), base = apBaseId_(id);
+  const main = isSub ? ctx.mainOf(base) : null;
+  if (isSub && !main) errors.push(`ไม่พบโครงการหลัก ${base} (เพิ่มโครงการหลัก ${base} พร้อมงบรวมก่อน)`);
+  if (main) {
+    if (!groupName) groupName = apClean_(main[2]);
+    if (!apClean_(p.strategy)) p = Object.assign({}, p, { strategy: main[6] });
+    if (!apClean_(p.tactic)) p = Object.assign({}, p, { tactic: main[7] });
+  }
   const m = id.match(AP_ID_RE);
   if (!id) errors.push('ไม่มีรหัสโครงการ');
   else if (!m) errors.push(`รหัส "${id}" ไม่ถูกรูปแบบ (เช่น A6901 หรือ A6901.1)`);
@@ -305,23 +342,45 @@ function apCheckProject_(p, ctx) {
   else if (!tactic) errors.push(`ไม่พบกลยุทธ์ "${apClean_(p.tactic)}" ในยุทธศาสตร์ที่ ${strategy.no}`);
 
   const rawBudget = String(p.budget == null ? '' : p.budget).replace(/[,\s]|บาท/g, '');
-  const budget = rawBudget === '' ? 0 : Number(rawBudget);
-  if (isNaN(budget) || budget < 0) errors.push(`งบประมาณ "${p.budget}" ไม่ใช่ตัวเลข`);
+  let budget = rawBudget === '' ? 0 : Number(rawBudget);
+  if (isSub) {
+    // งบอยู่ที่โครงการหลัก: ไม่ใช้ตัวเลขในแถวกิจกรรมย่อย
+    if (rawBudget !== '' && Number(rawBudget) !== 0) warnings.push(`ไม่ใช้งบในแถวนี้ ใช้งบรวมของโครงการ ${base}`);
+    budget = '';
+  } else if (isNaN(budget) || budget < 0) errors.push(`งบประมาณ "${p.budget}" ไม่ใช่ตัวเลข`);
 
-  if (errors.length) return { id: id, errors: errors };
+  if (errors.length) return { id: id, errors: errors, warnings: warnings };
   const dep = (ctx.config.deputies || {})[group.name] || {};
-  return { id: id, values: [id, ctx.year, group.name, name, owner, user.position, apJoinNo_(strategy), apJoinNo_(tactic), dep.name || '', dep.position || ''], budget: budget };
+  return { id: id, values: [id, ctx.year, group.name, name, owner, user.position, apJoinNo_(strategy), apJoinNo_(tactic), dep.name || '', dep.position || ''], budget: budget, warnings: warnings };
 }
 
 function apProjectCtx_(ss, year) {
-  return { year: year, config: apReadConfig_(ss, year), users: apUsers_(ss) };
+  const rows = {};
+  apRows_(ss, 'AP_Projects').forEach(r => { if (Number(r[1]) === year) rows[String(r[0])] = r; });
+  const extra = {};   // โครงการหลักที่อยู่ในตารางที่วางมาด้วยกัน
+  const reported = {};
+  ['AP_Reports', 'AP_Evaluations'].forEach(n => apRows_(ss, n).forEach(r => { if (Number(r[1]) === year) reported[String(r[0])] = true; }));
+  return {
+    year: year, config: apReadConfig_(ss, year), users: apUsers_(ss), rows: rows, reported: reported,
+    // แถวโครงการหลัก (ต้องเป็นรหัสไม่มีจุด และไม่ถูกยกเลิก)
+    mainOf: base => extra[base] || (rows[base] && String(rows[base][26] || '').trim() !== AP_CANCELLED ? rows[base] : null),
+    addMain: (base, values, budget) => { const r = values.slice(); while (r.length < 26) r.push(''); r[22] = budget; extra[base] = r; }
+  };
+}
+
+// แบ่งโครงการเป็นกิจกรรมย่อยได้ไหม: โครงการหลักต้องยังไม่มีรายงาน/ผลประเมินของตัวเอง
+function apSubBlocked_(ctx, id) {
+  const base = apBaseId_(id);
+  if (!apIsSub_(id) || !ctx.rows[base] || ctx.reported[base] === undefined) return '';
+  return `${base} มีรายงานหรือผลประเมินแล้ว แบ่งเป็นกิจกรรมย่อยไม่ได้`;
 }
 
 // เขียนโครงการลงชีต: แถวเดิม = แก้เฉพาะช่องที่อนุมัติ (ไม่แตะข้อมูลที่ครูกรอก), แถวใหม่ = ต่อท้าย
 function apWriteProject_(sheet, checked, rowIndex) {
   if (rowIndex) {
     sheet.getRange(rowIndex, 1, 1, 10).setValues([checked.values]);
-    sheet.getRange(rowIndex, 23).setValue(checked.budget);
+    // กิจกรรมย่อย (งบว่าง) ไม่เขียนทับช่องงบ → ไม่ล้างค่าที่มีอยู่เดิม
+    if (checked.budget !== '') sheet.getRange(rowIndex, 23).setValue(checked.budget);
     return;
   }
   const row = checked.values.concat(['', '', '', '', '', '', '', '', '', '', '', '', checked.budget, '', '', '', '']);
@@ -342,21 +401,29 @@ function handleSaveApProject(data, ss, session) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(30000)) return { status: 'error', message: 'มีการบันทึกอยู่ กรุณาลองใหม่' };
   try {
-    const checked = apCheckProject_(data.project || {}, apProjectCtx_(ss, year));
+    const ctx = apProjectCtx_(ss, year);
+    const checked = apCheckProject_(data.project || {}, ctx);
     if (checked.errors) return { status: 'error', message: checked.errors.join('<br>') };
     const sheet = apProjectsSheet_(ss);
     const map = apProjectRowMap_(sheet, year);
-    // แก้ไข: เปลี่ยนรหัสได้ (เช่น A6911 → A6911.1 เมื่อแบ่งเป็นกิจกรรมย่อย) ถ้ายังไม่มีรายงาน/ผลประเมินผูกกับรหัสเดิม
+    // แก้ไข: เปลี่ยนรหัสได้ ถ้ายังไม่มีรายงาน/ผลประเมินผูกกับรหัสเดิม และไม่ใช่โครงการหลักที่มีกิจกรรมย่อย
     const original = data.isNew ? '' : apClean_(data.originalId || checked.id).toUpperCase();
     if (data.isNew && map[checked.id]) return { status: 'error', message: `มีรหัส ${checked.id} แล้ว` };
     if (!data.isNew && !map[original]) return { status: 'error', message: `ไม่พบโครงการ ${original}` };
     if (!data.isNew && original !== checked.id) {
       if (map[checked.id]) return { status: 'error', message: `มีรหัส ${checked.id} แล้ว` };
-      const used = ['AP_Reports', 'AP_Evaluations'].some(n => apRows_(ss, n).some(r => String(r[0]) === original && Number(r[1]) === year));
-      if (used) return { status: 'error', message: `${original} มีรายงานหรือผลประเมินแล้ว เปลี่ยนรหัสไม่ได้` };
+      if (ctx.reported[original]) return { status: 'error', message: `${original} มีรายงานหรือผลประเมินแล้ว เปลี่ยนรหัสไม่ได้` };
+      if (Object.keys(map).some(k => k.indexOf(original + '.') === 0)) return { status: 'error', message: `${original} เป็นโครงการหลักที่มีกิจกรรมย่อย เปลี่ยนรหัสไม่ได้` };
+      if (apBaseId_(checked.id) === original) return { status: 'error', message: `ใช้ "จัดการ → เพิ่มกิจกรรมย่อย" แทนการเปลี่ยนรหัส ${original} เป็น ${checked.id}` };
+    }
+    // กิจกรรมย่อยใหม่ หรือเปลี่ยนรหัสเป็นกิจกรรมย่อย: โครงการหลักต้องยังไม่มีรายงานของตัวเอง
+    if (apIsSub_(checked.id) && (data.isNew || original !== checked.id)) {
+      const blocked = apSubBlocked_(ctx, checked.id);
+      if (blocked) return { status: 'error', message: blocked };
     }
     apWriteProject_(sheet, checked, data.isNew ? null : map[original]);
-    return { status: 'success', message: data.isNew ? `เพิ่มโครงการ ${checked.id} แล้ว` : `บันทึก ${checked.id} แล้ว`, id: checked.id };
+    const note = checked.warnings.length ? ` (${checked.warnings.join(', ')})` : '';
+    return { status: 'success', message: (data.isNew ? `เพิ่ม ${checked.id} แล้ว` : `บันทึก ${checked.id} แล้ว`) + note, id: checked.id };
   } finally {
     lock.releaseLock();
   }
@@ -367,15 +434,24 @@ function handleCancelApProject(data, ss, session) {
   const year = parseInt(data.year), id = apClean_(data.id);
   if (!apCanEditProjects_(ss, session, year)) return { status: 'error', message: apEditDenied_(ss, year) };
   const sheet = apProjectsSheet_(ss);
-  const row = apProjectRowMap_(sheet, year)[id];
-  if (!row) return { status: 'error', message: `ไม่พบโครงการ ${id}` };
+  const map = apProjectRowMap_(sheet, year);
+  if (!map[id]) return { status: 'error', message: `ไม่พบโครงการ ${id}` };
+  // โครงการหลัก → ยกเลิก/นำกลับพร้อมกิจกรรมย่อยทั้งหมด
+  const ids = [id].concat(apIsSub_(id) ? [] : Object.keys(map).filter(k => k.indexOf(id + '.') === 0));
   const cancel = data.cancelled !== false;
   if (cancel) {
-    const rep = apRows_(ss, 'AP_Reports').find(r => String(r[0]) === id && Number(r[1]) === year);
-    if (rep && rep[5] === AP_REPORT_STATUS.SUBMITTED) return { status: 'error', message: `${id} ส่งรายงานแล้ว ยกเลิกไม่ได้` };
+    const sent = apRows_(ss, 'AP_Reports').filter(r => Number(r[1]) === year && ids.indexOf(String(r[0])) !== -1 && r[5] === AP_REPORT_STATUS.SUBMITTED).map(r => String(r[0]));
+    if (sent.length) return { status: 'error', message: `${sent.join(', ')} ส่งรายงานแล้ว ยกเลิกไม่ได้` };
   }
-  sheet.getRange(row, AP_PROJECT_STATUS_COL).setValue(cancel ? AP_CANCELLED : '');
-  return { status: 'success', message: cancel ? `ยกเลิก ${id} แล้ว` : `นำ ${id} กลับมาแล้ว` };
+  if (!cancel && apIsSub_(id)) {
+    const base = apBaseId_(id);
+    if (map[base] && String(sheet.getRange(map[base], AP_PROJECT_STATUS_COL).getValues()[0][0]).trim() === AP_CANCELLED) {
+      return { status: 'error', message: `โครงการหลัก ${base} ถูกยกเลิกอยู่ ให้นำ ${base} กลับก่อน` };
+    }
+  }
+  ids.forEach(k => sheet.getRange(map[k], AP_PROJECT_STATUS_COL).setValue(cancel ? AP_CANCELLED : ''));
+  const more = ids.length > 1 ? ` พร้อมกิจกรรมย่อย ${ids.length - 1} รายการ` : '';
+  return { status: 'success', message: (cancel ? `ยกเลิก ${id} แล้ว` : `นำ ${id} กลับมาแล้ว`) + more };
 }
 
 // วางจากตาราง: data.rows = [[รหัส, ชื่อ, ผู้รับผิดชอบ, ยุทธศาสตร์, กลยุทธ์, งบประมาณ, กลุ่มงาน], ...]
@@ -392,14 +468,19 @@ function handleImportApProjects(data, ss, session) {
     const sheet = data.commit ? apProjectsSheet_(ss) : null;
     const map = sheet ? apProjectRowMap_(sheet, year) : {};
     if (!sheet) apRows_(ss, 'AP_Projects').forEach((r, i) => { if (Number(r[1]) === year) map[String(r[0])] = true; });
-    const seen = {};
-    const result = rows.map((r, i) => {
+    // ตรวจโครงการหลัก/โครงการเดี่ยวก่อน แล้วจึงตรวจกิจกรรมย่อย (กิจกรรมย่อยอ้างโครงการหลักในตารางเดียวกันได้)
+    const seen = {}, result = [];
+    const check = (r, i) => {
       const c = apCheckProject_({ id: r[0], name: r[1], owner: r[2], strategy: r[3], tactic: r[4], budget: r[5], group: r[6] }, ctx);
       if (!c.errors && seen[c.id]) c.errors = [`รหัส ${c.id} ซ้ำกับแถวก่อนหน้าในตาราง`];
+      if (!c.errors && apIsSub_(c.id) && !map[c.id]) { const b = apSubBlocked_(ctx, c.id); if (b) c.errors = [b]; }
       if (c.id) seen[c.id] = true;
-      return { line: i + 1, id: c.id, name: c.values ? c.values[3] : apClean_(r[1]), owner: apClean_(r[2]),
-        action: c.errors ? 'error' : (map[c.id] ? 'update' : 'new'), errors: c.errors || [], checked: c };
-    });
+      if (!c.errors && !apIsSub_(c.id)) ctx.addMain(c.id, c.values, c.budget);
+      result[i] = { line: i + 1, id: c.id, name: c.values ? c.values[3] : apClean_(r[1]), owner: apClean_(r[2]),
+        action: c.errors ? 'error' : (map[c.id] ? 'update' : 'new'), errors: c.errors || [], warnings: c.warnings || [], checked: c };
+    };
+    rows.forEach((r, i) => { if (!apIsSub_(apClean_(r[0]))) check(r, i); });
+    rows.forEach((r, i) => { if (apIsSub_(apClean_(r[0]))) check(r, i); });
     let saved = 0;
     if (data.commit) {
       result.filter(x => x.action !== 'error').forEach(x => { apWriteProject_(sheet, x.checked, x.action === 'update' ? map[x.id] : null); saved++; });
