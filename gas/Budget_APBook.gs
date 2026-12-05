@@ -5,13 +5,14 @@
 //        → เขียนลง Google Docs (apRenderDoc_) → แปลงเป็น PDF
 // ไฟล์ Docs ทำงาน 1 ไฟล์ต่อโครงการต่อชนิดเล่ม ใช้ซ้ำทุกครั้ง (ไม่ลบ) อยู่ในโฟลเดอร์ WeM_APBooks
 // ไฟล์แนบ (สำเนาโครงการ คำสั่ง ฯลฯ) ส่งกลับให้หน้าเว็บรวมต่อท้ายเล่มด้วย pdf-lib
-// ภาพกิจกรรมสูงสุด 6 ภาพ (AP_MAX_IMAGES) วางหน้าละ 2 ภาพพร้อมคำบรรยาย
+// ภาพกิจกรรมสูงสุด 6 ภาพ (AP_MAX_IMAGES) วางหน้าละ 2 ภาพ ไม่มีคำบรรยายใต้ภาพ
 // ==========================================
 
 const AP_BOOK_FOLDER = 'WeM_APBooks';
 const AP_SCHOOL = 'โรงเรียนเทศบาลวัดโขดทิมทาราม';
 const AP_AFFILIATION = 'สังกัดกองการศึกษา เทศบาลนครระยอง';
 const AP_FONT = 'Sarabun';
+const AP_BODY_SIZE = 13;   // Sarabun (Google) 13 ≈ TH SarabunPSK 16 เมื่อพิมพ์
 const AP_ATTACH_MAX_BYTES = 20 * 1024 * 1024;
 // สีของกลุ่มบริหารงาน [สีหลัก, สีอ่อน] ใช้กับหน้าปก (วาดที่หน้าเว็บ) และแถบหัวข้อส่วน
 const AP_GROUP_COLORS = {
@@ -148,7 +149,7 @@ function apReportBlocks_(d, splitRows) {
   const nameTh = apThaiNum_(d.name);   // บันทึกข้อความใช้เลขไทยทั้งหมด ส่วนอื่นของเล่มใช้เลขอารบิก
 
   // ปกเต็มหน้าวาดที่หน้าเว็บ (Prompt + Sarabun) แล้วใส่เป็นหน้าแรกตอนรวมเล่ม → เล่มจาก Docs เริ่มที่คำนำ
-  const band = (text, extra) => apH_(text, 16, Object.assign({ band: true, bg: d.light, fg: d.color }, extra || {}));
+  const band = (text, extra) => apH_(text, 17, Object.assign({ band: true, bg: d.light, fg: d.color }, extra || {}));
 
   // คำนำ
   const align = [d.devPlan, d.strategy, d.tactic].filter(String).join(' ');
@@ -218,7 +219,7 @@ function apReportBlocks_(d, splitRows) {
 
   // ส่วนที่ 3
   const tools = r.tools || {}, analysis = r.analysis || {}, crit = r.criteria || {}, out = r.outputs || {};
-  // ส่วนที่ 3 ต่อจากส่วนที่ 2 ได้เลย ไม่บังคับขึ้นหน้าใหม่
+  // ส่วนที่ 3 ขึ้นหน้าใหม่
   const critTable = splitRows
     ? apGroupTable_(['', 'บรรลุเป้าหมายเมื่อ', 'ไม่บรรลุเป้าหมายเมื่อ'], [
         ['เชิงปริมาณ', apLines_(crit.quantPass), apLines_(crit.quantFail)],
@@ -235,7 +236,7 @@ function apReportBlocks_(d, splitRows) {
         rows: [['', 'เป้าหมาย', 'ผลการดำเนินงาน (ผลผลิต)'],
           ['เชิงปริมาณ', d.goalsQuant.join('\n') || '-', apText_(out.quantitative) || '-'],
           ['เชิงคุณภาพ', d.goalsQual.join('\n') || '-', apText_(out.qualitative) || '-']], boldFirstCol: true };
-  B.push(band('ส่วนที่ 3 ผลการดำเนินงาน', { before: 18, after: 4 }),
+  B.push({ t: 'break' }, band('ส่วนที่ 3 ผลการดำเนินงาน', { after: 4 }),
     apHead_('1. เครื่องมือที่ใช้ในการเก็บรวบรวมข้อมูล'),
     apSub_('1.1 เครื่องมือเชิงปริมาณ'), apList_(apLines_(tools.quantitative), 44),
     apSub_('1.2 เครื่องมือเชิงคุณภาพ'), apList_(apLines_(tools.qualitative), 44),
@@ -358,7 +359,7 @@ function apRenderDoc_(doc, blocks) {
 
   const style = (el, o) => {
     const a = {};
-    a[A.FONT_FAMILY] = AP_FONT; a[A.FONT_SIZE] = o.size || 12; a[A.BOLD] = !!o.bold;
+    a[A.FONT_FAMILY] = AP_FONT; a[A.FONT_SIZE] = o.size || AP_BODY_SIZE; a[A.BOLD] = !!o.bold;
     a[A.FOREGROUND_COLOR] = o.color || '#111827';
     el.setAttributes(a);
     return el;
@@ -457,11 +458,10 @@ function apRenderDoc_(doc, blocks) {
             const maxW = 420, maxH = 300;
             const k = Math.min(maxW / img.getWidth(), maxH / img.getHeight(), 1);
             img.setWidth(Math.round(img.getWidth() * k)).setHeight(Math.round(img.getHeight() * k));
-            img.getParent().asParagraph().setAlignment(H.CENTER).setSpacingBefore(0).setSpacingAfter(2);
+            img.getParent().asParagraph().setAlignment(H.CENTER).setSpacingBefore(0).setSpacingAfter(16);
           } catch (e) {
             para('(ไม่สามารถแสดงภาพนี้ได้)', { align: 'center', color: '#94a3b8' });
           }
-          para(`ภาพที่ ${i + 1}`, { align: 'center', size: 11, color: '#475569', after: 14 });
         });
         break;
       }
