@@ -85,12 +85,35 @@ function initUserProfile() {
     icon.classList.add('hidden');
   }
 
+  wemManagerBadge(user);
   setInterval(() => {
     const now = new Date();
     const clock = document.getElementById('current-date');
     if (clock) clock.textContent = `${now.toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' })} | ${now.toLocaleTimeString('th-TH')}`;
   }, 1000);
   return user;
+}
+
+// ป้าย "คุณคือผู้จัดการระบบงานนี้" สีทอง ข้างวันที่/เวลา: ผู้มีสิทธิ์ดูแลงานของหน้านั้น (admin เห็นทุกหน้า)
+// หน้าที่ไม่อยู่ในรายการ = งานที่ผู้ดูแลระบบ (admin) จัดการ
+const WEM_PAGE_ROLES = {
+  'a-02PLC.html': 'plc', 'a-07TestBank.html': 'testbank',
+  'bud-01Project.html': 'budget', 'bud-03DevPlan.html': 'budget',
+  'p-04SalaryReview.html': 'salary'
+};
+function wemManagerBadge(user) {
+  const clock = document.getElementById('current-date');
+  if (!clock || document.getElementById('wem-manager-badge')) return;
+  const page = (location.pathname.split('/').pop() || 'main.html').replace(/\?.*$/, '');
+  const role = WEM_PAGE_ROLES[page] || WEM_PAGE_ROLES[page + '.html'] || 'admin';
+  const roles = (user && user.roles) || [];
+  if (roles.indexOf('admin') === -1 && roles.indexOf(role) === -1) return;
+  const badge = document.createElement('span');
+  badge.id = 'wem-manager-badge';
+  badge.className = 'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold text-white shadow-sm whitespace-nowrap';
+  badge.style.background = 'linear-gradient(135deg, #f59e0b, #b45309)';
+  badge.innerHTML = '<i class="fa-solid fa-crown text-yellow-100" aria-hidden="true"></i>คุณคือผู้จัดการระบบงานนี้';
+  clock.parentNode.insertBefore(badge, clock);
 }
 
 function toggleSidebar() {
