@@ -302,11 +302,14 @@
                 if (!it.subs) { list.appendChild(projectCard(it.p)); return; }
                 // การ์ดโครงการหลัก: หัว + แถวกิจกรรมย่อยด้านใน
                 const box = document.createElement('div');
-                box.className = 'rounded-2xl border border-blue-200 bg-blue-50/40 p-2 space-y-2';
+                const gc = groupColor(it.p.group);
+                box.className = 'rounded-2xl border p-2 space-y-2';
+                box.style.borderColor = shade(gc, 0.75); box.style.background = shade(gc, 0.94);
                 box.appendChild(mainCard(it.p, it.total));
                 const inner = document.createElement('div');
-                inner.className = 'ml-3 sm:ml-8 pl-3 border-l-2 border-blue-200 space-y-2';
-                it.subs.forEach(sp => inner.appendChild(projectCard(sp, true)));
+                inner.className = 'ml-3 sm:ml-8 pl-3 border-l-2 space-y-2';
+                inner.style.borderColor = shade(gc, 0.75);
+                it.subs.forEach(sp => inner.appendChild(projectCard(sp, true, it.p.group)));
                 if (!it.subs.length) inner.innerHTML = '<p class="text-xs text-gray-400 py-2">ไม่มีกิจกรรมย่อยที่ตรงกับตัวกรอง</p>';
                 box.appendChild(inner);
                 list.appendChild(box);
@@ -314,15 +317,25 @@
         }
 
         // หัวการ์ดโครงการหลัก
+        // สีการ์ดตามกลุ่มงาน (สีเดียวกับปก): หลัก/เดี่ยว = แถบซ้ายสีเข้ม, กิจกรรมย่อย = โทนอ่อนของโครงการหลัก
+        const groupColor = g => (AP_GROUPS.find(x => x[0] === grpKey(g)) || [0, 0, '#475569'])[2];
+        function tintCard(card, group, sub) {
+            const c = groupColor(group), icon = card.querySelector('.w-11');
+            card.style.borderLeft = `6px solid ${sub ? shade(c, 0.55) : c}`;
+            if (sub) card.style.background = shade(c, 0.95);
+            if (icon) { icon.style.background = sub ? '#fff' : shade(c, 0.85); icon.style.color = sub ? shade(c, 0.35) : c; }
+            return card;
+        }
+
         function mainCard(p, total) {
             if (p.cancelled) return cancelledCard(p);
-            return wemRowCard({
+            return tintCard(wemRowCard({
                 icon: 'fa-solid fa-folder-tree', iconTone: 'blue', title: `${esc(p.id)} ${esc(p.name)}`,
                 meta: [`โครงการหลัก · ${total} กิจกรรมย่อย`, p.sent !== undefined ? `ส่งแล้ว ${p.sent}/${p.total} กิจกรรม` : '', p.group,
                     apMeta.canSeeAll && p.owner ? esc(p.owner) : '', `งบรวม ${money(p.budget)} บาท`].filter(Boolean).join(' · '),
                 status: p.sent !== undefined ? { text: p.status, tone: AP_PROJECT_TONE[p.status] || 'info' } : { text: 'โครงการหลัก', tone: 'info' },
                 actions: apMeta.canEdit && !p.synthetic ? [{ label: 'จัดการ', icon: 'fa-solid fa-pen-to-square', onclick: `manageProject('${p.id}')`, kind: 'secondary' }] : []
-            });
+            }), p.group, false);
         }
 
         function cancelledCard(p) {
@@ -335,11 +348,11 @@
         }
 
         // การ์ดโครงการ / กิจกรรมย่อย (nested = อยู่ในการ์ดโครงการหลัก ไม่ต้องบอกงบรวมซ้ำ)
-        function projectCard(p, nested) {
+        function projectCard(p, nested, group) {
             if (p.cancelled) return cancelledCard(p);
             const all = apMeta.canSeeAll;
             const tone = AP_PROJECT_TONE[p.status] || (p.status.indexOf('ประเมินแล้ว') === 0 ? 'info' : 'neutral');
-            return wemRowCard({
+            return tintCard(wemRowCard({
                 icon: nested ? 'fa-solid fa-diagram-project' : 'fa-solid fa-clipboard-list', iconTone: 'green',
                 title: `${p.id} ${p.name || 'ไม่ระบุชื่อโครงการ'}`,
                 meta: [nested ? 'กิจกรรมย่อย' : p.group, all ? p.owner : '',
@@ -351,7 +364,7 @@
                     ...reportActions(p),
                     apMeta.canEdit ? { label: 'จัดการ', icon: 'fa-solid fa-pen-to-square', onclick: `manageProject('${p.id}')`, kind: 'secondary', title: 'แก้ไข / เพิ่มกิจกรรมย่อย / ยกเลิก' } : null
                 ]
-            });
+            }), group || p.group, !!nested);
         }
 
         // ---------- เล่ม PDF ที่ระบบสร้าง (ทดลอง) ----------
