@@ -351,7 +351,22 @@
                     : emptyBox('fa-folder-open', 'ยังไม่มีข้อมูลโครงการ', `ไม่พบโครงการ/กิจกรรมที่คุณเป็นผู้รับผิดชอบ ในปีการศึกษา ${apYear}`);
                 return;
             }
-            items.forEach(it => {
+            // แยก 2 ส่วน: โครงการ/กิจกรรมของคุณ (รับผิดชอบโครงการหรือกิจกรรมย่อยใดในกลุ่ม) / โครงการอื่นๆ
+            const me = currentUser && currentUser.name ? currentUser.name.trim() : '';
+            const own = p => !!p && String(p.owner || '').trim() === me && me !== '';
+            const isMine = it => own(it.p) || (it.subs && apProjects.some(x => x.parentId === it.p.id && own(x)));
+            const mineItems = items.filter(isMine), otherItems = items.filter(it => !isMine(it));
+            const heading = (text, icon, n) => {
+                const h = document.createElement('h3');
+                h.className = 'flex items-center gap-2 text-base font-bold text-navy-900 mt-2';
+                h.innerHTML = `<i class="${icon} text-gold-500"></i>${text} <span class="text-xs font-medium text-gray-500">(${n})</span>`;
+                list.appendChild(h);
+            };
+            if (mineItems.length) heading('โครงการ/กิจกรรมของคุณ', 'fa-solid fa-user-check', mineItems.length);
+            mineItems.forEach(drawItem);
+            if (otherItems.length) heading(mineItems.length ? 'โครงการอื่นๆ' : 'โครงการทั้งหมด', 'fa-solid fa-layer-group', otherItems.length);
+            otherItems.forEach(drawItem);
+            function drawItem(it) {
                 if (!it.subs) { list.appendChild(projectCard(it.p)); return; }
                 // การ์ดโครงการหลัก: หัว + แถวกิจกรรมย่อยด้านใน
                 const box = document.createElement('div');
@@ -366,7 +381,7 @@
                 if (!it.subs.length) inner.innerHTML = '<p class="text-xs text-gray-400 py-2">ไม่มีกิจกรรมย่อยที่ตรงกับตัวกรอง</p>';
                 box.appendChild(inner);
                 list.appendChild(box);
-            });
+            }
         }
 
         // หัวการ์ดโครงการหลัก
