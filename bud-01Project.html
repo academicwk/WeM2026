@@ -160,6 +160,59 @@
                     apMeta.canManage && { label: info.planPdf ? 'เปลี่ยนไฟล์' : 'อัปโหลดเล่ม', icon: 'fa-solid fa-upload', onclick: 'uploadPlanPdf()', kind: 'secondary' }
                 ]
             }));
+            // เล่มแผนเพิ่มเติม (กี่ฉบับก็ได้) — ไม่มีปุ่มลบ ใช้ซ่อนแทน
+            const extras = info.extraBooks || [], editable = apMeta.canManage && info.status !== 'ปิด';
+            if (extras.length || (editable && info.planPdf)) {
+                const wrap = document.createElement('div');
+                wrap.className = 'mt-3 ml-3 sm:ml-8 pl-3 border-l-2 border-green-200 space-y-2';
+                extras.forEach(bk => wrap.appendChild(wemRowCard({
+                    icon: 'fa-solid fa-book-medical', iconTone: bk.hidden ? 'slate' : 'green', title: esc(bk.title),
+                    meta: `เล่มเพิ่มเติม ฉบับที่ ${bk.no}`,
+                    status: bk.hidden ? { text: 'ซ่อนอยู่', tone: 'neutral' } : null,
+                    className: bk.hidden ? 'opacity-60' : '',
+                    actions: [
+                        { label: 'เปิดเล่ม', icon: 'fa-solid fa-file-pdf', href: bk.url || '', kind: 'primary', disabledLabel: 'ยังไม่มีไฟล์' },
+                        editable && { label: 'แก้ไข', icon: 'fa-solid fa-pen-to-square', onclick: `planBookForm(${bk.no})`, kind: 'secondary' },
+                        editable && { label: bk.hidden ? 'แสดง' : 'ซ่อน', icon: bk.hidden ? 'fa-solid fa-eye' : 'fa-solid fa-eye-slash', onclick: `togglePlanBook(${bk.no}, ${!bk.hidden})`, kind: 'secondary' }
+                    ]
+                })));
+                if (editable && info.planPdf) wrap.insertAdjacentHTML('beforeend', `<button onclick="planBookForm()" class="px-3 py-2 rounded-lg text-sm font-bold bg-white text-green-700 border border-green-300 hover:bg-green-50"><i class="fa-solid fa-plus mr-1"></i>เพิ่มเล่มเพิ่มเติม</button>`);
+                box.appendChild(wrap);
+            }
+        }
+
+        // เพิ่ม (no ว่าง) / แก้ไข เล่มแผนเพิ่มเติม: ชื่อเล่ม + ไฟล์ PDF (ตอนแก้ไข ไม่เลือกไฟล์ = ใช้ไฟล์เดิม)
+        async function planBookForm(no) {
+            const extras = yearInfo().extraBooks || [];
+            const bk = no ? extras.find(b => b.no === no) : null;
+            const nextNo = extras.reduce((m, b) => Math.max(m, b.no), 0) + 1;
+            const r = await Swal.fire({
+                title: bk ? `แก้ไขเล่มเพิ่มเติม ฉบับที่ ${no}` : 'เพิ่มเล่มแผนเพิ่มเติม',
+                html: `<div class="text-left space-y-3 text-sm">
+                    <label class="block"><span class="font-bold">ชื่อเล่ม</span>
+                        <input id="pb-title" class="mt-1 w-full border border-slate-300 rounded-lg px-3 py-2" value="${esc(bk ? bk.title : `แผนปฏิบัติการประจำปีการศึกษา ${apYear} (เพิ่มเติม) ฉบับที่ ${nextNo}`)}"></label>
+                    <label class="block"><span class="font-bold">ไฟล์ PDF</span>${bk ? ' <span class="text-gray-500">(ไม่เลือก = ใช้ไฟล์เดิม)</span>' : ''}
+                        <input id="pb-file" type="file" accept="application/pdf" class="mt-1 w-full text-sm"></label></div>`,
+                showCancelButton: true, confirmButtonText: 'บันทึก', cancelButtonText: 'ยกเลิก',
+                preConfirm: () => {
+                    const title = document.getElementById('pb-title').value.trim(), file = document.getElementById('pb-file').files[0];
+                    if (!title) { Swal.showValidationMessage('กรุณาระบุชื่อเล่ม'); return false; }
+                    if (!bk && !file) { Swal.showValidationMessage('กรุณาเลือกไฟล์ PDF'); return false; }
+                    if (file && file.type !== 'application/pdf') { Swal.showValidationMessage('กรุณาเลือกไฟล์ PDF'); return false; }
+                    return { title: title, file: file };
+                }
+            });
+            if (!r.isConfirmed) return;
+            const base64 = r.value.file ? await new Promise(ok => { const fr = new FileReader(); fr.onload = e => ok(e.target.result); fr.readAsDataURL(r.value.file); }) : '';
+            savePlanBook({ no: no || '', title: r.value.title, base64: base64 }, bk ? 'บันทึกสำเร็จ' : 'เพิ่มเล่มเพิ่มเติมแล้ว');
+        }
+        function togglePlanBook(no, hidden) { savePlanBook({ no: no, hidden: hidden }, hidden ? 'ซ่อนเล่มแล้ว' : 'แสดงเล่มแล้ว'); }
+        function savePlanBook(payload, okText) {
+            showLoading('กำลังบันทึก...');
+            return wemApi(Object.assign({ action: 'saveApPlanBook', year: apYear }, payload)).then(async res => {
+                if (res.status === 'success') { alertSuccess(okText); await loadYears(apYear); }
+                else Swal.fire('ผิดพลาด', res.message, 'error');
+            }).catch(failAlert);
         }
 
         function uploadPlanPdf() {

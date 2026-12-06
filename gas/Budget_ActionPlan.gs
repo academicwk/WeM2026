@@ -17,7 +17,9 @@ const AP_HEADERS = {
     'งบประมาณ', 'กรรมการ1', 'กรรมการ2', 'กรรมการ3'],
   AP_Reports: ['รหัส', 'ปีการศึกษา', 'ข้อมูลรายงาน (JSON)', 'ไฟล์เล่มรายงาน', 'ไฟล์ผลประเมิน', 'สถานะ', 'วันที่ส่ง', 'ผู้บันทึก', 'วันที่แก้ไข'],
   AP_Criteria: ['ปีการศึกษา', 'เกณฑ์ (JSON)', 'ล็อก', 'ผู้แก้ไข', 'วันที่แก้ไข'],
-  AP_Evaluations: ['รหัส', 'ปีการศึกษา', 'กรรมการ', 'ลำดับกรรมการ', 'คะแนน (JSON)', 'ข้อเสนอแนะ', 'วันที่ประเมิน']
+  AP_Evaluations: ['รหัส', 'ปีการศึกษา', 'กรรมการ', 'ลำดับกรรมการ', 'คะแนน (JSON)', 'ข้อเสนอแนะ', 'วันที่ประเมิน'],
+  // เล่มแผนปฏิบัติการ "เพิ่มเติม" ต่อปี (กี่ฉบับก็ได้) — ไม่ลบแถว ใช้สถานะ "ซ่อน" แทน
+  AP_PlanBooks: ['ปีการศึกษา', 'ลำดับ', 'ชื่อเล่ม', 'ไฟล์', 'สถานะ', 'ผู้บันทึก', 'วันที่บันทึก']
 };
 
 // สถานะรายงาน (คอลัมน์ "สถานะ" ใน AP_Reports)
@@ -55,8 +57,13 @@ function apRows_(ss, name) {
 
 // ---------- ปีการศึกษา ----------
 function handleGetApYears(data, ss, session) {
+  const canManage = hasRole_(session, 'budget');
+  const extras = apRows_(ss, 'AP_PlanBooks')
+    .map(r => ({ year: Number(r[0]), no: Number(r[1]), title: String(r[2] || ''), url: r[3] || '', hidden: r[4] === 'ซ่อน' }))
+    .filter(b => canManage || !b.hidden).sort((a, b) => a.no - b.no);
   const years = apRows_(ss, 'AP_Years').map(r => ({
-    year: Number(r[0]), status: r[1] || AP_STATUS.PREPARE, planPdf: r[2] || '', bookPdf: r[3] || ''
+    year: Number(r[0]), status: r[1] || AP_STATUS.PREPARE, planPdf: r[2] || '', bookPdf: r[3] || '',
+    extraBooks: extras.filter(b => b.year === Number(r[0]))
   })).sort((a, b) => b.year - a.year);
   return { status: 'success', data: years, canManage: hasRole_(session, 'budget'), canSeeAll: apCanSeeAll_(ss, session),
     isAdmin: hasRole_(session, 'admin'), legacyImported: apRows_(ss, 'AP_Projects').some(r => Number(r[1]) === 2568) };
@@ -92,6 +99,36 @@ function handleSaveApYear(data, ss, session) {
     sheet.getRange(found.row, 7, 1, 2).setValues([[session.name, now]]);
   }
   return { status: 'success', message: 'บันทึกสำเร็จ' };
+}
+
+// เพิ่ม/แก้เล่มแผนเพิ่มเติม (สิทธิ์ budget): ต้องมีเล่มหลักแล้ว และปีไม่ปิด
+// data: { year, no? (ไม่มี = เพิ่มใหม่), title, base64? (PDF), hidden? }
+function handleSaveApPlanBook(data, ss, session) {
+  const year = parseInt(data.year);
+  const yr = findRow_(apSheet_(ss, 'AP_Years'), r => Number(r[0]) === year);
+  if (!yr) return { status: 'error', message: 'ไม่พบปีการศึกษา' };
+  if (yr.values[1] === AP_STATUS.CLOSED) return { status: 'error', message: 'ปีที่ปิดแล้ว แก้ไขเล่มแผนไม่ได้' };
+  if (!yr.values[2]) return { status: 'error', message: 'ต้องมีเล่มแผนหลักของปีก่อน จึงจะเพิ่มเล่มเพิ่มเติมได้' };
+  const title = String(data.title || '').trim();
+  const hasFile = data.base64 && String(data.base64).trim() !== '';
+  const sheet = apSheet_(ss, 'AP_PlanBooks');
+  const now = new Date().toISOString();
+  const no = data.no ? parseInt(data.no) : apRows_(ss, 'AP_PlanBooks').filter(r => Number(r[0]) === year)
+    .reduce((m, r) => Math.max(m, Number(r[1]) || 0), 0) + 1;
+  const found = data.no ? findRow_(sheet, r => Number(r[0]) === year && Number(r[1]) === no) : null;
+  if (data.no && !found) return { status: 'error', message: 'ไม่พบเล่มเพิ่มเติมนี้' };
+  if (!found && (!title || !hasFile)) return { status: 'error', message: 'กรุณาระบุชื่อเล่มและเลือกไฟล์ PDF' };
+  const url = hasFile ? fileViewUrl_(saveBase64File_(getFolder_('WeM_ActionPlan'), data.base64, MimeType.PDF,
+    `แผนปฏิบัติการเพิ่มเติม_${year}_ฉบับที่${no}.pdf`).getId()) : '';
+  if (!found) {
+    sheet.appendRow([year, no, title, url, '', session.name, now]);
+    return { status: 'success', message: 'เพิ่มเล่มเพิ่มเติมแล้ว', no: no };
+  }
+  if (title) sheet.getRange(found.row, 3).setValue(title);
+  if (url) sheet.getRange(found.row, 4).setValue(url);
+  if (data.hidden !== undefined) sheet.getRange(found.row, 5).setValue(data.hidden === true || data.hidden === 'true' ? 'ซ่อน' : '');
+  sheet.getRange(found.row, 6, 1, 2).setValues([[session.name, now]]);
+  return { status: 'success', message: 'บันทึกสำเร็จ', no: no };
 }
 
 // ---------- โครงการของปี ----------

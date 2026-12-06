@@ -110,6 +110,7 @@ function buildRoutes_() { return {
   getDevPlans:          { auth: 'user',     fn: handleGetDevPlans },
   getApYears:           { auth: 'user',     fn: handleGetApYears },
   saveApYear:           { auth: 'budget',   fn: handleSaveApYear },
+  saveApPlanBook:       { auth: 'budget',   fn: handleSaveApPlanBook },
   getApProjects:        { auth: 'user',     fn: handleGetApProjects },
   importApLegacy:       { auth: 'admin',    fn: handleImportApLegacy },
   getApConfig:          { auth: 'budget',   fn: handleGetApConfig },
