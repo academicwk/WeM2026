@@ -203,6 +203,16 @@
             else if (live.some(x => x.reportStatus)) status = 'กำลังกรอก';
             return { status: status, sent: sent, total: live.length };
         }
+        // กลุ่มงาน 4 กลุ่ม: สีเดียวกับปกเล่ม (AP_GROUP_COLORS ใน gas/Budget_APBook.gs) + ชื่อย่อบนป้าย
+        const AP_GROUPS = [['วิชาการ', 'วิชาการ', '#1e3a8a'], ['งบประมาณ', 'งบปม.', '#0284c7'], ['บริหารทั่วไป', 'ทั่วไป', '#b91c1c'], ['บุคคล', 'บุคคล', '#15803d']];
+        const grpKey = g => String(g || '').trim().replace(/^กลุ่มบริหารงาน/, '');
+        // สถานะ "ส่งรายงานแล้ว" รวม "ประเมินแล้ว x/3" (ตรงกับกล่องสรุป)
+        const inStatus = (p, s) => !s || p.status === s || (s === SUBMITTED && String(p.status).indexOf('ประเมินแล้ว') === 0);
+        function pickChip(group, status) {
+            const same = apFilter.group === group && apFilter.status === status;
+            apFilter.group = same ? '' : group; apFilter.status = same ? '' : status;
+            renderContent();
+        }
         function deriveMainStatus() {
             apProjects.filter(p => p.isMain).forEach(m => Object.assign(m, mainStatusOf(apProjects.filter(x => x.parentId === m.id))));
         }
@@ -215,7 +225,8 @@
             // ครูไม่ได้รับแถวโครงการหลัก → นับโครงการหลักจากกิจกรรมของตนเอง (สถานะคิดจากกิจกรรมของตนเท่านั้น)
             const mainIds = new Set(active.filter(p => p.isMain).map(p => p.id));
             [...new Set(apProjects.filter(p => p.parentId && !mainIds.has(p.parentId)).map(p => p.parentId))]
-                .forEach(id => active.push(mainStatusOf(apProjects.filter(x => x.parentId === id))));
+                .forEach(id => { const subs = apProjects.filter(x => x.parentId === id);
+                    active.push(Object.assign({ group: (subs.find(x => x.group) || {}).group }, mainStatusOf(subs))); });
             let html = '';
             // แถบจัดการโครงการ (งานงบประมาณ ตอนปีเตรียมการ / admin ตอนเปิดปี)
             if (apMeta.canEdit) {
@@ -228,19 +239,28 @@
                 </div>`;
             }
             if (active.length) {
-                const inStatus = (p, s) => s === '' || p.status === s || (s === SUBMITTED && p.status.indexOf('ประเมินแล้ว') === 0);
                 const stats = [['โครงการทั้งหมด', '', 'slate'], ['ยังไม่รายงาน', 'ยังไม่รายงาน', 'slate'], ['กำลังกรอก', 'กำลังกรอก', 'amber'],
                     [SUBMITTED, SUBMITTED, 'blue'], ['ประเมินครบ', 'ประเมินครบ', 'emerald']];
+                // ป้ายสีตามกลุ่มงานใต้ตัวเลข: คลิก = กรองกลุ่ม + สถานะของกล่องนั้น, คลิกซ้ำ = ยกเลิก
+                const picked = AP_GROUPS.some(g => g[0] === apFilter.group);
+                const chip = (st, [key, short, color]) => {
+                    const n = active.filter(p => inStatus(p, st) && grpKey(p.group) === key).length;
+                    const on = apFilter.group === key && apFilter.status === st;
+                    return `<button type="button" onclick="pickChip('${key}','${st}')" title="${key}: ${n}" class="whitespace-nowrap overflow-hidden text-ellipsis rounded-md px-1 py-0.5 text-[11px] text-white transition hover:brightness-110 ${on ? 'ring-2 ring-offset-1 ring-slate-800' : ''} ${!n || (picked && !on) ? 'opacity-40' : ''}" style="background:${color}">${short} <b>${n}</b></button>`;
+                };
                 html += `<div class="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-4">${stats.map(([label, st, tone]) => `
-                    <div class="bg-white border border-slate-200 rounded-xl p-3 text-center"><div class="text-2xl font-bold text-${tone}-600">${active.filter(p => inStatus(p, st)).length}</div><div class="text-xs text-gray-500">${label}</div></div>`).join('')}</div>`;
+                    <div class="bg-white border border-slate-200 rounded-xl p-2 pt-3 text-center"><div class="text-2xl font-bold text-${tone}-600">${active.filter(p => inStatus(p, st)).length}</div><div class="text-xs text-gray-500 mb-2">${label}</div>
+                        <div class="grid grid-cols-2 gap-1">${AP_GROUPS.map(g => chip(st, g)).join('')}</div></div>`).join('')}</div>`;
             }
-            if (all && apProjects.length) {
-                const groups = [...new Set(apProjects.map(p => p.group).filter(Boolean))];
-                const statuses = [...new Set(apProjects.map(p => p.status))];
+            if (apProjects.length) {
+                const extra = [...new Set(apProjects.map(p => grpKey(p.group)).filter(g => g && !AP_GROUPS.some(x => x[0] === g)))];
+                const groups = AP_GROUPS.map(g => g[0]).concat(extra);
+                const statuses = ['ยังไม่รายงาน', 'กำลังกรอก', SUBMITTED, 'ประเมินครบ'].concat(
+                    [...new Set(apProjects.map(p => p.status))].filter(s => s && ['ยังไม่รายงาน', 'กำลังกรอก', SUBMITTED, 'ประเมินครบ', 'โครงการหลัก'].indexOf(s) === -1));
                 html += `<div class="flex flex-col sm:flex-row gap-2 mb-4">
                     <input id="ap-q" type="text" value="${esc(apFilter.q)}" oninput="apFilter.q=this.value; renderProjectList()" placeholder="ค้นหารหัส ชื่อโครงการ หรือผู้รับผิดชอบ" class="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm outline-none focus:border-green-500 bg-white">
-                    <select onchange="apFilter.group=this.value; renderProjectList()" class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"><option value="">ทุกกลุ่มงาน</option>${groups.map(g => `<option ${apFilter.group === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select>
-                    <select onchange="apFilter.status=this.value; renderProjectList()" class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"><option value="">ทุกสถานะ</option>${statuses.map(g => `<option ${apFilter.status === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select>
+                    <select onchange="apFilter.group=this.value; renderContent()" class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"><option value="">ทุกกลุ่มงาน</option>${groups.map(g => `<option ${apFilter.group === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select>
+                    <select onchange="apFilter.status=this.value; renderContent()" class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"><option value="">ทุกสถานะ</option>${statuses.map(g => `<option ${apFilter.status === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select>
                 </div>`;
             }
             box.innerHTML = html + '<div id="ap-list" class="grid grid-cols-1 gap-3"></div>';
@@ -252,8 +272,8 @@
             if (!list) return;
             const all = apMeta.canSeeAll, q = apFilter.q.trim().toLowerCase();
             const showable = p => !p.cancelled || apFilter.showCancelled;
-            const baseMatch = p => !all || ((!apFilter.group || p.group === apFilter.group) && (!q || `${p.id} ${p.name} ${p.owner}`.toLowerCase().indexOf(q) !== -1));
-            const matches = p => baseMatch(p) && (!all || !apFilter.status || p.status === apFilter.status);
+            const baseMatch = p => (!apFilter.group || grpKey(p.group) === apFilter.group) && (!q || `${p.id} ${p.name} ${p.owner}`.toLowerCase().indexOf(q) !== -1);
+            const matches = p => baseMatch(p) && inStatus(p, apFilter.status);
             // กิจกรรมย่อยอยู่ในการ์ดโครงการหลัก: ค้น/กรองเจอโครงการหลัก = แสดงทุกกิจกรรม, เจอกิจกรรม = แสดงเฉพาะกิจกรรมที่ตรง
             const items = [], done = {};
             apProjects.forEach(p => {
@@ -267,7 +287,7 @@
                         mainStatusOf(apProjects.filter(x => x.parentId === mainId)));
                 const subs = apProjects.filter(x => x.parentId === mainId && showable(x));
                 // กรองสถานะ = ใช้สถานะของโครงการหลัก (คิดจากกิจกรรมย่อย)
-                if (all && apFilter.status && main.status !== apFilter.status) return;
+                if (!inStatus(main, apFilter.status)) return;
                 const mainHit = !main.synthetic && showable(main) && baseMatch(main);
                 const shown = mainHit ? subs : subs.filter(baseMatch);
                 if (mainHit || shown.length) items.push({ p: main, subs: shown, total: subs.length });
