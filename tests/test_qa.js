@@ -56,18 +56,27 @@ assert.strictEqual(call('saveQaDesign', Object.assign({ token: P, design: { targ
 // บันทึกร่าง → ส่งไม่ครบ → ส่งครบ
 assert.strictEqual(call('saveQaDesign', Object.assign({ token: S, design: { target: 'ป.1-6' } }, key)).designStatus, 'ร่าง');
 let bad = call('saveQaDesign', Object.assign({ token: S, submit: true, design: { target: 'ป.1-6' } }, key));
-assert.ok(/เครื่องมือ/.test(bad.message));
+assert.ok(/หัวข้อการประเมิน/.test(bad.message) && /เกณฑ์รายบุคคล/.test(bad.message) && !/เครื่องมือ/.test(bad.message));
 const full = { target: 'ป.1-6 จำนวน 300 คน', methods: ['ทดสอบ'], tools: [{ name: 'แบบทดสอบการอ่าน', url: 'https://x' }],
-  criteria: 'ดีขึ้นไป = 70%', period: 'ภาคเรียนที่ 2', formula: 'ผ่าน ÷ ทั้งหมด × 100', evidence: 'ผลสอบ' };
+  period: 'ภาคเรียนที่ 2', evidence: 'ผลสอบ', subject: 'student', grades: [], mode: 'score', cols: [{ name: 'อ่านออกเสียง', max: 10 }], pass: 70 };
+assert.ok(/ชั้นเป้าหมาย/.test(call('saveQaDesign', Object.assign({ token: S, submit: true, design: full }, key)).message));
+full.grades = ['ป.1', 'ป.2', 'x'];
+full.cols.push({ name: 'อ่านจับใจความ', max: 0 });
+assert.ok(/คะแนนเต็ม/.test(call('saveQaDesign', Object.assign({ token: S, submit: true, design: full }, key)).message));
+full.cols[1].max = 10;
 assert.strictEqual(call('saveQaDesign', Object.assign({ token: S, submit: true, design: full }, key)).designStatus, 'ส่งแล้ว');
 // qa ดูได้ แต่แก้ไม่ได้ (ไม่ใช่ผู้รับผิดชอบ)
 let g = call('getQaDesign', Object.assign({ token: Q }, key));
 assert.strictEqual(g.data.design.tools[0].name, 'แบบทดสอบการอ่าน'); assert.strictEqual(g.data.canEdit, false);
+assert.deepStrictEqual(g.data.design.grades, ['ป.1', 'ป.2']); assert.strictEqual(g.data.design.cols.length, 2); assert.strictEqual(g.data.design.pass, 70);
 assert.strictEqual(call('getQaIndicators', { token: Q, year: 2569 }).data[0].design, 'ส่งแล้ว');
 // แก้หลังส่ง → กลับเป็นร่าง วันที่ส่งเดิมยังอยู่
 call('saveQaDesign', Object.assign({ token: S, design: full }, key));
 g = call('getQaDesign', Object.assign({ token: S }, key));
 assert.strictEqual(g.data.designStatus, 'ร่าง'); assert.ok(g.data.submittedAt);
+// ระดับคุณภาพ / ผ่านรายข้อ ไม่ต้องมีคะแนนเต็ม
+// ครู ไม่ต้องเลือกชั้น
+assert.ok(!/เกณฑ์|หัวข้อ|ชั้น/.test(call('saveQaDesign', Object.assign({ token: S, submit: false, design: Object.assign({}, full, { subject: 'teacher', grades: [], mode: 'rating', scale: 4, cols: [{ name: 'ข้อ 1' }], pass: 3 }) }, key)).message || ''));
 // ปิดปี → แก้ไม่ได้ทุกอย่าง, qa เปิดคืนไม่ได้ admin ได้
 call('saveQaYear', { token: Q, year: 2569, status: 'ปิด' });
 assert.strictEqual(call('saveQaDesign', Object.assign({ token: S, design: full }, key)).status, 'error');
@@ -91,7 +100,7 @@ const base = { target: 'ป.3', methods: ['ข้อมูลจากระบ�
 assert.ok(/แหล่งข้อมูล/.test(call('saveQaDesign', Object.assign({ token: S, submit: true, design: base }, k2('1.5.12'))).message));
 assert.strictEqual(call('saveQaDesign', Object.assign({ token: S, submit: true, design: Object.assign({ source: 'รายงาน NT สพฐ.' }, base) }, k2('1.5.12'))).designStatus, 'ส่งแล้ว');
 // เชิงคุณภาพ: ต้องครบ 5 ข้อ
-const q = Object.assign({ tools: [{ name: 'checklist' }], items: [1, 2, 3, 4].map(n => ({ action: 'ข้อ ' + n, evidence: '' })) }, base);
+const q = Object.assign({ tools: [], items: [1, 2, 3, 4].map(n => ({ action: 'ข้อ ' + n, evidence: '' })) }, base);
 assert.ok(/4\/5/.test(call('saveQaDesign', Object.assign({ token: S, submit: true, design: q }, k2('2.3.1'))).message));
 q.items.push({ action: 'ข้อ 5', evidence: 'เว็บไซต์' });
 assert.strictEqual(call('saveQaDesign', Object.assign({ token: S, submit: true, design: q }, k2('2.3.1'))).designStatus, 'ส่งแล้ว');
@@ -105,4 +114,22 @@ assert.strictEqual(call('getQaIndicators', { token: Q, year: 2570 }).data[0].typ
 call('saveQaIndicators', { token: Q, year: 2570, rows: [{ level: 'ขั้นพื้นฐาน', code: '1.1.1', type: '' }] });
 assert.strictEqual(call('getQaIndicators', { token: Q, year: 2570 }).data[0].type, 'percent');
 assert.strictEqual(call('saveQaIndicators', { token: Q, year: 2570, rows: [{ level: 'ขั้นพื้นฐาน', code: '1.1.1', type: 'x' }] }).status, 'error');
-console.log('test_qa (ประเภท): ผ่านทั้งหมด');
+
+// ---------- รายชื่อสำหรับเครื่องมือ Excel ----------
+const env2 = load({ Users: makeSheet('Users', [
+  ['id', 'Name', 'Username', 'Password', 'Position', 'Group', 'Room', 'Image', 'Role'],
+  [1, 'ครูก ไทย', 'a', 'a', 'ครู วิทยฐานะครูชำนาญการ', 'ภาษาไทย', '', '', ''],
+  [2, 'ครูข อนุบาล', 'b', 'b', 'ครู', 'ปฐมวัย', '', '', ''],
+  [3, 'ผอ. ใหญ่', 'c', 'c', 'ผู้อำนวยการสถานศึกษา', 'บริหารสถานศึกษา', '', '', ''],
+  [4, 'ธุรการ', 'd', 'd', 'ผู้ช่วยเจ้าพนักงานธุรการ', 'บุคลากรทางการศึกษา', '', '', '']]),
+  Student: makeSheet('Student', [['', 'Room', 'SNO', 'SID', 'Pre', 'Name', 'Surname'],
+    ['', 'ป.1/2', 2, 'x', 'ด.ญ.', 'บี', 'สอง'], ['', 'ป.1/10', 1, 'x', 'ด.ช.', 'ซี', 'สาม'], ['', 'ป.1/2', 1, 'x', 'ด.ช.', 'เอ', 'หนึ่ง'],
+    ['', 'ป.2/1', 1, 'x', 'ด.ช.', 'ดี', 'สี่'], ['', '', '', '', '', '', ''], ['', 'อ.1/1', 1, 'x', 'ด.ช.', 'อี', 'ห้า']]) });
+const c2 = (a, d) => JSON.parse(JSON.stringify(env2.api.processAction(a, d)));
+const T2 = c2('login', { username: 'a', password: 'a' }).userData.token;
+const st = c2('getQaRoster', { token: T2, kind: 'student', grades: ['ป.1'] }).data;
+assert.deepStrictEqual(st.map(x => x.room + ':' + x.no + ':' + x.name), ['ป.1/2:1:ด.ช.เอ หนึ่ง', 'ป.1/2:2:ด.ญ.บี สอง', 'ป.1/10:1:ด.ช.ซี สาม']);
+assert.deepStrictEqual(c2('getQaRoster', { token: T2, kind: 'teacher', level: 'ขั้นพื้นฐาน' }).data.map(x => x.name), ['ครูก ไทย']);
+assert.deepStrictEqual(c2('getQaRoster', { token: T2, kind: 'teacher', level: 'ปฐมวัย' }).data.map(x => x.name), ['ครูข อนุบาล']);
+assert.strictEqual(c2('getQaRoster', { kind: 'student', grades: ['ป.1'] }).code, 'AUTH');
+console.log('test_qa (ประเภท + รายชื่อ): ผ่านทั้งหมด');

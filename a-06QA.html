@@ -10,6 +10,8 @@
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <script src="js/wem-api.js"></script>
     <script src="js/wem-common.js"></script>
+    <script src="js/wem-xlsx.js"></script>
+    <script src="js/qa-iqa1-tools.js"></script>
 </head>
 <body class="bg-slate-100 font-sans antialiased text-gray-800 flex h-screen overflow-hidden">
 
@@ -831,12 +833,12 @@
         function qa1ToolRows(canEdit) {
             const box = document.getElementById('qa1-tools');
             box.innerHTML = qa1Tools.map((t, k) => `<div class="flex flex-wrap sm:flex-nowrap items-center gap-2 mb-2">
-                <input ${canEdit ? '' : 'disabled'} value="${qa1Esc(t.name)}" oninput="qa1Tools[${k}].name = this.value" placeholder="ชื่อเครื่องมือ เช่น แบบทดสอบการอ่าน" class="flex-1 min-w-0 border rounded-lg px-3 py-2">
+                <input ${canEdit ? '' : 'disabled'} value="${qa1Esc(t.name)}" oninput="qa1Tools[${k}].name = this.value" placeholder="ชื่อไฟล์ เช่น แบบทดสอบการอ่าน" class="flex-1 min-w-0 border rounded-lg px-3 py-2">
                 <span id="qa1-tool-st-${k}" class="shrink-0 text-xs">${t.url ? `<a href="${qa1Esc(t.url)}" target="_blank" class="text-blue-700 underline"><i class="fa-solid fa-paperclip"></i> เปิดไฟล์</a>` : ''}</span>
                 ${canEdit ? `<label class="shrink-0 cursor-pointer px-3 py-2 rounded-lg border border-slate-300 text-[13px] font-semibold hover:bg-slate-50" title="แนบไฟล์ PDF/Word/Excel/ภาพ ≤ 15 MB"><i class="fa-solid fa-upload"></i> แนบ<input type="file" class="hidden" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png" onchange="qa1Upload(${k}, this)"></label>
                 <button type="button" onclick="qa1ToolLink(${k})" class="shrink-0 px-3 py-2 rounded-lg border border-slate-300 text-[13px] font-semibold hover:bg-slate-50" title="ใส่ลิงก์ เช่น Google Forms"><i class="fa-solid fa-link"></i></button>
                 <button type="button" onclick="qa1Tools.splice(${k}, 1); qa1ToolRows(true)" class="shrink-0 w-9 h-9 rounded-lg text-red-500 hover:bg-red-50" aria-label="นำเครื่องมือออก"><i class="fa-solid fa-xmark"></i></button>` : ''}
-            </div>`).join('') || '<p class="text-xs text-gray-500 mb-2">ยังไม่มีเครื่องมือ</p>';
+            </div>`).join('') || '<p class="text-xs text-gray-500 mb-2">ไม่มีไฟล์แนบ</p>';
         }
         function qa1ToolLink(k) {
             const url = prompt('ลิงก์เครื่องมือ (เช่น Google Forms / Google Drive)', qa1Tools[k].url || '');
@@ -863,6 +865,82 @@
             reader.readAsDataURL(f);
         }
 
+        // ---------- ร้อยละ: หัวข้อการประเมิน และเกณฑ์ผ่านรายบุคคล ----------
+        const QA1_GRADES = { 'ขั้นพื้นฐาน': ['ป.1', 'ป.2', 'ป.3', 'ป.4', 'ป.5', 'ป.6'], 'ปฐมวัย': ['อ.1', 'อ.2', 'อ.3'] };
+        const QA1_MODES = { score: 'คะแนน', rating: 'ระดับคุณภาพ', check: 'ผ่าน/ไม่ผ่าน รายข้อ' };
+        let qa1P = null, qa1Ind = null, qa1Collect = null;
+        function qa1RenderPBox() {
+            const box = document.getElementById('qa1-pbox');
+            if (!box) return;
+            const P = qa1P, dis = P.can ? '' : 'disabled';
+            const lbl = (t, req) => `<span class="font-bold text-navy-900 text-sm sm:pt-2">${t}${req ? ' <span class="text-red-500">*</span>' : ''}</span>`;
+            const maxSum = P.cols.reduce((a, c) => a + (Number(c.max) || 0), 0);
+            const n = P.cols.filter(c => (c.name || '').trim()).length;
+            const labels = (window.QA1_RATING_LABELS || {})[P.scale] || [];
+            const passInput = `<input ${dis} type="number" min="0" step="any" value="${qa1Esc(P.pass)}" oninput="qa1P.pass = this.value" class="w-20 border rounded-lg px-2 py-1.5 text-center mx-1">`;
+            const passLine = P.mode === 'score' ? `ผ่านเมื่อคะแนนรวมตั้งแต่ร้อยละ ${passInput} ของคะแนนเต็ม <span class="text-slate-500">(คะแนนเต็มรวม ${maxSum})</span>`
+                : P.mode === 'rating' ? `ผ่านเมื่อค่าเฉลี่ยตั้งแต่ ${passInput} <span class="text-slate-500">(จากระดับ 1–${P.scale})</span>`
+                : `ผ่านเมื่อผ่านอย่างน้อย ${passInput} ข้อ <span class="text-slate-500">(จาก ${n} ข้อ)</span>`;
+            box.innerHTML = `<div class="border border-sky-200 bg-sky-50/40 rounded-xl p-3">
+                <p class="font-bold text-navy-900 mb-2">การประเมินรายบุคคล</p>
+                <div class="grid grid-cols-1 sm:grid-cols-[138px_minmax(0,1fr)] gap-x-3 gap-y-3 items-start">
+                    ${lbl('ผู้ถูกประเมิน', 1)}<div class="flex flex-wrap gap-4 sm:pt-2">${[['student', 'นักเรียน'], ['teacher', 'ครู']].map(([v, t]) => `<label class="flex items-center gap-1.5"><input type="radio" name="qa1-sub" ${dis} ${P.subject === v ? 'checked' : ''} onchange="qa1P.subject='${v}'; qa1RenderPBox()">${t}</label>`).join('')}</div>
+                    ${P.subject === 'student' ? lbl('ชั้นเป้าหมาย', 1) + `<div class="flex flex-wrap gap-x-4 gap-y-1.5 sm:pt-2">${QA1_GRADES[P.level].map(gr => `<label class="flex items-center gap-1.5"><input type="checkbox" ${dis} ${P.grades.indexOf(gr) !== -1 ? 'checked' : ''} onchange="qa1ToggleGrade('${gr}', this.checked)">${gr}</label>`).join('')}</div>` : ''}
+                    ${lbl('รูปแบบการให้คะแนน', 1)}<div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 sm:pt-2">${Object.keys(QA1_MODES).map(m => `<label class="flex items-center gap-1.5"><input type="radio" name="qa1-mode" ${dis} ${P.mode === m ? 'checked' : ''} onchange="qa1P.mode='${m}'; qa1RenderPBox()">${QA1_MODES[m]}</label>`).join('')}
+                        ${P.mode === 'rating' ? `<select ${dis} onchange="qa1P.scale = Number(this.value); qa1RenderPBox()" class="border rounded-lg px-2 py-1">${[3, 4, 5].map(k => `<option value="${k}" ${P.scale === k ? 'selected' : ''}>${k} ระดับ</option>`).join('')}</select><span class="text-xs text-slate-500">${labels.map((l, i) => (i + 1) + ' = ' + l).join(', ')}</span>` : ''}</div>
+                    ${lbl('หัวข้อการประเมิน', 1)}<div>
+                        ${P.mode === 'score' ? '<div class="grid grid-cols-[minmax(0,1fr)_84px_36px] gap-2 text-xs text-slate-500 mb-1"><span>หัวข้อ (เป็นคอลัมน์ในเครื่องมือ)</span><span class="text-center">คะแนนเต็ม</span><span></span></div>' : ''}
+                        ${P.cols.map((c, k) => `<div class="grid ${P.mode === 'score' ? 'grid-cols-[minmax(0,1fr)_84px_36px]' : 'grid-cols-[minmax(0,1fr)_36px]'} gap-2 mb-2">
+                            <input ${dis} value="${qa1Esc(c.name)}" oninput="qa1P.cols[${k}].name = this.value" placeholder="${P.subject === 'teacher' ? 'เช่น การวางแผนการจัดการเรียนรู้' : 'เช่น อ่านออกเสียง'}" class="border rounded-lg px-3 py-2 bg-white">
+                            ${P.mode === 'score' ? `<input ${dis} type="number" min="0" step="any" value="${qa1Esc(c.max)}" oninput="qa1P.cols[${k}].max = this.value; qa1PassHint()" class="border rounded-lg px-2 py-2 text-center bg-white">` : ''}
+                            ${P.can && P.cols.length > 1 ? `<button type="button" onclick="qa1P.cols.splice(${k}, 1); qa1RenderPBox()" class="w-9 h-9 rounded-lg text-red-500 hover:bg-red-50" aria-label="นำหัวข้อออก"><i class="fa-solid fa-xmark"></i></button>` : '<span></span>'}
+                        </div>`).join('')}
+                        ${P.can && P.cols.length < 10 ? `<button type="button" onclick="qa1P.cols.push({ name: '', max: '' }); qa1RenderPBox()" class="text-xs font-semibold text-blue-700 hover:underline"><i class="fa-solid fa-plus"></i> เพิ่มหัวข้อ (สูงสุด 10)</button>` : ''}
+                    </div>
+                    ${lbl('เกณฑ์รายบุคคล', 1)}<div id="qa1-passline" class="sm:pt-1">${passLine}</div>
+                    ${lbl('วิธีคำนวณ', 0)}<div class="sm:pt-2 text-slate-600"><i class="fa-solid fa-lock text-slate-400 mr-1"></i>จำนวน${P.subject === 'teacher' ? 'ครู' : 'ผู้เรียน'}ที่ผ่านเกณฑ์ ÷ จำนวนที่ได้รับการประเมิน × 100 (เทียบค่าเป้าหมาย ${qa1Esc(qa1Ind.target || '-')})</div>
+                </div></div>`;
+        }
+        function qa1ToggleGrade(gr, on) {
+            const i = qa1P.grades.indexOf(gr);
+            if (on && i === -1) qa1P.grades.push(gr);
+            if (!on && i !== -1) qa1P.grades.splice(i, 1);
+            qa1P.grades.sort();
+        }
+        // อัปเดตคะแนนเต็มรวมโดยไม่วาดใหม่ทั้งกล่อง (ไม่ให้ช่องที่กำลังพิมพ์หลุดโฟกัส)
+        function qa1PassHint() {
+            const el = document.querySelector('#qa1-passline .text-slate-500');
+            if (el && qa1P.mode === 'score') el.textContent = '(คะแนนเต็มรวม ' + qa1P.cols.reduce((a, c) => a + (Number(c.max) || 0), 0) + ')';
+        }
+
+        // ---------- ดาวน์โหลดเครื่องมือ (Excel) จากค่าในฟอร์มตอนนี้ ----------
+        async function qa1DownloadTool() {
+            const st = document.getElementById('qa1-dl-st');
+            const design = qa1Collect();
+            const ind = qa1Ind;
+            const err = m => { st.innerHTML = `<span class="text-red-600">${qa1Esc(m)}</span>`; };
+            if (ind.type === 'percent') {
+                if (!design.cols.length) return err('ใส่หัวข้อการประเมินอย่างน้อย 1 หัวข้อก่อน');
+                if (design.subject === 'student' && !design.grades.length) return err('เลือกชั้นเป้าหมายก่อน');
+                if (!(Number(design.pass) > 0)) return err('ใส่เกณฑ์รายบุคคลก่อน');
+                if (design.mode === 'score' && design.cols.some(c => !(Number(c.max) > 0))) return err('ใส่คะแนนเต็มให้ครบทุกหัวข้อก่อน');
+            }
+            if (ind.type === 'quality' && !(design.items || []).some(x => (x.action || '').trim())) return err('กรอกเกณฑ์การดำเนินงานก่อน');
+            st.innerHTML = `<span class="wem-dots wem-dots-sm"><span></span><span></span><span></span></span>`;
+            try {
+                let roster = [];
+                if (ind.type === 'percent') {
+                    const r = await wemApi({ action: 'getQaRoster', kind: design.subject, level: ind.level, grades: design.grades });
+                    if (r.status !== 'success') return err(r.message);
+                    roster = r.data;
+                }
+                design.pass = Number(design.pass) || design.pass;
+                const sheets = qa1ToolSheets({ ind, design, roster, year: QA1.year });
+                await wemXlsxDownload(sheets, `iQA-1_${ind.code}_${ind.level}_${QA1.year}`);
+                st.innerHTML = '<span class="text-green-700">ดาวน์โหลดแล้ว</span>';
+            } catch (e) { err(e.message || 'สร้างไฟล์ไม่สำเร็จ'); }
+        }
+
         async function qa1OpenDesign(level, code) {
             showLoading('กำลังเปิดรายงานการออกแบบเครื่องมือ...');
             const res = await wemApi({ action: 'getQaDesign', year: QA1.year, level, code });
@@ -870,7 +948,17 @@
             const d = res.data, g = d.design || {}, can = d.canEdit, dis = can ? '' : 'disabled';
             qa1Ctx = { year: QA1.year, level, code };
             qa1Tools = (g.tools || []).map(t => Object.assign({}, t));
-            if (can && !qa1Tools.length) qa1Tools.push({ name: '', url: '' });
+            // ร้อยละ: ผู้ถูกประเมิน / ชั้นเป้าหมาย / รูปแบบคะแนน / หัวข้อการประเมิน / เกณฑ์ผ่าน (ค่าเริ่มต้นเดาจากข้อความ)
+            const bodyText = qa1Text(d);
+            const gm = bodyText.match(/ชั้นประถมศึกษาปีที่\s*(\d)/);
+            qa1P = {
+                level: d.level, can,
+                subject: g.subject || (/^ครู/.test(bodyText.trim()) ? 'teacher' : 'student'),
+                grades: (g.grades && g.grades.length) ? g.grades.slice() : (gm ? ['ป.' + gm[1]] : QA1_GRADES[d.level].slice()),
+                mode: g.mode || 'score', scale: g.scale || 4, pass: g.pass || '',
+                cols: (g.cols && g.cols.length) ? g.cols.map(c => Object.assign({}, c)) : [{ name: '', max: '' }]
+            };
+            qa1Ind = { level: d.level, code: d.code, text: d.text, owner: d.owner, type: d.type, target: d.target };
             const type = d.type, isQ = type === 'quality', isS = type === 'score';
             const items = QA1_PDCA.map((x, k) => {
                 const v = (g.items || [])[k];
@@ -898,10 +986,14 @@
                     ${lbl('วิธีเก็บข้อมูล', 1)}<div><div class="flex flex-wrap gap-x-4 gap-y-1.5 sm:pt-2">${QA1_METHODS.map(m => `<label class="flex items-center gap-1.5"><input type="checkbox" class="qa1-m" value="${m}" ${dis} ${(g.methods || []).indexOf(m) !== -1 ? 'checked' : ''}>${m}</label>`).join('')}</div>
                         <input id="qa1-mo" ${dis} value="${qa1Esc(g.methodOther)}" placeholder="อื่น ๆ ระบุ" class="border rounded-lg px-3 py-2 mt-2 w-full"></div>
                     ${isS ? lbl('แหล่งข้อมูลผลคะแนน', 1) + input('qa1-source', g.source, 'เช่น รายงานผลการประเมิน NT ของ สพฐ. / รายงาน O-NET ของ สทศ.') : ''}
-                    ${lbl('เครื่องมือ', !isS)}<div><div id="qa1-tools"></div>${can ? `<button type="button" onclick="qa1Tools.push({name:'',url:''}); qa1ToolRows(true)" class="text-xs font-semibold text-blue-700 hover:underline"><i class="fa-solid fa-plus"></i> เพิ่มเครื่องมือ</button>` : ''}</div>
-                    ${type === 'percent' ? lbl('เกณฑ์รายบุคคล', 1) + input('qa1-criteria', g.criteria, 'เช่น ระดับดีขึ้นไป = นักเรียนได้คะแนนร้อยละ 70 ขึ้นไป') : ''}
+                    ${type === 'percent' ? '<div id="qa1-pbox" class="sm:col-span-2"></div>' : ''}
+                    ${lbl('เครื่องมือ', 0)}<div>
+                        <button type="button" id="qa1-dl" onclick="qa1DownloadTool()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-green-600 bg-green-50 text-green-800 text-[13px] font-semibold hover:bg-green-100"><i class="fa-solid fa-file-excel"></i> ดาวน์โหลดเครื่องมือ (Excel)</button>
+                        <span id="qa1-dl-st" class="text-xs ml-2"></span>
+                        <p class="text-xs text-slate-500 mt-1">${isQ ? 'ระบบสร้างแบบตรวจสอบรายการ 5 ขั้นตอนจากเกณฑ์การดำเนินงานด้านบน' : isS ? 'ระบบสร้างแบบรวบรวมคะแนน T-Score' : 'ระบบสร้างแบบเก็บข้อมูลจากหัวข้อการประเมินด้านบน พร้อมรายชื่อ และสูตรสรุปผลให้อัตโนมัติ'} · ไม่ต้องแนบเครื่องมือเอง</p>
+                        <p class="text-xs font-semibold text-slate-600 mt-3 mb-1">ไฟล์แนบเพิ่มเติม (ถ้ามี)</p>
+                        <div id="qa1-tools"></div>${can ? `<button type="button" onclick="qa1Tools.push({name:'',url:''}); qa1ToolRows(true)" class="text-xs font-semibold text-blue-700 hover:underline"><i class="fa-solid fa-plus"></i> เพิ่มไฟล์แนบ</button>` : ''}</div>
                     ${lbl('ช่วงเวลาเก็บ', 1)}<div><input id="qa1-period" ${dis} list="qa1-periods" value="${qa1Esc(g.period)}" placeholder="เลือกหรือพิมพ์ เช่น ภาคเรียนที่ 2 (ก.พ. 2570)" class="border rounded-lg px-3 py-2 w-full"><datalist id="qa1-periods">${QA1_PERIODS.map(p => `<option value="${p}">`).join('')}</datalist></div>
-                    ${type === 'percent' ? lbl('วิธีคำนวณ', 1) + input('qa1-formula', g.formula, 'เช่น จำนวนผู้เรียนที่ผ่านเกณฑ์ ÷ ผู้เรียนทั้งหมด × 100') : ''}
                     ${lbl('หลักฐานร่องรอย', 0)}<textarea id="qa1-evidence" ${dis} rows="2" placeholder="เช่น ผลการทดสอบ, บันทึกการนิเทศ, รายงานสรุป" class="border rounded-lg px-3 py-2">${qa1Esc(g.evidence)}</textarea>
                 </div>
                 <p class="text-xs text-slate-500 mt-3">${d.designStatus ? `สถานะ: <b>${qa1Esc(d.designStatus)}</b> · บันทึกล่าสุด ${qa1Esc(d.savedAt)} โดย ${qa1Esc(d.editor)}${d.submittedAt ? ' · ส่งครั้งล่าสุด ' + qa1Esc(d.submittedAt) : ''}` : 'ยังไม่เคยบันทึก'}
@@ -913,11 +1005,14 @@
                 target: val('qa1-target'),
                 methods: [...document.querySelectorAll('.qa1-m:checked')].map(x => x.value),
                 methodOther: val('qa1-mo'),
-                tools: qa1Tools, criteria: val('qa1-criteria'), source: val('qa1-source'),
-                period: val('qa1-period'), formula: val('qa1-formula'),
+                tools: qa1Tools.filter(t => (t.name || '').trim() || t.url), source: val('qa1-source'),
+                period: val('qa1-period'),
+                subject: qa1P.subject, grades: qa1P.grades, mode: qa1P.mode, scale: qa1P.scale,
+                cols: qa1P.cols.filter(c => (c.name || '').trim()), pass: qa1P.pass,
                 evidence: val('qa1-evidence'),
                 items: isQ ? [...document.querySelectorAll('.qa1-ia')].map((el, k) => ({ action: el.value, evidence: document.querySelectorAll('.qa1-ie')[k].value })) : (g.items || [])
             });
+            qa1Collect = collect;
             const save = async submit => {
                 const r = await wemApi(Object.assign({ action: 'saveQaDesign', design: collect(), submit }, qa1Ctx));
                 if (r.status !== 'success') { Swal.showValidationMessage(r.message); return false; }
@@ -925,7 +1020,7 @@
             };
             const out = await Swal.fire({
                 title: 'รายงานการออกแบบเครื่องมือ', width: 860, html,
-                didOpen: () => qa1ToolRows(can),
+                didOpen: () => { qa1ToolRows(can); if (type === 'percent') qa1RenderPBox(); },
                 showConfirmButton: can, confirmButtonText: '<i class="fa-solid fa-paper-plane"></i> ส่งรายงานการออกแบบเครื่องมือ', confirmButtonColor: '#0f172a',
                 showDenyButton: can, denyButtonText: 'บันทึกร่าง', denyButtonColor: '#64748b',
                 showCancelButton: true, cancelButtonText: can ? 'ยกเลิก' : 'ปิด',

@@ -109,6 +109,7 @@ function buildRoutes_() { return {
   getQaDesign:          { auth: 'user',     fn: handleGetQaDesign },
   saveQaDesign:         { auth: 'user',     fn: handleSaveQaDesign },
   uploadQaFile:         { auth: 'user',     fn: handleUploadQaFile },
+  getQaRoster:          { auth: 'user',     fn: handleGetQaRoster },
 
   // คลังข้อสอบ
   getTestBank:          { auth: 'user',     fn: handleGetTestBank },
