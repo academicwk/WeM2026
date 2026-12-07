@@ -38,6 +38,20 @@
         <div class="flex-1 p-6 overflow-y-auto bg-slate-50 relative">
             <div class="max-w-5xl w-full mx-auto pb-10">
 
+                <!-- ส่วนที่ 1: รายงานผลการประเมินตนเองของสถานศึกษา (SAR) แบบเดียวกับแผนพัฒนาการศึกษา -->
+                <section class="mt-4 mb-8">
+                    <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+                        <h3 class="text-lg font-bold text-navy-900 border-l-4 border-gold-500 pl-3"><i class="fa-solid fa-book-open text-green-600 mr-1"></i> รายงานผลการประเมินตนเองของสถานศึกษา (SAR)</h3>
+                        <button id="sar-add" onclick="sarForm()" class="hidden bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-xl text-sm font-bold shadow-sm"><i class="fa-solid fa-plus mr-1"></i>เพิ่มรายงาน SAR</button>
+                    </div>
+                    <div id="sar-filter" class="flex flex-wrap gap-2 mb-3"></div>
+                    <div id="sar-list" class="grid grid-cols-1 gap-3">
+                        <div class="text-center py-6"><span class="wem-dots" role="status" aria-label="กำลังโหลด"><span></span><span></span><span></span></span></div>
+                    </div>
+                </section>
+
+                <!-- ส่วนที่ 2: ระบบประกันคุณภาพภายใน (Pre-iQA, iQA-1 ถึง 3) -->
+                <h3 class="text-lg font-bold text-navy-900 border-l-4 border-gold-500 pl-3 mb-1"><i class="fa-solid fa-shield-halved text-blue-600 mr-1"></i> ระบบประกันคุณภาพภายใน</h3>
                 <div class="flex flex-col gap-5 mb-6 mt-4">
                     
                     <div class="w-full">
@@ -178,6 +192,7 @@
         document.addEventListener("DOMContentLoaded", async () => {
             await loadSidebarComponent();
             setupUserData();
+            if (currentUser) { qaSecInit(); sarLoad(); }
         });
 
 
@@ -1111,6 +1126,171 @@
             qa1PrevToggle(containerId, iconId);
             if (containerId === 'iqa1-container' && !document.getElementById(containerId).classList.contains('hidden') && !QA1.loaded) qa1Init();
         };
+
+        // ==================== เปิด-ปิดการใช้งานแต่ละส่วนสำหรับผู้ใช้ (ผู้จัดการ qa) ====================
+        // ปิด = ครูเห็นกล่องเป็นสีเทา กดไม่ได้ / qa เปิดดูได้เสมอ / หลังบ้านไม่รับการบันทึกของส่วนที่ปิด
+        const QA_SECS = [['preiqa', 'pre-iqa-container', 'icon-pre-iqa'], ['iqa1', 'iqa1-container', 'icon-iqa1'], ['iqa2', 'iqa2-container', 'icon-iqa2'], ['iqa3', 'iqa3-container', 'icon-iqa3']];
+        let qaSec = null, qaSecManage = false;
+        (function () {
+            const st = document.createElement('style');
+            st.textContent = '.qa-sw{position:relative;width:44px;height:24px;border-radius:999px;background:#cbd5e1;transition:background .2s;flex-shrink:0;cursor:pointer}' +
+                '.qa-sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:left .2s}' +
+                'input:checked+.qa-sw{background:#16a34a}input:checked+.qa-sw::after{left:23px}input:focus-visible+.qa-sw{outline:2px solid #2563eb;outline-offset:2px}';
+            document.head.appendChild(st);
+        })();
+        async function qaSecInit() {
+            try {
+                const res = await wemApi({ action: 'getQaSections' });
+                if (res.status !== 'success') return;
+                qaSec = res.data; qaSecManage = res.canManage;
+                qaSecRender();
+            } catch (e) { }
+        }
+        function qaSecRender() {
+            QA_SECS.forEach(([key, cid, iconId]) => {
+                const btn = document.querySelector(`button[onclick*="'${cid}'"]`);
+                if (!btn) return;
+                let wrap = btn.parentElement;
+                if (!wrap.classList.contains('qa-sec-row')) {
+                    wrap = document.createElement('div');
+                    wrap.className = 'qa-sec-row flex items-center gap-3';
+                    btn.parentElement.insertBefore(wrap, btn);
+                    wrap.appendChild(btn);
+                    btn.classList.add('flex-1', 'min-w-0');
+                }
+                const on = !!qaSec[key];
+                const icon = document.getElementById(iconId), label = icon.previousElementSibling;
+                if (qaSecManage) {
+                    let sw = wrap.querySelector('.qa-sw-box');
+                    if (!sw) {
+                        sw = document.createElement('label');
+                        sw.className = 'qa-sw-box shrink-0 flex flex-col items-center gap-1 bg-white border border-slate-200 rounded-xl px-2.5 py-2 shadow-sm';
+                        sw.title = 'เปิด-ปิดการใช้งานของผู้ใช้';
+                        sw.innerHTML = `<span class="flex items-center"><input type="checkbox" class="sr-only" onchange="qaSecSet('${key}', this)"><span class="qa-sw"></span></span><span class="qa-sw-text text-[11px] font-semibold whitespace-nowrap"></span>`;
+                        wrap.appendChild(sw);
+                    }
+                    sw.querySelector('input').checked = on;
+                    const t = sw.querySelector('.qa-sw-text');
+                    t.textContent = on ? 'ผู้ใช้: เปิด' : 'ผู้ใช้: ปิด';
+                    t.className = 'qa-sw-text text-[11px] font-semibold whitespace-nowrap ' + (on ? 'text-green-700' : 'text-slate-500');
+                    return;
+                }
+                // ผู้ใช้ทั่วไป
+                btn.dataset.locked = on ? '' : '1';
+                btn.classList.toggle('opacity-50', !on); btn.classList.toggle('grayscale', !on); btn.classList.toggle('cursor-not-allowed', !on);
+                if (!on) {
+                    document.getElementById(cid).classList.add('hidden');
+                    label.textContent = 'ปิดใช้งาน';
+                    icon.className = 'fa-solid fa-lock';
+                    btn.title = 'ยังไม่เปิดให้ใช้งาน';
+                }
+            });
+        }
+        async function qaSecSet(key, input) {
+            const on = input.checked;
+            input.disabled = true;
+            try {
+                const res = await wemApi({ action: 'saveQaSection', key, on });
+                if (res.status !== 'success') { input.checked = !on; Swal.fire('บันทึกไม่สำเร็จ', res.message, 'error'); return; }
+                qaSec = res.data; qaSecRender();
+            } catch (e) { input.checked = !on; Swal.fire('ข้อผิดพลาด', 'ไม่สามารถเชื่อมต่อกับระบบได้', 'error'); }
+            finally { input.disabled = false; }
+        }
+        // กล่องที่ปิดอยู่: ผู้ใช้กดเปิดไม่ได้
+        const qaSecPrevToggle = toggleSection;
+        toggleSection = function (containerId, iconId) {
+            const btn = document.querySelector(`button[onclick*="'${containerId}'"]`);
+            if (btn && btn.dataset.locked === '1') {
+                Swal.fire({ icon: 'info', title: 'ยังไม่เปิดให้ใช้งาน', text: 'หัวหน้างานประกันคุณภาพจะเปิดส่วนนี้เมื่อถึงกำหนด', timer: 2200, showConfirmButton: false });
+                return;
+            }
+            qaSecPrevToggle(containerId, iconId);
+        };
+
+        // ==================== รายงานผลการประเมินตนเองของสถานศึกษา (SAR) ====================
+        const SAR_LEVELS = [['ปฐมวัย', 'ปฐมวัย'], ['ขั้นพื้นฐาน', 'การศึกษาขั้นพื้นฐาน']];
+        const sarLevelLabel = lv => (SAR_LEVELS.find(x => x[0] === lv) || [lv, lv])[1];
+        let sarList = [], sarManage = false, sarFilter = '';
+        async function sarLoad() {
+            try {
+                const res = await wemApi({ action: 'getQaSars' });
+                if (res.status !== 'success') { document.getElementById('sar-list').innerHTML = `<p class="text-sm text-red-600">${qa1Esc(res.message)}</p>`; return; }
+                sarList = res.data; sarManage = res.canManage;
+                document.getElementById('sar-add').classList.toggle('hidden', !sarManage);
+                sarRender();
+            } catch (e) { document.getElementById('sar-list').innerHTML = '<p class="text-sm text-red-600">ไม่สามารถเชื่อมต่อกับระบบได้</p>'; }
+        }
+        function sarRender() {
+            const chips = [['', 'ทั้งหมด']].concat(SAR_LEVELS);
+            document.getElementById('sar-filter').innerHTML = chips.map(([v, t]) => {
+                const n = sarList.filter(x => !v || x.level === v).length;
+                return `<button type="button" onclick="sarFilter='${v}'; sarRender()" class="rounded-full px-3 py-1 text-sm font-semibold ${sarFilter === v ? 'bg-navy-900 text-white' : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'}">${t} ${n}</button>`;
+            }).join('');
+            const box = document.getElementById('sar-list');
+            const list = sarList.filter(x => !sarFilter || x.level === sarFilter);
+            box.innerHTML = '';
+            if (!list.length) {
+                box.innerHTML = `<div class="bg-white border border-slate-200 rounded-2xl p-8 text-center shadow-sm"><i class="fa-solid fa-book-open text-4xl text-gray-300 mb-3"></i>
+                    <p class="font-bold text-navy-900">ยังไม่มีรายงานผลการประเมินตนเองของสถานศึกษา${sarFilter ? 'ระดับ' + sarLevelLabel(sarFilter) : ''}</p></div>`;
+                return;
+            }
+            list.forEach(x => {
+                box.appendChild(wemRowCard({
+                    icon: 'fa-solid fa-book-open', iconTone: x.hidden ? 'slate' : 'green', className: x.hidden ? 'opacity-60' : '',
+                    title: qa1Esc(x.title),
+                    meta: `ระดับ${qa1Esc(sarLevelLabel(x.level))}${x.editor ? ' · บันทึกโดย ' + qa1Esc(x.editor) : ''}${x.hidden ? ' · <b>ซ่อนอยู่ (ผู้ใช้มองไม่เห็น)</b>' : ''}`,
+                    status: { text: `ปีการศึกษา ${x.year}`, tone: x.hidden ? 'neutral' : 'success' },
+                    actions: [
+                        { label: 'เปิดไฟล์', icon: 'fa-solid fa-file-pdf', href: x.url || '', kind: 'primary', disabledLabel: 'ไม่มีไฟล์' },
+                        sarManage && { label: 'แก้ไข', icon: 'fa-solid fa-pen', onclick: `sarForm('${x.id}')` },
+                        sarManage && { label: x.hidden ? 'แสดง' : 'ซ่อน', icon: x.hidden ? 'fa-solid fa-eye' : 'fa-solid fa-eye-slash', onclick: `sarToggle('${x.id}', ${!x.hidden})` }
+                    ]
+                }));
+            });
+        }
+        async function sarForm(id) {
+            const x = id ? sarList.find(s => s.id === id) : null;
+            const thisYear = new Date().getFullYear() + 543 - (new Date().getMonth() < 4 ? 1 : 0);
+            const auto = (y, lv) => `รายงานผลการประเมินตนเองของสถานศึกษา (SAR) ระดับ${sarLevelLabel(lv)} ปีการศึกษา ${y}`;
+            let titleTouched = !!x;
+            const { value } = await Swal.fire({
+                title: x ? 'แก้ไขรายงาน SAR' : 'เพิ่มรายงาน SAR', width: 640,
+                html: `<div class="text-left text-sm space-y-3">
+                    <div class="grid grid-cols-2 gap-3">
+                        <label class="block font-bold text-navy-900">ปีการศึกษา<input id="sar-y" type="number" min="2500" max="2700" value="${x ? x.year : thisYear - 1}" class="w-full border rounded-lg px-3 py-2 mt-1 font-normal"></label>
+                        <label class="block font-bold text-navy-900">ระดับการศึกษา<select id="sar-l" class="w-full border rounded-lg px-3 py-2 mt-1 font-normal">${SAR_LEVELS.map(([v, t]) => `<option value="${v}" ${x && x.level === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+                    </div>
+                    <label class="block font-bold text-navy-900">ชื่อเล่ม<input id="sar-t" value="${qa1Esc(x ? x.title : '')}" class="w-full border rounded-lg px-3 py-2 mt-1 font-normal"></label>
+                    <label class="block font-bold text-navy-900">ไฟล์ PDF ${x ? '<span class="font-normal text-slate-500">(ไม่เลือก = ใช้ไฟล์เดิม ไฟล์เก่ายังอยู่ใน Drive)</span>' : '<span class="text-red-500">*</span>'}
+                        <input id="sar-f" type="file" accept="application/pdf" class="w-full border rounded-lg p-2 mt-1 font-normal bg-slate-50"></label>
+                    <p class="text-xs text-slate-500">ไฟล์ PDF ไม่เกิน 15 MB · ทุกคนที่เข้าสู่ระบบเปิดดูได้</p>
+                </div>`,
+                didOpen: () => {
+                    const y = document.getElementById('sar-y'), l = document.getElementById('sar-l'), t = document.getElementById('sar-t');
+                    const fill = () => { if (!titleTouched) t.value = auto(y.value, l.value); };
+                    y.oninput = fill; l.onchange = fill; t.oninput = () => { titleTouched = true; };
+                    fill();
+                },
+                showCancelButton: true, confirmButtonText: 'บันทึก', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#16a34a',
+                preConfirm: async () => {
+                    const f = document.getElementById('sar-f').files[0];
+                    if (!x && !f) { Swal.showValidationMessage('เลือกไฟล์ PDF'); return false; }
+                    if (f && f.size > 15 * 1024 * 1024) { Swal.showValidationMessage('ไฟล์ใหญ่เกิน 15 MB'); return false; }
+                    const base64 = f ? await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(f); }) : '';
+                    const res = await wemApi({ action: 'saveQaSar', id: x ? x.id : '', year: document.getElementById('sar-y').value,
+                        level: document.getElementById('sar-l').value, title: document.getElementById('sar-t').value, base64 });
+                    if (res.status !== 'success') { Swal.showValidationMessage(res.message); return false; }
+                    return res;
+                }
+            });
+            if (value) { alertSuccess('บันทึกแล้ว'); sarLoad(); }
+        }
+        async function sarToggle(id, hidden) {
+            showLoading(hidden ? 'กำลังซ่อน...' : 'กำลังแสดง...');
+            const res = await wemApi({ action: 'toggleQaSar', id, hidden });
+            if (res.status !== 'success') return Swal.fire('ไม่สำเร็จ', res.message, 'error');
+            Swal.close(); sarLoad();
+        }
     </script>
 </body>
 </html>

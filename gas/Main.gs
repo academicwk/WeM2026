@@ -110,6 +110,11 @@ function buildRoutes_() { return {
   saveQaDesign:         { auth: 'user',     fn: handleSaveQaDesign },
   uploadQaFile:         { auth: 'user',     fn: handleUploadQaFile },
   getQaRoster:          { auth: 'user',     fn: handleGetQaRoster },
+  getQaSections:        { auth: 'user',     fn: handleGetQaSections },
+  saveQaSection:        { auth: 'qa',       fn: handleSaveQaSection },
+  getQaSars:            { auth: 'user',     fn: handleGetQaSars },
+  saveQaSar:            { auth: 'qa',       fn: handleSaveQaSar },
+  toggleQaSar:          { auth: 'qa',       fn: handleToggleQaSar },
 
   // คลังข้อสอบ
   getTestBank:          { auth: 'user',     fn: handleGetTestBank },

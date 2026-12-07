@@ -149,4 +149,37 @@ assert.strictEqual(call('getQaDesign', Object.assign({ token: S }, kk('ขั้
 const lg = call('getQaDesign', Object.assign({ token: S, withLogo: true }, kk('ขั้นพื้นฐาน', '2.3.1'))).data;
 assert.strictEqual(lg.logo, '');   // ระบบจำลองไม่มี DriveApp → ได้ค่าว่าง ไม่ error
 assert.strictEqual(call('getQaDesign', Object.assign({ token: S }, kk('ขั้นพื้นฐาน', '2.3.1'))).data.logo, undefined);
+
+// ---------- สวิตช์เปิด-ปิดส่วน + SAR (PR #52) ----------
+let sec = call('getQaSections', { token: S });
+assert.deepStrictEqual(sec.data, { preiqa: false, iqa1: true, iqa2: false, iqa3: false }); assert.strictEqual(sec.canManage, false);
+assert.strictEqual(call('saveQaSection', { token: S, key: 'iqa1', on: false }).code, 'FORBIDDEN');
+call('saveQaYear', { token: A, year: 2571, status: 'เปิด' });
+call('saveQaIndicators', { token: Q, year: 2571, rows: [{ level: 'ขั้นพื้นฐาน', code: '2.1.1', text: '2.1.1 ระดับยอดเยี่ยม', owner: 'นางสาวศศิธร พรหมประเสริฐ' }] });
+const k71 = { year: 2571, level: 'ขั้นพื้นฐาน', code: '2.1.1' };
+assert.strictEqual(call('saveQaDesign', Object.assign({ token: S, design: { target: 'x' } }, k71)).status, 'success');
+assert.strictEqual(call('saveQaSection', { token: Q, key: 'iqa1', on: false }).data.iqa1, false);
+assert.ok(/ยังไม่เปิด/.test(call('saveQaDesign', Object.assign({ token: S, design: { target: 'x' } }, k71)).message));
+assert.ok(/ยังไม่เปิด/.test(call('savePreQA', { token: S, level: 'ขั้นพื้นฐาน', selections: [] }).message));
+call('saveQaSection', { token: Q, key: 'iqa1', on: true });
+assert.strictEqual(call('getQaSections', { token: S }).data.iqa1, true);
+assert.strictEqual(call('saveQaSection', { token: Q, key: 'x', on: true }).status, 'error');
+// SAR
+assert.deepStrictEqual(call('getQaSars', { token: S }).data, []);
+assert.strictEqual(call('saveQaSar', { token: S, year: 2568, level: 'ปฐมวัย', title: 't', base64: 'data:application/pdf;base64,JVBERi0=' }).code, 'FORBIDDEN');
+env.ctx.Utilities.base64Decode = b => Array.from(Buffer.from(b, 'base64'));
+let fileN = 0;
+env.ctx.DriveApp = { getFoldersByName: () => ({ hasNext: () => true, next: () => ({ setSharing() {}, createFile: () => ({ getId: () => 'sar' + (++fileN) }) }) }), Access: {}, Permission: {} };
+env.ctx.MimeType = { PDF: 'application/pdf' };
+assert.ok(/แนบไฟล์/.test(call('saveQaSar', { token: Q, year: 2568, level: 'ปฐมวัย', title: 'SAR ปฐมวัย' }).message));
+assert.ok(/PDF/.test(call('saveQaSar', { token: Q, year: 2568, level: 'ปฐมวัย', title: 'SAR', base64: 'data:image/png;base64,iVBOR' }).message));
+assert.strictEqual(call('saveQaSar', { token: Q, year: 2568, level: 'ปฐมวัย', title: 'SAR ปฐมวัย', base64: 'data:application/pdf;base64,JVBERi0=' }).status, 'success');
+assert.strictEqual(call('saveQaSar', { token: Q, year: 2569, level: 'ขั้นพื้นฐาน', title: 'SAR พื้นฐาน', base64: 'data:application/pdf;base64,JVBERi0=' }).status, 'success');
+let sars = call('getQaSars', { token: S }).data;
+assert.deepStrictEqual(sars.map(x => x.year + x.level), ['2569ขั้นพื้นฐาน', '2568ปฐมวัย']);
+call('saveQaSar', { token: Q, id: sars[1].id, year: 2568, level: 'ปฐมวัย', title: 'แก้ชื่อ' });
+assert.strictEqual(call('getQaSars', { token: S }).data[1].url, 'https://drive.google.com/file/d/sar1/view');   // ไม่แนบไฟล์ใหม่ = ไฟล์เดิม
+call('toggleQaSar', { token: Q, id: sars[0].id, hidden: true });
+assert.strictEqual(call('getQaSars', { token: S }).data.length, 1);
+assert.strictEqual(call('getQaSars', { token: Q }).data.length, 2);
 console.log('test_qa (ประเภท + รายชื่อ): ผ่านทั้งหมด');
