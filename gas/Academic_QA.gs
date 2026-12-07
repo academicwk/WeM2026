@@ -221,14 +221,14 @@ function handleSaveQaDesign(data, ss, session) {
   const row = [c.year, c.level, c.code, JSON.stringify(d), status, session.name, now, submittedAt];
   if (found) sheet.getRange(found.row, 1, 1, row.length).setValues([row]);
   else sheet.appendRow(row);
-  return { status: 'success', message: data.submit ? 'ส่งรายการการออกแบบเครื่องมือแล้ว' : 'บันทึกร่างแล้ว', designStatus: status, savedAt: now };
+  return { status: 'success', message: data.submit ? 'ส่งรายงานการออกแบบเครื่องมือแล้ว' : 'บันทึกร่างแล้ว', designStatus: status, savedAt: now };
 }
 
 // แนบไฟล์เครื่องมือ (PDF / Word / Excel / ภาพ ≤ 15 MB) เก็บใน WeM_QA
 function handleUploadQaFile(data, ss, session) {
   const c = qaDesignCtx_(ss, session, data);
   if (c.error) return { status: 'error', message: c.error };
-  if (!c.canEdit) return { status: 'error', message: 'แก้ไขรายการการออกแบบเครื่องมือนี้ไม่ได้' };
+  if (!c.canEdit) return { status: 'error', message: 'แก้ไขรายงานการออกแบบเครื่องมือนี้ไม่ได้' };
   if (!data.base64) return { status: 'error', message: 'ไม่มีไฟล์' };
   if (base64Data_(data.base64).length > 15 * 1024 * 1024 * 4 / 3 + 4) return { status: 'error', message: 'ไฟล์ใหญ่เกิน 15 MB' };
   const ext = String(data.filename || '').split('.').pop().toLowerCase();

@@ -518,7 +518,13 @@
 
         // ==================== iQA1 การออกแบบการจัดเก็บรวบรวมข้อมูล ====================
         // ผู้จัดการ (บทบาท qa / admin): ตั้งปี, วางมาตรฐานการศึกษาของสถานศึกษา+ผู้รับผิดชอบจาก Excel, ดูภาพรวมมาตรฐานการศึกษาของสถานศึกษา
-        // ครู: เห็นการ์ดมาตรฐานการศึกษาของสถานศึกษาที่ตนรับผิดชอบ → กรอกรายการการออกแบบเครื่องมือ (บันทึกร่าง / ส่ง)
+        // ครู: เห็นการ์ดมาตรฐานการศึกษาของสถานศึกษาที่ตนรับผิดชอบ → กรอกรายงานการออกแบบเครื่องมือ (บันทึกร่าง / ส่ง)
+        (function () {
+            const st = document.createElement('style');
+            st.textContent = '.qa1-swal-title{font-size:1.2rem!important;padding-top:1rem!important}' +
+                '.qa1-swal-btn{font-size:.875rem!important;padding:.45rem .95rem!important}';
+            document.head.appendChild(st);
+        })();
         const QA1 = { years: [], year: null, yearStatus: '', canManage: false, list: [], users: null,
             standards: {}, level: 'ขั้นพื้นฐาน', filter: null, search: '', loaded: false };
         const QA1_METHODS = ['ทดสอบ', 'ประเมินชิ้นงาน/ผลงาน', 'สังเกต/นิเทศ', 'สัมภาษณ์', 'สอบถาม/แบบสอบถาม', 'ตรวจเอกสาร/บันทึก', 'ข้อมูลจากระบบ/สถิติ', 'อื่น ๆ'];
@@ -569,7 +575,7 @@
         function qa1Render() {
             const st = QA1.yearStatus;
             const stClass = st === 'เปิด' ? 'bg-green-100 text-green-800' : st === 'ปิด' ? 'bg-slate-200 text-slate-700' : 'bg-amber-100 text-amber-800';
-            const stText = st === 'เปิด' ? 'เปิดรับรายการการออกแบบเครื่องมือ' : st === 'ปิด' ? 'ปิดแล้ว (ดูอย่างเดียว)' : 'เตรียมการ';
+            const stText = st === 'เปิด' ? 'เปิดรับรายงานการออกแบบเครื่องมือ' : st === 'ปิด' ? 'ปิดแล้ว (ดูอย่างเดียว)' : 'เตรียมการ';
             const mine = QA1.list.filter(i => !i.hidden && i.owner.trim() === String(currentUser.name).trim());
             let html = `<div class="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <div class="flex items-center gap-2">
@@ -584,7 +590,7 @@
                 </div>` : ''}
             </div>`;
             if (st === 'เตรียมการ' && !QA1.canManage) {
-                html += `<div class="bg-amber-50 border border-amber-200 text-amber-800 rounded-xl p-3 text-sm mb-4"><i class="fa-solid fa-hourglass-half mr-1"></i> ปีนี้อยู่ระหว่างเตรียมการ จะกรอกรายการการออกแบบเครื่องมือได้เมื่อหัวหน้างานประกันคุณภาพเปิดรับ</div>`;
+                html += `<div class="bg-amber-50 border border-amber-200 text-amber-800 rounded-xl p-3 text-sm mb-4"><i class="fa-solid fa-hourglass-half mr-1"></i> ปีนี้อยู่ระหว่างเตรียมการ จะกรอกรายงานการออกแบบเครื่องมือได้เมื่อหัวหน้างานประกันคุณภาพเปิดรับ</div>`;
             }
             // การ์ดของฉัน (ครู และ qa ที่รับผิดชอบมาตรฐานการศึกษาของสถานศึกษาเองด้วย)
             if (mine.length || !QA1.canManage) {
@@ -677,7 +683,7 @@
                         <select id="qa1-s" class="w-full border rounded-lg px-3 py-2 mt-1 font-normal">
                             ${['เตรียมการ', 'เปิด', 'ปิด'].map(s => `<option ${cur && cur.status === s ? 'selected' : ''}>${s}</option>`).join('')}
                         </select></label>
-                    <p class="text-xs text-gray-500">เตรียมการ = ใส่มาตรฐานการศึกษาของสถานศึกษาและผู้รับผิดชอบ ครูยังกรอกไม่ได้ · เปิด = ครูกรอกรายการการออกแบบเครื่องมือได้ · ปิด = ดูอย่างเดียว (เปิดใหม่ได้เฉพาะผู้ดูแลระบบ)<br>พิมพ์ปีใหม่ = สร้างปีการศึกษาใหม่</p>
+                    <p class="text-xs text-gray-500">เตรียมการ = ใส่มาตรฐานการศึกษาของสถานศึกษาและผู้รับผิดชอบ ครูยังกรอกไม่ได้ · เปิด = ครูกรอกรายงานการออกแบบเครื่องมือได้ · ปิด = ดูอย่างเดียว (เปิดใหม่ได้เฉพาะผู้ดูแลระบบ)<br>พิมพ์ปีใหม่ = สร้างปีการศึกษาใหม่</p>
                 </div>`,
                 showCancelButton: true, confirmButtonText: 'บันทึก', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#0f172a',
                 preConfirm: () => ({ year: Number(document.getElementById('qa1-y').value), status: document.getElementById('qa1-s').value })
@@ -782,7 +788,7 @@
                             ${(users.indexOf(i.owner) === -1 ? [i.owner] : []).concat(users).map(u => `<option ${u === i.owner ? 'selected' : ''}>${qa1Esc(u)}</option>`).join('')}
                         </select></label>
                     <label class="flex items-center gap-2"><input id="qa1-ih" type="checkbox" ${i.hidden ? 'checked' : ''}> ซ่อนมาตรฐานการศึกษาของสถานศึกษานี้ (ไม่ใช้ในปีนี้ ข้อมูลยังอยู่)</label>
-                    ${i.design ? '<p class="text-xs text-amber-700">มาตรฐานการศึกษาของสถานศึกษานี้มีรายการการออกแบบเครื่องมือแล้ว ถ้าเปลี่ยนผู้รับผิดชอบ ผู้รับผิดชอบคนใหม่จะเห็นและแก้แบบเดิมต่อได้</p>' : ''}
+                    ${i.design ? '<p class="text-xs text-amber-700">มาตรฐานการศึกษาของสถานศึกษานี้มีรายงานการออกแบบเครื่องมือแล้ว ถ้าเปลี่ยนผู้รับผิดชอบ ผู้รับผิดชอบคนใหม่จะเห็นและแก้แบบเดิมต่อได้</p>' : ''}
                 </div>`,
                 showCancelButton: true, confirmButtonText: 'บันทึก', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#0f172a',
                 preConfirm: () => ({ text: document.getElementById('qa1-it').value, owner: document.getElementById('qa1-io').value, hidden: document.getElementById('qa1-ih').checked })
@@ -833,7 +839,7 @@
         }
 
         async function qa1OpenDesign(level, code) {
-            showLoading('กำลังเปิดรายการการออกแบบเครื่องมือ...');
+            showLoading('กำลังเปิดรายงานการออกแบบเครื่องมือ...');
             const res = await wemApi({ action: 'getQaDesign', year: QA1.year, level, code });
             if (res.status !== 'success') return Swal.fire('เปิดไม่ได้', res.message, 'error');
             const d = res.data, g = d.design || {}, can = d.canEdit, dis = can ? '' : 'disabled';
@@ -872,12 +878,14 @@
                 return r;
             };
             const out = await Swal.fire({
-                title: 'รายการการออกแบบเครื่องมือ', width: 860, html,
+                title: 'รายงานการออกแบบเครื่องมือ', width: 860, html,
                 didOpen: () => qa1ToolRows(can),
-                showConfirmButton: can, confirmButtonText: '<i class="fa-solid fa-paper-plane"></i> ส่งรายการการออกแบบเครื่องมือ', confirmButtonColor: '#0f172a',
+                showConfirmButton: can, confirmButtonText: '<i class="fa-solid fa-paper-plane"></i> ส่งรายงานการออกแบบเครื่องมือ', confirmButtonColor: '#0f172a',
                 showDenyButton: can, denyButtonText: 'บันทึกร่าง', denyButtonColor: '#64748b',
                 showCancelButton: true, cancelButtonText: can ? 'ยกเลิก' : 'ปิด',
                 allowOutsideClick: !can,
+                // หัวข้อและปุ่มล่างเล็กกว่าค่าเริ่มต้นของ SweetAlert
+                customClass: { title: 'qa1-swal-title', confirmButton: 'qa1-swal-btn', denyButton: 'qa1-swal-btn', cancelButton: 'qa1-swal-btn' },
                 preConfirm: () => save(true), preDeny: () => save(false)
             });
             if (out.isConfirmed || out.isDenied) {
