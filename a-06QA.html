@@ -1289,7 +1289,9 @@
                     <label class="block font-bold text-navy-900">ชื่อเล่ม<input id="sar-t" value="${qa1Esc(x ? x.title : '')}" class="w-full border rounded-lg px-3 py-2 mt-1 font-normal"></label>
                     <label class="block font-bold text-navy-900">ไฟล์ PDF ${x ? '<span class="font-normal text-slate-500">(ไม่เลือก = ใช้ไฟล์เดิม ไฟล์เก่ายังอยู่ใน Drive)</span>' : '<span class="text-red-500">*</span>'}
                         <input id="sar-f" type="file" accept="application/pdf" class="w-full border rounded-lg p-2 mt-1 font-normal bg-slate-50"></label>
-                    <p class="text-xs text-slate-500">ไฟล์ PDF ไม่เกิน 15 MB · ทุกคนที่เข้าสู่ระบบเปิดดูได้</p>
+                    <div id="sar-prog" class="hidden"><div class="h-2.5 bg-slate-200 rounded-full overflow-hidden"><div id="sar-bar" class="h-full bg-green-600 transition-all" style="width:0%"></div></div>
+                        <p id="sar-prog-text" class="text-xs text-slate-600 mt-1"></p></div>
+                    <p class="text-xs text-slate-500">ไฟล์ PDF ไม่เกิน 1 GB (อัปโหลดตรงเข้า Google Drive ไฟล์ใหญ่ใช้เวลานาน อย่าปิดหน้านี้ระหว่างอัปโหลด) · ทุกคนที่เข้าสู่ระบบเปิดดูได้</p>
                 </div>`,
                 didOpen: () => {
                     const y = document.getElementById('sar-y'), l = document.getElementById('sar-l'), t = document.getElementById('sar-t');
@@ -1301,15 +1303,47 @@
                 preConfirm: async () => {
                     const f = document.getElementById('sar-f').files[0];
                     if (!x && !f) { Swal.showValidationMessage('เลือกไฟล์ PDF'); return false; }
-                    if (f && f.size > 15 * 1024 * 1024) { Swal.showValidationMessage('ไฟล์ใหญ่เกิน 15 MB'); return false; }
-                    const base64 = f ? await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(f); }) : '';
+                    if (f && f.size > 1024 * 1024 * 1024) { Swal.showValidationMessage('ไฟล์ใหญ่เกิน 1 GB'); return false; }
+                    if (f && !/\.pdf$/i.test(f.name)) { Swal.showValidationMessage('รองรับเฉพาะไฟล์ PDF'); return false; }
+                    let fileId = '';
+                    if (f) {
+                        try { fileId = await sarUpload(f); }
+                        catch (e) { Swal.showValidationMessage(e.message || 'อัปโหลดไม่สำเร็จ'); return false; }
+                    }
                     const res = await wemApi({ action: 'saveQaSar', id: x ? x.id : '', year: document.getElementById('sar-y').value,
-                        level: document.getElementById('sar-l').value, title: document.getElementById('sar-t').value, base64 });
+                        level: document.getElementById('sar-l').value, title: document.getElementById('sar-t').value, fileId });
                     if (res.status !== 'success') { Swal.showValidationMessage(res.message); return false; }
                     return res;
                 }
             });
             if (value) { alertSuccess('บันทึกแล้ว'); sarLoad(); }
+        }
+        // อัปโหลดเล่ม SAR ตรงเข้า Google Drive (หลังบ้านเปิดช่องอัปโหลดให้) แสดงความคืบหน้า คืนรหัสไฟล์
+        async function sarUpload(f) {
+            const box = document.getElementById('sar-prog'), bar = document.getElementById('sar-bar'), txt = document.getElementById('sar-prog-text');
+            const mb = n => (n / 1024 / 1024).toFixed(1);
+            box.classList.remove('hidden'); txt.textContent = 'กำลังเตรียมการอัปโหลด...'; bar.style.width = '0%';
+            const st = await wemApi({ action: 'startQaSarUpload', filename: f.name, size: f.size, origin: location.origin });
+            if (st.status !== 'success') throw new Error(st.message);
+            return new Promise((ok, fail) => {
+                const xhr = new XMLHttpRequest();
+                xhr.open('PUT', st.uploadUrl);
+                xhr.setRequestHeader('Content-Type', 'application/pdf');
+                xhr.upload.onprogress = e => {
+                    if (!e.lengthComputable) return;
+                    const p = Math.round(e.loaded / e.total * 100);
+                    bar.style.width = p + '%';
+                    txt.textContent = `กำลังอัปโหลด ${p}% (${mb(e.loaded)} / ${mb(e.total)} MB)`;
+                };
+                xhr.onload = () => {
+                    if (xhr.status === 200 || xhr.status === 201) {
+                        try { const id = JSON.parse(xhr.responseText).id; txt.textContent = 'อัปโหลดเสร็จ กำลังบันทึก...'; return ok(id); } catch (e) { }
+                    }
+                    fail(new Error('อัปโหลดไม่สำเร็จ (' + xhr.status + ') ลองใหม่อีกครั้ง'));
+                };
+                xhr.onerror = () => fail(new Error('อัปโหลดไม่สำเร็จ ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่'));
+                xhr.send(f);
+            });
         }
         async function sarToggle(id, hidden) {
             showLoading(hidden ? 'กำลังซ่อน...' : 'กำลังแสดง...');

@@ -379,7 +379,7 @@ function handleSaveQaSection(data, ss, session) {
 // ==========================================
 // รายงานผลการประเมินตนเองของสถานศึกษา (SAR) — เก็บไฟล์ PDF ต่อปีการศึกษาและระดับ (PR #52)
 // ทุกคนที่เข้าสู่ระบบดูได้ / เพิ่ม แก้ไข ซ่อน ได้เฉพาะ qa (ไม่มีลบ ใช้ "ซ่อน")
-// ชีต: QA_SAR  โฟลเดอร์: WeM_QA_SAR
+// ชีต: QA_SAR  โฟลเดอร์: WeM_QA_SAR — ไฟล์ PDF ≤ 1 GB อัปโหลดตรงเข้า Drive (PR #54)
 // ==========================================
 const QA_SAR_LEVELS = ['ขั้นพื้นฐาน', 'ปฐมวัย', 'รวม'];   // รวม = เล่มเดียวไม่แยกระดับ
 const QA_SAR_HEADERS = ['ID', 'ปีการศึกษา', 'ระดับ', 'ชื่อเล่ม', 'ไฟล์ PDF', 'สถานะ', 'ผู้บันทึก', 'วันที่บันทึก'];
@@ -402,11 +402,20 @@ function handleSaveQaSar(data, ss, session) {
   if (!title) return { status: 'error', message: 'ใส่ชื่อเล่ม' };
   const sheet = qaSarSheet_(ss);
   let url = '';
-  if (data.base64) {
-    if (!/^data:application\/pdf|^JVBER/.test(String(data.base64).slice(0, 40))) return { status: 'error', message: 'รองรับเฉพาะไฟล์ PDF' };
-    if (base64Data_(data.base64).length > 15 * 1024 * 1024 * 4 / 3 + 4) return { status: 'error', message: 'ไฟล์ใหญ่เกิน 15 MB' };
+  // ไฟล์อัปโหลดตรงเข้า Drive แล้ว (PR #54) → ตรวจว่าอยู่ในโฟลเดอร์ WeM_QA_SAR และเป็น PDF แล้วตั้งชื่อ/แชร์
+  if (data.fileId) {
+    let file;
+    try { file = DriveApp.getFileById(String(data.fileId)); } catch (e) { return { status: 'error', message: 'ไม่พบไฟล์ที่อัปโหลด ลองอัปโหลดใหม่' }; }
+    const folderId = getFolder_('WeM_QA_SAR').getId();
+    let inFolder = false;
+    const parents = file.getParents();
+    while (parents.hasNext()) if (parents.next().getId() === folderId) inFolder = true;
+    if (!inFolder) return { status: 'error', message: 'ไฟล์ไม่ได้อยู่ในโฟลเดอร์รายงาน SAR' };
+    if (file.getMimeType() !== MimeType.PDF) return { status: 'error', message: 'รองรับเฉพาะไฟล์ PDF' };
     const stamp = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyyMMdd_HHmm');
-    url = fileViewUrl_(saveBase64File_(getFolder_('WeM_QA_SAR'), data.base64, MimeType.PDF, `SAR_${year}_${level}_${stamp}.pdf`).getId());
+    file.setName(`SAR_${year}_${level}_${stamp}.pdf`);
+    try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (e) { }
+    url = fileViewUrl_(file.getId());
   }
   const now = qaNow_();
   if (data.id) {
@@ -420,6 +429,35 @@ function handleSaveQaSar(data, ss, session) {
     sheet.appendRow([Utilities.getUuid(), year, level, title, url, '', session.name, now]);
   }
   return { status: 'success', message: 'บันทึกแล้ว' };
+}
+
+// เปิด "ช่องอัปโหลด" (resumable upload session) ของ Google Drive ให้เบราว์เซอร์ส่งไฟล์ตรงเข้าโฟลเดอร์ WeM_QA_SAR
+// รองรับถึง 1 GB โดยไฟล์ไม่ผ่าน Apps Script (ซึ่งรับได้ราว 50 MB) — ส่ง Origin ของหน้าเว็บไปด้วยเพื่อให้เบราว์เซอร์อัปโหลดข้ามโดเมนได้
+// ต้องมีสิทธิ์ script.external_request (ผู้ดูแลระบบกด Run setupPermissions ในหน้า Apps Script หนึ่งครั้ง)
+const QA_SAR_MAX_BYTES = 1024 * 1024 * 1024;
+function handleStartQaSarUpload(data, ss, session) {
+  const size = Number(data.size);
+  if (!(size > 0)) return { status: 'error', message: 'ไม่มีไฟล์' };
+  if (size > QA_SAR_MAX_BYTES) return { status: 'error', message: 'ไฟล์ใหญ่เกิน 1 GB' };
+  if (!/\.pdf$/i.test(String(data.filename || ''))) return { status: 'error', message: 'รองรับเฉพาะไฟล์ PDF' };
+  const origin = String(data.origin || '');
+  if (!/^https:\/\/[\w.-]+(:\d+)?$/.test(origin) && !/^http:\/\/localhost(:\d+)?$/.test(origin)) return { status: 'error', message: 'ที่อยู่หน้าเว็บไม่ถูกต้อง' };
+  const folder = getFolder_('WeM_QA_SAR');
+  const stamp = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyyMMdd_HHmmss');
+  let res;
+  try {
+    res = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true', {
+      method: 'post', contentType: 'application/json; charset=UTF-8', muteHttpExceptions: true,
+      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'X-Upload-Content-Type': 'application/pdf', 'X-Upload-Content-Length': String(size), Origin: origin },
+      payload: JSON.stringify({ name: `SAR_upload_${stamp}.pdf`, mimeType: 'application/pdf', parents: [folder.getId()] })
+    });
+  } catch (e) {
+    return { status: 'error', message: 'ระบบยังไม่ได้รับอนุญาตให้อัปโหลดไฟล์ใหญ่ (ผู้ดูแลระบบต้องกด Run setupPermissions ใน Apps Script) — ' + e };
+  }
+  const h = res.getAllHeaders();
+  const url = h.Location || h.location;
+  if (res.getResponseCode() !== 200 || !url) return { status: 'error', message: 'เปิดช่องอัปโหลดไม่สำเร็จ (' + res.getResponseCode() + ')' };
+  return { status: 'success', uploadUrl: url };
 }
 
 function handleToggleQaSar(data, ss, session) {

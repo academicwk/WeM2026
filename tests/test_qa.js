@@ -164,25 +164,48 @@ assert.ok(/ยังไม่เปิด/.test(call('savePreQA', { token: S, le
 call('saveQaSection', { token: Q, key: 'iqa1', on: true });
 assert.strictEqual(call('getQaSections', { token: S }).data.iqa1, true);
 assert.strictEqual(call('saveQaSection', { token: Q, key: 'x', on: true }).status, 'error');
-// SAR
+// SAR (PR #54: อัปโหลดตรงเข้า Drive ถึง 1 GB แล้วส่ง fileId)
 assert.deepStrictEqual(call('getQaSars', { token: S }).data, []);
-assert.strictEqual(call('saveQaSar', { token: S, year: 2568, level: 'ปฐมวัย', title: 't', base64: 'data:application/pdf;base64,JVBERi0=' }).code, 'FORBIDDEN');
-env.ctx.Utilities.base64Decode = b => Array.from(Buffer.from(b, 'base64'));
-let fileN = 0;
-env.ctx.DriveApp = { getFoldersByName: () => ({ hasNext: () => true, next: () => ({ setSharing() {}, createFile: () => ({ getId: () => 'sar' + (++fileN) }) }) }), Access: {}, Permission: {} };
+const SAR_FOLDER = 'folderSAR';
+const files = {};
+const mkFile = (id, folder, mime) => { files[id] = { id, name: 'x', mime, folder, sharing: null,
+  getId: () => id, getMimeType: () => mime, setName(n) { this.name = n; }, setSharing(a) { this.sharing = a; },
+  getParents: () => { let done = false; return { hasNext: () => !done, next: () => { done = true; return { getId: () => folder }; } }; } }; };
+mkFile('f1', SAR_FOLDER, 'application/pdf'); mkFile('f2', SAR_FOLDER, 'application/pdf'); mkFile('f3', SAR_FOLDER, 'application/pdf');
+mkFile('other', 'elsewhere', 'application/pdf'); mkFile('img', SAR_FOLDER, 'image/png');
+env.ctx.DriveApp = { getFoldersByName: () => ({ hasNext: () => true, next: () => ({ setSharing() {}, getId: () => SAR_FOLDER }) }),
+  getFileById: id => { if (!files[id]) throw new Error('not found'); return files[id]; }, Access: { ANYONE_WITH_LINK: 'link' }, Permission: { VIEW: 'view' } };
 env.ctx.MimeType = { PDF: 'application/pdf' };
+let fetched = null;
+env.ctx.ScriptApp = { getOAuthToken: () => 'tok' };
+env.ctx.UrlFetchApp = { fetch: (url, o) => { fetched = { url, o }; return { getResponseCode: () => 200, getAllHeaders: () => ({ Location: 'https://upload.example/session1' }) }; } };
+// เปิดช่องอัปโหลด
+assert.strictEqual(call('startQaSarUpload', { token: S, filename: 'a.pdf', size: 10, origin: 'https://wem.example' }).code, 'FORBIDDEN');
+assert.ok(/1 GB/.test(call('startQaSarUpload', { token: Q, filename: 'a.pdf', size: 1024 * 1024 * 1024 + 1, origin: 'https://wem.example' }).message));
+assert.ok(/PDF/.test(call('startQaSarUpload', { token: Q, filename: 'a.docx', size: 10, origin: 'https://wem.example' }).message));
+assert.ok(/ที่อยู่/.test(call('startQaSarUpload', { token: Q, filename: 'a.pdf', size: 10, origin: 'javascript:x' }).message));
+const up = call('startQaSarUpload', { token: Q, filename: 'SAR.pdf', size: 900 * 1024 * 1024, origin: 'https://wem.example' });
+assert.strictEqual(up.uploadUrl, 'https://upload.example/session1');
+assert.strictEqual(fetched.o.headers.Origin, 'https://wem.example'); assert.strictEqual(fetched.o.headers['X-Upload-Content-Length'], String(900 * 1024 * 1024));
+assert.deepStrictEqual(JSON.parse(fetched.o.payload).parents, [SAR_FOLDER]);
+env.ctx.UrlFetchApp = { fetch: () => { throw new Error('You do not have permission to call UrlFetchApp.fetch'); } };
+assert.ok(/setupPermissions/.test(call('startQaSarUpload', { token: Q, filename: 'SAR.pdf', size: 10, origin: 'https://wem.example' }).message));
+// บันทึก
 assert.ok(/แนบไฟล์/.test(call('saveQaSar', { token: Q, year: 2568, level: 'ปฐมวัย', title: 'SAR ปฐมวัย' }).message));
-assert.ok(/PDF/.test(call('saveQaSar', { token: Q, year: 2568, level: 'ปฐมวัย', title: 'SAR', base64: 'data:image/png;base64,iVBOR' }).message));
-assert.strictEqual(call('saveQaSar', { token: Q, year: 2568, level: 'ปฐมวัย', title: 'SAR ปฐมวัย', base64: 'data:application/pdf;base64,JVBERi0=' }).status, 'success');
-assert.strictEqual(call('saveQaSar', { token: Q, year: 2569, level: 'ขั้นพื้นฐาน', title: 'SAR พื้นฐาน', base64: 'data:application/pdf;base64,JVBERi0=' }).status, 'success');
+assert.ok(/ไม่พบไฟล์/.test(call('saveQaSar', { token: Q, year: 2568, level: 'ปฐมวัย', title: 'SAR', fileId: 'nope' }).message));
+assert.ok(/โฟลเดอร์/.test(call('saveQaSar', { token: Q, year: 2568, level: 'ปฐมวัย', title: 'SAR', fileId: 'other' }).message));
+assert.ok(/PDF/.test(call('saveQaSar', { token: Q, year: 2568, level: 'ปฐมวัย', title: 'SAR', fileId: 'img' }).message));
+assert.strictEqual(call('saveQaSar', { token: Q, year: 2568, level: 'ปฐมวัย', title: 'SAR ปฐมวัย', fileId: 'f1' }).status, 'success');
+assert.ok(/^SAR_2568_ปฐมวัย_/.test(files.f1.name)); assert.strictEqual(files.f1.sharing, 'link');
+assert.strictEqual(call('saveQaSar', { token: Q, year: 2569, level: 'ขั้นพื้นฐาน', title: 'SAR พื้นฐาน', fileId: 'f2' }).status, 'success');
 let sars = call('getQaSars', { token: S }).data;
 assert.deepStrictEqual(sars.map(x => x.year + x.level), ['2569ขั้นพื้นฐาน', '2568ปฐมวัย']);
 call('saveQaSar', { token: Q, id: sars[1].id, year: 2568, level: 'ปฐมวัย', title: 'แก้ชื่อ' });
-assert.strictEqual(call('getQaSars', { token: S }).data[1].url, 'https://drive.google.com/file/d/sar1/view');   // ไม่แนบไฟล์ใหม่ = ไฟล์เดิม
+assert.strictEqual(call('getQaSars', { token: S }).data[1].url, 'https://drive.google.com/file/d/f1/view');   // ไม่แนบไฟล์ใหม่ = ไฟล์เดิม
 call('toggleQaSar', { token: Q, id: sars[0].id, hidden: true });
 assert.strictEqual(call('getQaSars', { token: S }).data.length, 1);
 assert.strictEqual(call('getQaSars', { token: Q }).data.length, 2);
-assert.strictEqual(call('saveQaSar', { token: Q, year: 2569, level: 'รวม', title: 'SAR รวม', base64: 'data:application/pdf;base64,JVBERi0=' }).status, 'success');
+assert.strictEqual(call('saveQaSar', { token: Q, year: 2569, level: 'รวม', title: 'SAR รวม', fileId: 'f3' }).status, 'success');
 assert.deepStrictEqual(call('getQaSars', { token: Q }).data.map(x => x.level), ['รวม', 'ขั้นพื้นฐาน', 'ปฐมวัย']);
-assert.strictEqual(call('saveQaSar', { token: Q, year: 2569, level: 'มัธยม', title: 'x', base64: 'data:application/pdf;base64,JVBERi0=' }).status, 'error');
+assert.strictEqual(call('saveQaSar', { token: Q, year: 2569, level: 'มัธยม', title: 'x', fileId: 'f3' }).status, 'error');
 console.log('test_qa (ประเภท + รายชื่อ): ผ่านทั้งหมด');
