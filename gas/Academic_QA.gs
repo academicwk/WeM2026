@@ -209,20 +209,25 @@ function handleGetQaDesign(data, ss, session) {
 // ช่องที่ต้องมีก่อนส่ง
 // ร้อยละ: ครบทุกช่อง / T-Score: ไม่บังคับเครื่องมือ เกณฑ์ วิธีคำนวณ แต่ต้องมีแหล่งข้อมูล
 // เชิงคุณภาพ: ต้องมีการดำเนินการครบ 5 ข้อ ไม่ใช้เกณฑ์/วิธีคำนวณร้อยละ
+// (PR #50) เครื่องมือแนบเองไม่บังคับแล้ว — ระบบสร้างเครื่องมือ Excel ให้จากข้อมูลในฟอร์ม
+// ร้อยละ: ต้องมีผู้ถูกประเมิน ชั้นเป้าหมาย (ถ้าเป็นนักเรียน) หัวข้อการประเมิน และเกณฑ์รายบุคคลเป็นตัวเลข
 function qaDesignMissing_(d, type) {
   const miss = [];
   const has = v => !!String(v || '').trim();
   if (!has(d.target)) miss.push('กลุ่มเป้าหมาย');
   if (!(d.methods || []).length) miss.push('วิธีเก็บข้อมูล');
-  if (type !== 'score' && !(d.tools || []).some(t => has(t.name))) miss.push('เครื่องมือ');
-  if (type === 'percent' && !has(d.criteria)) miss.push('เกณฑ์รายบุคคล');
+  if (type === 'percent') {
+    if (d.subject === 'student' && !(d.grades || []).length) miss.push('ชั้นเป้าหมาย');
+    if (!(d.cols || []).length) miss.push('หัวข้อการประเมิน');
+    else if (d.mode === 'score' && d.cols.some(c => !(Number(c.max) > 0))) miss.push('คะแนนเต็มของหัวข้อการประเมิน');
+    if (!(Number(d.pass) > 0)) miss.push('เกณฑ์รายบุคคล');
+  }
   if (type === 'score' && !has(d.source)) miss.push('แหล่งข้อมูลผลคะแนน');
   if (type === 'quality') {
     const n = (d.items || []).filter(x => has(x.action)).length;
     if (n < QA_QUALITY_ITEMS) miss.push(`เกณฑ์การดำเนินงาน (กรอกแล้ว ${n}/${QA_QUALITY_ITEMS} ข้อ)`);
   }
   if (!has(d.period)) miss.push('ช่วงเวลาเก็บ');
-  if (type === 'percent' && !has(d.formula)) miss.push('วิธีคำนวณ');
   return miss;
 }
 
@@ -245,6 +250,16 @@ function handleSaveQaDesign(data, ss, session) {
     formula: clean(src.formula),
     evidence: clean(src.evidence),
     source: clean(src.source),
+    // ร้อยละ: ผู้ถูกประเมิน (student/teacher), ชั้นเป้าหมาย, รูปแบบคะแนน (score/rating/check), ระดับคุณภาพ 3–5,
+    // หัวข้อการประเมิน [{ name, max }] ≤ 10, เกณฑ์ผ่านรายบุคคล (ร้อยละ / ค่าเฉลี่ย / จำนวนข้อ)
+    subject: src.subject === 'teacher' ? 'teacher' : 'student',
+    grades: (Array.isArray(src.grades) ? src.grades : []).map(clean).filter(g => /^[ปอ]\.\d$/.test(g)).slice(0, 9),
+    mode: ['score', 'rating', 'check'].indexOf(src.mode) !== -1 ? src.mode : 'score',
+    scale: [3, 4, 5].indexOf(Number(src.scale)) !== -1 ? Number(src.scale) : 4,
+    cols: (Array.isArray(src.cols) ? src.cols : []).slice(0, 10)
+      .map(c => ({ name: clean(c && c.name).slice(0, 100), max: Number(c && c.max) > 0 ? Number(c.max) : '' }))
+      .filter(c => c.name),
+    pass: Number(src.pass) > 0 ? Number(src.pass) : '',
     items: (Array.isArray(src.items) ? src.items : []).slice(0, QA_QUALITY_ITEMS)
       .map(x => ({ action: clean(x && x.action), evidence: clean(x && x.evidence) }))
   };
@@ -279,4 +294,27 @@ function handleUploadQaFile(data, ss, session) {
   const file = saveBase64File_(getFolder_(QA_FOLDER), data.base64, mimes[ext],
     `iQA1_${c.year}_${c.level}_${c.code}_${stamp}.${ext}`);
   return { status: 'success', url: fileViewUrl_(file.getId()) };
+}
+
+// ---------- รายชื่อสำหรับสร้างเครื่องมือ Excel (อ่านอย่างเดียว) ----------
+// kind = student: นักเรียนในชั้นที่เลือก (ชีต Student: Room, SNO, Pre, Name, Surname) ส่งเฉพาะห้อง เลขที่ ชื่อ
+// kind = teacher: ครูตามระดับ (ชีต Users ตำแหน่งขึ้นต้นด้วย "ครู", ปฐมวัย = กลุ่มสาระ "ปฐมวัย")
+function handleGetQaRoster(data, ss, session) {
+  if (data.kind === 'teacher') {
+    const t = readByHeaders_(ss.getSheetByName('Users').getDataRange().getValues(), { name: 'Name', position: 'Position', group: 'Group' });
+    const early = String(data.level) === 'ปฐมวัย';
+    const list = t.rows.filter(r => /^ครู/.test(String(r.position).trim()) && (String(r.group).trim() === 'ปฐมวัย') === early)
+      .map(r => ({ name: String(r.name).trim(), group: String(r.group).trim() || '-' }))
+      .sort((a, b) => a.group.localeCompare(b.group, 'th') || a.name.localeCompare(b.name, 'th'));
+    return { status: 'success', data: list };
+  }
+  const grades = (Array.isArray(data.grades) ? data.grades : []).map(String);
+  const sheet = ss.getSheetByName('Student');
+  if (!sheet) return { status: 'error', message: 'ไม่พบชีต Student' };
+  const t = readByHeaders_(sheet.getDataRange().getValues(), { room: 'Room', no: 'SNO', pre: 'Pre', name: 'Name', sur: 'Surname' });
+  const roomKey = r => String(r).replace(/\d+/g, n => ('00' + n).slice(-3));
+  const list = t.rows.filter(r => String(r.room).trim() && String(r.name).trim() && grades.indexOf(String(r.room).trim().split('/')[0]) !== -1)
+    .map(r => ({ room: String(r.room).trim(), no: Number(r.no) || '', name: (String(r.pre) + String(r.name)).trim() + ' ' + String(r.sur).trim() }))
+    .sort((a, b) => (roomKey(a.room) < roomKey(b.room) ? -1 : roomKey(a.room) > roomKey(b.room) ? 1 : (a.no || 999) - (b.no || 999)));
+  return { status: 'success', data: list };
 }
