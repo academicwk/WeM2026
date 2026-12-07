@@ -529,11 +529,6 @@
         const qa1StatusText = d => d || 'ยังไม่เริ่ม';
         const qa1Pill = d => `<span class="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${QA1_STATUS_CLASS[d] || QA1_STATUS_CLASS['']}">${qa1StatusText(d)}</span>`;
         const qa1Std = code => parseInt(String(code).split('.')[0], 10) || 0;
-        // ชื่อย่อ: "นางสาวศศิธร พรหมประเสริฐ" → "ศศิธร พ."
-        const qa1Short = name => {
-            const p = String(name || '').replace(/^(นางสาว|นาง|นาย)/, '').trim().split(/\s+/);
-            return p[0] ? p[0] + (p[1] ? ' ' + p[1].charAt(0) + '.' : '') : '-';
-        };
         // ข้อความตัวชี้วัดไม่เอารหัสซ้ำด้านหน้า
         const qa1Text = i => String(i.text || '').replace(new RegExp('^' + String(i.code).replace(/\./g, '\\.') + '\\s*'), '');
         const qa1Root = () => document.getElementById('iqa1-root');
@@ -658,10 +653,11 @@
                 html += `<div class="flex items-center gap-2 sm:gap-3 py-2 px-2 border-b border-slate-100 text-sm hover:bg-slate-50 ${i.hidden ? 'opacity-50' : ''}">
                     <button type="button" onclick="qa1OpenDesign('${i.level}','${i.code}')" class="flex-1 min-w-0 flex items-start gap-2 text-left">
                         <b class="w-12 shrink-0 text-navy-900">${qa1Esc(i.code)}</b>
-                        <span class="flex-1 min-w-0 text-slate-700 leading-snug">${qa1Esc(qa1Text(i))}${i.hidden ? ' <span class="text-xs text-slate-500">(ซ่อน)</span>' : ''}</span>
+                        <span class="flex-1 min-w-0 text-slate-700 leading-snug">${qa1Esc(qa1Text(i))}${i.hidden ? ' <span class="text-xs text-slate-500">(ซ่อน)</span>' : ''}
+                            <span class="sm:hidden block text-xs text-slate-500 mt-0.5">${qa1Esc(i.owner || '-')}</span></span>
                     </button>
-                    <span class="hidden sm:block w-28 shrink-0 text-slate-500 truncate" title="${qa1Esc(i.owner)}">${qa1Esc(qa1Short(i.owner))}</span>
-                    ${i.hidden ? '' : qa1Pill(i.design)}
+                    <span class="hidden sm:block w-44 shrink-0 text-slate-600 leading-snug break-words">${qa1Esc(i.owner || '-')}</span>
+                    <span class="w-[76px] shrink-0 flex justify-end">${i.hidden ? '' : qa1Pill(i.design)}</span>
                     ${QA1.canEditIndicators ? `<button type="button" onclick="qa1EditIndicator('${i.level}','${i.code}')" class="shrink-0 w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-200" title="แก้ไขตัวชี้วัด/ผู้รับผิดชอบ" aria-label="แก้ไขตัวชี้วัด"><i class="fa-solid fa-user-pen"></i></button>` : ''}
                 </div>`;
             });
