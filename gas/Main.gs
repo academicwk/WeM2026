@@ -25,6 +25,7 @@ function setupPermissions() {
   DriveApp.getFoldersByName("WeM_LessonPlans");
   DocumentApp.openById(PLC_LUNCH_TEMPLATE_ID);
   SpreadsheetApp.getActiveSpreadsheet();
+  UrlFetchApp.getRequest('https://www.googleapis.com/');   // สิทธิ์เชื่อมต่อบริการภายนอก (อัปโหลดเล่ม SAR ถึง 1 GB)
   Logger.log("ได้รับสิทธิ์การเข้าถึงแบบเต็มรูปแบบเรียบร้อยแล้ว");
 }
 
@@ -114,6 +115,7 @@ function buildRoutes_() { return {
   saveQaSection:        { auth: 'qa',       fn: handleSaveQaSection },
   getQaSars:            { auth: 'user',     fn: handleGetQaSars },
   saveQaSar:            { auth: 'qa',       fn: handleSaveQaSar },
+  startQaSarUpload:     { auth: 'qa',       fn: handleStartQaSarUpload },
   toggleQaSar:          { auth: 'qa',       fn: handleToggleQaSar },
 
   // คลังข้อสอบ
