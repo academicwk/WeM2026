@@ -530,6 +530,26 @@
         const QA1_METHODS = ['ทดสอบ', 'ประเมินชิ้นงาน/ผลงาน', 'สังเกต/นิเทศ', 'สัมภาษณ์', 'สอบถาม/แบบสอบถาม', 'ตรวจเอกสาร/บันทึก', 'ข้อมูลจากระบบ/สถิติ', 'อื่น ๆ'];
         const QA1_PERIODS = ['ภาคเรียนที่ 1', 'ภาคเรียนที่ 2', 'ภาคเรียนที่ 1 และ 2', 'ตลอดปีการศึกษา'];
         const QA1_STD_COLORS = { 1: '#7c3aed', 2: '#0d9488', 3: '#d97706' };   // แถบซ้ายการ์ดตามมาตรฐาน
+        // ประเภทมาตรฐานฯ (หลังบ้านเดาจากข้อความ หรือ qa กำหนดเอง)
+        const QA1_TYPES = {
+            percent: { label: 'ร้อยละ', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
+            score: { label: 'T-Score', cls: 'bg-teal-50 text-teal-700 border-teal-200' },
+            quality: { label: 'เชิงคุณภาพ', cls: 'bg-violet-50 text-violet-700 border-violet-200' }
+        };
+        const qa1TypeBadge = t => QA1_TYPES[t] ? `<span class="inline-block align-middle rounded border px-1.5 py-px text-[11px] font-semibold ${QA1_TYPES[t].cls}">${QA1_TYPES[t].label}</span>` : '';
+        // ตารางเทียบระดับของเชิงคุณภาพ: จำนวนข้อที่ทำได้ → ระดับ (index = จำนวนข้อ 0–5)
+        const QA1_SCALES = {
+            'ขั้นพื้นฐาน': ['กำลังพัฒนา', 'กำลังพัฒนา', 'ปานกลาง', 'ดี', 'ดีเลิศ', 'ยอดเยี่ยม'],
+            'ปฐมวัย': ['กำลังพัฒนา', 'กำลังพัฒนา', 'พอใช้', 'ปานกลาง', 'ดี', 'ดีมาก']
+        };
+        // โครงร่างเริ่มต้นของเกณฑ์การดำเนินงาน 5 ข้อ (PDCA + เผยแพร่) ครูแก้ได้ทุกข้อ
+        const QA1_PDCA = [
+            { action: 'วางแผน: มีแผน คำสั่ง หรือโครงการรองรับการดำเนินงาน', evidence: 'แผน/คำสั่ง/โครงการ' },
+            { action: 'ดำเนินการตามแผนที่กำหนด', evidence: 'บันทึกการดำเนินงาน, ภาพกิจกรรม' },
+            { action: 'ติดตาม ตรวจสอบ และประเมินผลการดำเนินงาน', evidence: 'แบบติดตาม/แบบประเมิน, รายงานผล' },
+            { action: 'นำผลการประเมินไปปรับปรุงพัฒนา', evidence: 'บันทึกการประชุม, แผนปรับปรุง' },
+            { action: 'เผยแพร่ผลการดำเนินงานหรือเป็นแบบอย่างที่ดี', evidence: 'เว็บไซต์/เพจโรงเรียน, เกียรติบัตร' }
+        ];
         const QA1_STATUS_CLASS = { 'ส่งแล้ว': 'bg-green-100 text-green-800', 'ร่าง': 'bg-amber-100 text-amber-800', '': 'bg-slate-100 text-slate-600' };
         const qa1Esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         const qa1StatusText = d => d || 'ยังไม่เริ่ม';
@@ -611,7 +631,7 @@
             return `<div class="bg-white border border-slate-200 p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3" style="border-left:4px solid ${QA1_STD_COLORS[std] || '#64748b'}">
                 <div class="flex-1 min-w-0">
                     <p class="font-bold text-navy-900 text-[15px] leading-snug">${qa1Esc(i.code)} ${qa1Esc(qa1Text(i))}</p>
-                    <p class="text-xs text-slate-500 mt-0.5">${qa1Esc(i.level)} · มาตรฐานที่ ${std}${i.savedAt ? ' · บันทึกล่าสุด ' + qa1Esc(i.savedAt) : ''}</p>
+                    <p class="text-xs text-slate-500 mt-0.5">${qa1TypeBadge(i.type)} ${qa1Esc(i.level)} · มาตรฐานที่ ${std}${i.target ? ' · เป้าหมาย ' + qa1Esc(i.target) : ''}${i.savedAt ? ' · บันทึกล่าสุด ' + qa1Esc(i.savedAt) : ''}</p>
                 </div>
                 <div class="flex items-center gap-2 sm:shrink-0">${qa1Pill(i.design)}${wemButton(btn)}</div>
             </div>`;
@@ -659,7 +679,7 @@
                 html += `<div class="flex items-center gap-2 sm:gap-3 py-2 px-2 border-b border-slate-100 text-sm hover:bg-slate-50 ${i.hidden ? 'opacity-50' : ''}">
                     <button type="button" onclick="qa1OpenDesign('${i.level}','${i.code}')" class="flex-1 min-w-0 flex items-start gap-2 text-left">
                         <b class="w-12 shrink-0 text-navy-900">${qa1Esc(i.code)}</b>
-                        <span class="flex-1 min-w-0 text-slate-700 leading-snug">${qa1Esc(qa1Text(i))}${i.hidden ? ' <span class="text-xs text-slate-500">(ซ่อน)</span>' : ''}
+                        <span class="flex-1 min-w-0 text-slate-700 leading-snug">${qa1TypeBadge(i.type)} ${qa1Esc(qa1Text(i))}${i.hidden ? ' <span class="text-xs text-slate-500">(ซ่อน)</span>' : ''}
                             <span class="sm:hidden block text-xs text-slate-500 mt-0.5">${qa1Esc(i.owner || '-')}</span></span>
                     </button>
                     <span class="hidden sm:block w-44 shrink-0 text-slate-600 leading-snug break-words">${qa1Esc(i.owner || '-')}</span>
@@ -787,11 +807,16 @@
                         <select id="qa1-io" class="w-full border rounded-lg px-3 py-2 mt-1 font-normal">
                             ${(users.indexOf(i.owner) === -1 ? [i.owner] : []).concat(users).map(u => `<option ${u === i.owner ? 'selected' : ''}>${qa1Esc(u)}</option>`).join('')}
                         </select></label>
+                    <label class="block font-bold text-navy-900">ประเภท (กำหนดรูปแบบรายงานการออกแบบเครื่องมือ)
+                        <select id="qa1-ity" class="w-full border rounded-lg px-3 py-2 mt-1 font-normal">
+                            <option value="" ${!i.typeSet ? 'selected' : ''}>อัตโนมัติตามข้อความ (ตอนนี้: ${QA1_TYPES[i.type] ? QA1_TYPES[i.type].label : '-'})</option>
+                            ${Object.keys(QA1_TYPES).map(t => `<option value="${t}" ${i.typeSet === t ? 'selected' : ''}>${QA1_TYPES[t].label}</option>`).join('')}
+                        </select></label>
                     <label class="flex items-center gap-2"><input id="qa1-ih" type="checkbox" ${i.hidden ? 'checked' : ''}> ซ่อนมาตรฐานการศึกษาของสถานศึกษานี้ (ไม่ใช้ในปีนี้ ข้อมูลยังอยู่)</label>
                     ${i.design ? '<p class="text-xs text-amber-700">มาตรฐานการศึกษาของสถานศึกษานี้มีรายงานการออกแบบเครื่องมือแล้ว ถ้าเปลี่ยนผู้รับผิดชอบ ผู้รับผิดชอบคนใหม่จะเห็นและแก้แบบเดิมต่อได้</p>' : ''}
                 </div>`,
                 showCancelButton: true, confirmButtonText: 'บันทึก', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#0f172a',
-                preConfirm: () => ({ text: document.getElementById('qa1-it').value, owner: document.getElementById('qa1-io').value, hidden: document.getElementById('qa1-ih').checked })
+                preConfirm: () => ({ text: document.getElementById('qa1-it').value, owner: document.getElementById('qa1-io').value, hidden: document.getElementById('qa1-ih').checked, type: document.getElementById('qa1-ity').value })
             });
             if (!value) return;
             showLoading('กำลังบันทึก...');
@@ -846,31 +871,53 @@
             qa1Ctx = { year: QA1.year, level, code };
             qa1Tools = (g.tools || []).map(t => Object.assign({}, t));
             if (can && !qa1Tools.length) qa1Tools.push({ name: '', url: '' });
+            const type = d.type, isQ = type === 'quality', isS = type === 'score';
+            const items = QA1_PDCA.map((x, k) => {
+                const v = (g.items || [])[k];
+                return v ? { action: v.action || '', evidence: v.evidence || '' } : (can && !d.designStatus ? Object.assign({}, x) : { action: '', evidence: '' });
+            });
+            const scale = QA1_SCALES[d.level] || QA1_SCALES['ขั้นพื้นฐาน'];
             const lbl = (t, req) => `<span class="font-bold text-navy-900 text-sm sm:pt-2">${t}${req ? ' <span class="text-red-500">*</span>' : ''}</span>`;
+            const input = (id, v, ph) => `<input id="${id}" ${dis} value="${qa1Esc(v)}" placeholder="${ph}" class="border rounded-lg px-3 py-2">`;
+            const qualityBox = `<div class="sm:col-span-2 border border-violet-200 bg-violet-50/40 rounded-xl p-3">
+                    <p class="font-bold text-navy-900">เกณฑ์การดำเนินงาน 5 ข้อ <span class="text-red-500">*</span> <span class="font-normal text-slate-500">(ครบ 5 ข้อ = ${qa1Esc(d.target || 'ระดับ' + scale[5])})</span></p>
+                    ${can && !d.designStatus ? '<p class="text-xs text-violet-700 mt-0.5"><i class="fa-solid fa-lightbulb"></i> ระบบใส่โครงร่างตามวงจร PDCA + เผยแพร่ไว้ให้ แก้ให้ตรงกับมาตรฐานฯ นี้ได้ทุกข้อ</p>' : ''}
+                    <div class="hidden sm:grid grid-cols-[28px_minmax(0,1.3fr)_minmax(0,1fr)] gap-2 mt-2 text-xs text-slate-500"><span></span><span>การดำเนินการ</span><span>หลักฐานยืนยัน</span></div>
+                    ${items.map((x, k) => `<div class="grid grid-cols-[28px_minmax(0,1fr)] sm:grid-cols-[28px_minmax(0,1.3fr)_minmax(0,1fr)] gap-2 mt-2 items-center">
+                        <b class="text-violet-700 text-center">${k + 1}</b>
+                        <input ${dis} class="qa1-ia border rounded-lg px-3 py-2 bg-white" value="${qa1Esc(x.action)}" placeholder="การดำเนินการข้อที่ ${k + 1}">
+                        <input ${dis} class="qa1-ie border rounded-lg px-3 py-2 bg-white col-start-2 sm:col-start-auto" value="${qa1Esc(x.evidence)}" placeholder="หลักฐานยืนยัน">
+                    </div>`).join('')}
+                    <div class="flex flex-wrap gap-1.5 mt-3 text-xs">${[5, 4, 3, 2, 1].map(n => `<span class="rounded-md px-2 py-0.5 ${n === 5 ? 'bg-green-100 text-green-800 font-semibold' : 'bg-white border border-slate-200 text-slate-600'}">${n === 1 ? '0–1' : n} ข้อ = ${scale[n]}</span>`).join('')}</div>
+                </div>`;
             const html = `<div class="text-left text-sm">
                 <div class="bg-slate-100 rounded-lg p-3 mb-3"><p class="font-bold text-navy-900"><i class="fa-solid fa-lock text-slate-400 mr-1"></i>${qa1Esc(d.code)} ${qa1Esc(qa1Text(d))}</p>
-                    <p class="text-xs text-slate-500 mt-1">${qa1Esc(d.level)} · มาตรฐานที่ ${qa1Std(d.code)} · ผู้รับผิดชอบ ${qa1Esc(d.owner)}</p></div>
+                    <p class="text-xs text-slate-500 mt-1">${qa1TypeBadge(type)} ${qa1Esc(d.level)} · มาตรฐานที่ ${qa1Std(d.code)} · ผู้รับผิดชอบ ${qa1Esc(d.owner)}${d.target ? ` · ค่าเป้าหมาย <b class="text-navy-900">${qa1Esc(d.target)}</b>` : ''}</p></div>
                 <div class="grid grid-cols-1 sm:grid-cols-[150px_minmax(0,1fr)] gap-x-3 gap-y-3">
-                    ${lbl('กลุ่มเป้าหมาย', 1)}<input id="qa1-target" ${dis} value="${qa1Esc(g.target)}" placeholder="เช่น นักเรียน ป.1–ป.6 จำนวน 320 คน" class="border rounded-lg px-3 py-2">
+                    ${isQ ? qualityBox : ''}
+                    ${lbl('กลุ่มเป้าหมาย', 1)}${input('qa1-target', g.target, isQ ? 'เช่น หลักสูตรสถานศึกษา / ครูทุกกลุ่มสาระ' : 'เช่น นักเรียน ป.1–ป.6 จำนวน 320 คน')}
                     ${lbl('วิธีเก็บข้อมูล', 1)}<div><div class="flex flex-wrap gap-x-4 gap-y-1.5 sm:pt-2">${QA1_METHODS.map(m => `<label class="flex items-center gap-1.5"><input type="checkbox" class="qa1-m" value="${m}" ${dis} ${(g.methods || []).indexOf(m) !== -1 ? 'checked' : ''}>${m}</label>`).join('')}</div>
                         <input id="qa1-mo" ${dis} value="${qa1Esc(g.methodOther)}" placeholder="อื่น ๆ ระบุ" class="border rounded-lg px-3 py-2 mt-2 w-full"></div>
-                    ${lbl('เครื่องมือ', 1)}<div><div id="qa1-tools"></div>${can ? `<button type="button" onclick="qa1Tools.push({name:'',url:''}); qa1ToolRows(true)" class="text-xs font-semibold text-blue-700 hover:underline"><i class="fa-solid fa-plus"></i> เพิ่มเครื่องมือ</button>` : ''}</div>
-                    ${lbl('เกณฑ์ตัดสิน', 1)}<input id="qa1-criteria" ${dis} value="${qa1Esc(g.criteria)}" placeholder="เช่น ระดับดีขึ้นไป = ได้คะแนนร้อยละ 70 ขึ้นไป" class="border rounded-lg px-3 py-2">
+                    ${isS ? lbl('แหล่งข้อมูลผลคะแนน', 1) + input('qa1-source', g.source, 'เช่น รายงานผลการประเมิน NT ของ สพฐ. / รายงาน O-NET ของ สทศ.') : ''}
+                    ${lbl('เครื่องมือ', !isS)}<div><div id="qa1-tools"></div>${can ? `<button type="button" onclick="qa1Tools.push({name:'',url:''}); qa1ToolRows(true)" class="text-xs font-semibold text-blue-700 hover:underline"><i class="fa-solid fa-plus"></i> เพิ่มเครื่องมือ</button>` : ''}</div>
+                    ${type === 'percent' ? lbl('เกณฑ์รายบุคคล', 1) + input('qa1-criteria', g.criteria, 'เช่น ระดับดีขึ้นไป = นักเรียนได้คะแนนร้อยละ 70 ขึ้นไป') : ''}
                     ${lbl('ช่วงเวลาเก็บ', 1)}<div><input id="qa1-period" ${dis} list="qa1-periods" value="${qa1Esc(g.period)}" placeholder="เลือกหรือพิมพ์ เช่น ภาคเรียนที่ 2 (ก.พ. 2570)" class="border rounded-lg px-3 py-2 w-full"><datalist id="qa1-periods">${QA1_PERIODS.map(p => `<option value="${p}">`).join('')}</datalist></div>
-                    ${lbl('วิธีคำนวณ', 1)}<input id="qa1-formula" ${dis} value="${qa1Esc(g.formula)}" placeholder="เช่น จำนวนผู้เรียนที่ผ่านเกณฑ์ ÷ ผู้เรียนทั้งหมด × 100" class="border rounded-lg px-3 py-2">
+                    ${type === 'percent' ? lbl('วิธีคำนวณ', 1) + input('qa1-formula', g.formula, 'เช่น จำนวนผู้เรียนที่ผ่านเกณฑ์ ÷ ผู้เรียนทั้งหมด × 100') : ''}
                     ${lbl('หลักฐานร่องรอย', 0)}<textarea id="qa1-evidence" ${dis} rows="2" placeholder="เช่น ผลการทดสอบ, บันทึกการนิเทศ, รายงานสรุป" class="border rounded-lg px-3 py-2">${qa1Esc(g.evidence)}</textarea>
                 </div>
                 <p class="text-xs text-slate-500 mt-3">${d.designStatus ? `สถานะ: <b>${qa1Esc(d.designStatus)}</b> · บันทึกล่าสุด ${qa1Esc(d.savedAt)} โดย ${qa1Esc(d.editor)}${d.submittedAt ? ' · ส่งครั้งล่าสุด ' + qa1Esc(d.submittedAt) : ''}` : 'ยังไม่เคยบันทึก'}
                     ${can && d.designStatus === 'ส่งแล้ว' ? '<br><span class="text-amber-700">ถ้าแก้แล้วบันทึกร่าง สถานะจะกลับเป็น "ร่าง" จนกว่าจะส่งใหม่</span>' : ''}
                     ${!can ? '<br>ดูอย่างเดียว' : ''}</p>
             </div>`;
+            const val = id => { const el = document.getElementById(id); return el ? el.value : (g[id.replace('qa1-', '')] || ''); };
             const collect = () => ({
-                target: document.getElementById('qa1-target').value,
+                target: val('qa1-target'),
                 methods: [...document.querySelectorAll('.qa1-m:checked')].map(x => x.value),
-                methodOther: document.getElementById('qa1-mo').value,
-                tools: qa1Tools, criteria: document.getElementById('qa1-criteria').value,
-                period: document.getElementById('qa1-period').value, formula: document.getElementById('qa1-formula').value,
-                evidence: document.getElementById('qa1-evidence').value
+                methodOther: val('qa1-mo'),
+                tools: qa1Tools, criteria: val('qa1-criteria'), source: val('qa1-source'),
+                period: val('qa1-period'), formula: val('qa1-formula'),
+                evidence: val('qa1-evidence'),
+                items: isQ ? [...document.querySelectorAll('.qa1-ia')].map((el, k) => ({ action: el.value, evidence: document.querySelectorAll('.qa1-ie')[k].value })) : (g.items || [])
             });
             const save = async submit => {
                 const r = await wemApi(Object.assign({ action: 'saveQaDesign', design: collect(), submit }, qa1Ctx));
