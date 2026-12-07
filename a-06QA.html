@@ -542,7 +542,7 @@
             'ขั้นพื้นฐาน': ['กำลังพัฒนา', 'กำลังพัฒนา', 'ปานกลาง', 'ดี', 'ดีเลิศ', 'ยอดเยี่ยม'],
             'ปฐมวัย': ['กำลังพัฒนา', 'กำลังพัฒนา', 'พอใช้', 'ปานกลาง', 'ดี', 'ดีมาก']
         };
-        // โครงร่างเริ่มต้นของเกณฑ์การดำเนินงาน 5 ข้อ (PDCA + เผยแพร่) ครูแก้ได้ทุกข้อ
+        // แนวทางเกณฑ์การดำเนินงาน 5 ข้อ (PDCA + เผยแพร่) แสดงเป็นข้อความจางในช่อง (placeholder) ไม่ใส่ค่าให้
         const QA1_PDCA = [
             { action: 'วางแผน: มีแผน คำสั่ง หรือโครงการรองรับการดำเนินงาน', evidence: 'แผน/คำสั่ง/โครงการ' },
             { action: 'ดำเนินการตามแผนที่กำหนด', evidence: 'บันทึกการดำเนินงาน, ภาพกิจกรรม' },
@@ -874,19 +874,18 @@
             const type = d.type, isQ = type === 'quality', isS = type === 'score';
             const items = QA1_PDCA.map((x, k) => {
                 const v = (g.items || [])[k];
-                return v ? { action: v.action || '', evidence: v.evidence || '' } : (can && !d.designStatus ? Object.assign({}, x) : { action: '', evidence: '' });
+                return { action: (v && v.action) || '', evidence: (v && v.evidence) || '' };
             });
             const scale = QA1_SCALES[d.level] || QA1_SCALES['ขั้นพื้นฐาน'];
             const lbl = (t, req) => `<span class="font-bold text-navy-900 text-sm sm:pt-2">${t}${req ? ' <span class="text-red-500">*</span>' : ''}</span>`;
             const input = (id, v, ph) => `<input id="${id}" ${dis} value="${qa1Esc(v)}" placeholder="${ph}" class="border rounded-lg px-3 py-2">`;
             const qualityBox = `<div class="sm:col-span-2 border border-violet-200 bg-violet-50/40 rounded-xl p-3">
                     <p class="font-bold text-navy-900">เกณฑ์การดำเนินงาน 5 ข้อ <span class="text-red-500">*</span> <span class="font-normal text-slate-500">(ครบ 5 ข้อ = ${qa1Esc(d.target || 'ระดับ' + scale[5])})</span></p>
-                    ${can && !d.designStatus ? '<p class="text-xs text-violet-700 mt-0.5"><i class="fa-solid fa-lightbulb"></i> ระบบใส่โครงร่างตามวงจร PDCA + เผยแพร่ไว้ให้ แก้ให้ตรงกับมาตรฐานฯ นี้ได้ทุกข้อ</p>' : ''}
                     <div class="hidden sm:grid grid-cols-[28px_minmax(0,1.3fr)_minmax(0,1fr)] gap-2 mt-2 text-xs text-slate-500"><span></span><span>การดำเนินการ</span><span>หลักฐานยืนยัน</span></div>
                     ${items.map((x, k) => `<div class="grid grid-cols-[28px_minmax(0,1fr)] sm:grid-cols-[28px_minmax(0,1.3fr)_minmax(0,1fr)] gap-2 mt-2 items-center">
                         <b class="text-violet-700 text-center">${k + 1}</b>
-                        <input ${dis} class="qa1-ia border rounded-lg px-3 py-2 bg-white" value="${qa1Esc(x.action)}" placeholder="การดำเนินการข้อที่ ${k + 1}">
-                        <input ${dis} class="qa1-ie border rounded-lg px-3 py-2 bg-white col-start-2 sm:col-start-auto" value="${qa1Esc(x.evidence)}" placeholder="หลักฐานยืนยัน">
+                        <input ${dis} class="qa1-ia border rounded-lg px-3 py-2 bg-white" value="${qa1Esc(x.action)}" placeholder="${can ? 'เช่น ' + QA1_PDCA[k].action : ''}">
+                        <input ${dis} class="qa1-ie border rounded-lg px-3 py-2 bg-white col-start-2 sm:col-start-auto" value="${qa1Esc(x.evidence)}" placeholder="${can ? 'เช่น ' + QA1_PDCA[k].evidence : ''}">
                     </div>`).join('')}
                     <div class="flex flex-wrap gap-1.5 mt-3 text-xs">${[5, 4, 3, 2, 1].map(n => `<span class="rounded-md px-2 py-0.5 ${n === 5 ? 'bg-green-100 text-green-800 font-semibold' : 'bg-white border border-slate-200 text-slate-600'}">${n === 1 ? '0–1' : n} ข้อ = ${scale[n]}</span>`).join('')}</div>
                 </div>`;
