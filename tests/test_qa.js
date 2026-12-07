@@ -132,4 +132,21 @@ assert.deepStrictEqual(st.map(x => x.room + ':' + x.no + ':' + x.name), ['ป.1/
 assert.deepStrictEqual(c2('getQaRoster', { token: T2, kind: 'teacher', level: 'ขั้นพื้นฐาน' }).data.map(x => x.name), ['ครูก ไทย']);
 assert.deepStrictEqual(c2('getQaRoster', { token: T2, kind: 'teacher', level: 'ปฐมวัย' }).data.map(x => x.name), ['ครูข อนุบาล']);
 assert.strictEqual(c2('getQaRoster', { kind: 'student', grades: ['ป.1'] }).code, 'AUTH');
+
+// ---------- กลุ่มเป้าหมายตามมาตรฐาน + ตราโรงเรียน (PR #51) ----------
+call('saveQaIndicators', { token: Q, year: 2570, rows: [{ level: 'ปฐมวัย', code: '3.1.1', text: '3.1.1 ครูร้อยละ 90 มีแผน', owner: 'นางสาวศศิธร พรหมประเสริฐ' },
+  { level: 'ปฐมวัย', code: '1.1.1', text: '1.1.1 เด็กร้อยละ 80 น้ำหนัก', owner: 'นางสาวศศิธร พรหมประเสริฐ' }] });
+const kk = (lv, c) => ({ year: 2570, level: lv, code: c });
+call('saveQaDesign', Object.assign({ token: S, design: { target: 'พิมพ์เอง', subject: 'student', grades: ['ป.1'] } }, kk('ปฐมวัย', '3.1.1')));
+let dd = call('getQaDesign', Object.assign({ token: S }, kk('ปฐมวัย', '3.1.1'))).data.design;
+assert.strictEqual(dd.target, 'ครู'); assert.strictEqual(dd.subject, 'teacher'); assert.deepStrictEqual(dd.grades, []);
+call('saveQaDesign', Object.assign({ token: S, design: { target: 'x', subject: 'teacher', grades: ['อ.2', 'อ.3'] } }, kk('ปฐมวัย', '1.1.1')));
+dd = call('getQaDesign', Object.assign({ token: S }, kk('ปฐมวัย', '1.1.1'))).data.design;
+assert.strictEqual(dd.target, 'เด็ก ชั้น อ.2, อ.3'); assert.strictEqual(dd.subject, 'student');
+call('saveQaDesign', Object.assign({ token: S, design: { target: 'สถานศึกษา' } }, kk('ขั้นพื้นฐาน', '2.3.1')));
+assert.strictEqual(call('getQaDesign', Object.assign({ token: S }, kk('ขั้นพื้นฐาน', '2.3.1'))).data.design.target, 'สถานศึกษา');
+assert.strictEqual(call('getQaDesign', Object.assign({ token: S }, kk('ขั้นพื้นฐาน', '1.5.12'))).data.design.target, 'ผู้เรียน');
+const lg = call('getQaDesign', Object.assign({ token: S, withLogo: true }, kk('ขั้นพื้นฐาน', '2.3.1'))).data;
+assert.strictEqual(lg.logo, '');   // ระบบจำลองไม่มี DriveApp → ได้ค่าว่าง ไม่ error
+assert.strictEqual(call('getQaDesign', Object.assign({ token: S }, kk('ขั้นพื้นฐาน', '2.3.1'))).data.logo, undefined);
 console.log('test_qa (ประเภท + รายชื่อ): ผ่านทั้งหมด');

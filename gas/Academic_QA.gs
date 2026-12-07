@@ -67,6 +67,16 @@ function qaTarget_(type, text) {
   return '';
 }
 
+// กลุ่มเป้าหมายกำหนดตามมาตรฐาน (PR #51): มาตรฐานที่ 1 = ผู้เรียน (ขั้นพื้นฐาน) / เด็ก (ปฐมวัย), มาตรฐานที่ 3 = ครู
+// มาตรฐานที่ 2 = ผู้รับผิดชอบพิมพ์เอง (คืน '')
+function qaTargetGroup_(level, code, grades) {
+  const std = String(code).split('.')[0];
+  if (std === '3') return 'ครู';
+  if (std !== '1') return '';
+  const who = String(level) === 'ปฐมวัย' ? 'เด็ก' : 'ผู้เรียน';
+  return (grades || []).length ? who + ' ชั้น ' + grades.join(', ') : who;
+}
+
 // คืนชีต QA_* พร้อมหัวตาราง (สร้างถ้ายังไม่มี / เติมหัวตารางถ้าชีตว่าง)
 function qaSheet_(ss, name) {
   const sheet = ss.getSheetByName(name) || ss.insertSheet(name);
@@ -203,7 +213,9 @@ function handleGetQaDesign(data, ss, session) {
     level: c.level, code: c.code, text: String(c.ind[3]), owner: String(c.ind[4]), type: c.type, target: qaTarget_(c.type, c.ind[3]),
     design: design, designStatus: row ? String(row[4]) : '', editor: row ? String(row[5]) : '',
     savedAt: row ? String(row[6]) : '', submittedAt: row ? String(row[7]) : '',
-    canEdit: c.canEdit, yearStatus: c.yearStatus } };
+    canEdit: c.canEdit, yearStatus: c.yearStatus,
+    // ตราโรงเรียน (data URL) สำหรับส่งออก PDF — ส่งเฉพาะเมื่อขอ
+    logo: data.withLogo ? apSchoolLogo_(ss) : undefined } };
 }
 
 // ช่องที่ต้องมีก่อนส่ง
@@ -263,6 +275,13 @@ function handleSaveQaDesign(data, ss, session) {
     items: (Array.isArray(src.items) ? src.items : []).slice(0, QA_QUALITY_ITEMS)
       .map(x => ({ action: clean(x && x.action), evidence: clean(x && x.evidence) }))
   };
+  // ผู้ถูกประเมินและกลุ่มเป้าหมายมาจากเลขมาตรฐาน (มาตรฐานที่ 2 ใช้ข้อความที่พิมพ์)
+  const auto = qaTargetGroup_(c.level, c.code, c.type === 'percent' ? d.grades : []);
+  if (auto) {
+    d.target = auto;
+    d.subject = String(c.code).split('.')[0] === '3' ? 'teacher' : 'student';
+    if (d.subject === 'teacher') d.grades = [];
+  }
   if (data.submit) {
     const miss = qaDesignMissing_(d, c.type);
     if (miss.length) return { status: 'error', message: 'กรอกให้ครบก่อนส่ง: ' + miss.join(', ') };
