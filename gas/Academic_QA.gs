@@ -125,7 +125,7 @@ function handleSaveQaIndicators(data, ss, session) {
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
     if (QA_LEVELS.indexOf(String(r.level)) === -1) return { status: 'error', message: `แถวที่ ${i + 1}: ระดับต้องเป็น ขั้นพื้นฐาน หรือ ปฐมวัย` };
-    if (!/^\d+(\.\d+)+$/.test(String(r.code || '').trim())) return { status: 'error', message: `แถวที่ ${i + 1}: รหัสตัวชี้วัดไม่ถูกต้อง` };
+    if (!/^\d+(\.\d+)+$/.test(String(r.code || '').trim())) return { status: 'error', message: `แถวที่ ${i + 1}: รหัสมาตรฐานการศึกษาของสถานศึกษาไม่ถูกต้อง` };
   }
   const sheet = qaSheet_(ss, 'QA_Indicators');
   const all = sheet.getDataRange().getValues();
@@ -157,9 +157,9 @@ function handleSaveQaIndicators(data, ss, session) {
 function qaDesignCtx_(ss, session, data) {
   const year = parseInt(data.year, 10), level = String(data.level || ''), code = String(data.code || '').trim();
   const ind = qaRows_(ss, 'QA_Indicators').find(r => qaSame_(r[0], year) && qaSame_(r[1], level) && qaSame_(r[2], code));
-  if (!ind) return { error: 'ไม่พบตัวชี้วัดนี้' };
+  if (!ind) return { error: 'ไม่พบมาตรฐานการศึกษาของสถานศึกษานี้' };
   const isOwner = qaSame_(ind[4], session.name);
-  if (!isOwner && !hasRole_(session, 'qa')) return { error: 'ดูได้เฉพาะตัวชี้วัดที่คุณรับผิดชอบ' };
+  if (!isOwner && !hasRole_(session, 'qa')) return { error: 'ดูได้เฉพาะมาตรฐานการศึกษาของสถานศึกษาที่คุณรับผิดชอบ' };
   const st = qaYearStatus_(ss, year);
   const canEdit = st === QA_STATUS.OPEN && String(ind[5]) !== 'ซ่อน' && (isOwner || hasRole_(session, 'admin'));
   return { year: year, level: level, code: code, ind: ind, isOwner: isOwner, canEdit: canEdit, yearStatus: st };
@@ -194,7 +194,7 @@ function qaDesignMissing_(d) {
 function handleSaveQaDesign(data, ss, session) {
   const c = qaDesignCtx_(ss, session, data);
   if (c.error) return { status: 'error', message: c.error };
-  if (!c.canEdit) return { status: 'error', message: c.yearStatus !== QA_STATUS.OPEN ? 'ปีการศึกษานี้ยังไม่เปิดรับหรือปิดแล้ว' : 'แก้ไขได้เฉพาะผู้รับผิดชอบตัวชี้วัด' };
+  if (!c.canEdit) return { status: 'error', message: c.yearStatus !== QA_STATUS.OPEN ? 'ปีการศึกษานี้ยังไม่เปิดรับหรือปิดแล้ว' : 'แก้ไขได้เฉพาะผู้รับผิดชอบมาตรฐานการศึกษาของสถานศึกษา' };
   const src = data.design || {};
   const clean = v => String(v || '').trim().slice(0, 2000);
   const d = {
@@ -221,14 +221,14 @@ function handleSaveQaDesign(data, ss, session) {
   const row = [c.year, c.level, c.code, JSON.stringify(d), status, session.name, now, submittedAt];
   if (found) sheet.getRange(found.row, 1, 1, row.length).setValues([row]);
   else sheet.appendRow(row);
-  return { status: 'success', message: data.submit ? 'ส่งแบบออกแบบแล้ว' : 'บันทึกร่างแล้ว', designStatus: status, savedAt: now };
+  return { status: 'success', message: data.submit ? 'ส่งรายการการออกแบบเครื่องมือแล้ว' : 'บันทึกร่างแล้ว', designStatus: status, savedAt: now };
 }
 
 // แนบไฟล์เครื่องมือ (PDF / Word / Excel / ภาพ ≤ 15 MB) เก็บใน WeM_QA
 function handleUploadQaFile(data, ss, session) {
   const c = qaDesignCtx_(ss, session, data);
   if (c.error) return { status: 'error', message: c.error };
-  if (!c.canEdit) return { status: 'error', message: 'แก้ไขแบบออกแบบนี้ไม่ได้' };
+  if (!c.canEdit) return { status: 'error', message: 'แก้ไขรายการการออกแบบเครื่องมือนี้ไม่ได้' };
   if (!data.base64) return { status: 'error', message: 'ไม่มีไฟล์' };
   if (base64Data_(data.base64).length > 15 * 1024 * 1024 * 4 / 3 + 4) return { status: 'error', message: 'ไฟล์ใหญ่เกิน 15 MB' };
   const ext = String(data.filename || '').split('.').pop().toLowerCase();
