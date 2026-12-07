@@ -236,6 +236,7 @@
                             <label class="flex items-center gap-2"><input type="checkbox" class="edit-role accent-navy-800" value="plc"> กำกับติดตาม PLC</label>
                             <label class="flex items-center gap-2"><input type="checkbox" class="edit-role accent-navy-800" value="testbank"> กลั่นกรองข้อสอบ</label>
                             <label class="flex items-center gap-2"><input type="checkbox" class="edit-role accent-navy-800" value="budget"> งบประมาณ</label>
+                            <label class="flex items-center gap-2"><input type="checkbox" class="edit-role accent-navy-800" value="qa"> ประกันคุณภาพ</label>
                         </div>
                         <p class="text-xs text-gray-400 mt-1">ไม่เลือก = ครูผู้ใช้งานทั่วไป</p>
                     </div>
@@ -684,7 +685,7 @@
         function closeEditUserModal() { document.getElementById('editUserModal').classList.add('hidden'); }
 
         // ---------- ส่วนเสริมการจัดการผู้ใช้ ----------
-        const ROLE_LABELS = { admin: 'ผู้ดูแลระบบ', salary: 'จัดการเงินเดือน', plc: 'กำกับติดตาม PLC', testbank: 'กลั่นกรองข้อสอบ', budget: 'งบประมาณ' };
+        const ROLE_LABELS = { admin: 'ผู้ดูแลระบบ', salary: 'จัดการเงินเดือน', plc: 'กำกับติดตาม PLC', testbank: 'กลั่นกรองข้อสอบ', budget: 'งบประมาณ', qa: 'ประกันคุณภาพ' };
         const parseRoleList = (value) => String(value || '').split(',').map(r => r.trim()).filter(r => ROLE_LABELS[r]);
 
         function roleBadges(value) {

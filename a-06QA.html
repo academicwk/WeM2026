@@ -94,13 +94,9 @@
                             </div>
                         </button>
 
-                        <div id="iqa1-container" class="hidden transform origin-top transition-all duration-300 ease-in-out pl-6 md:pl-16 mt-3">
-                            <div class="bg-blue-50/40 p-6 rounded-2xl border border-blue-100">
-                                <div class="text-center py-10">
-                                    <i class="fa-solid fa-person-digging text-4xl text-blue-300 mb-3"></i>
-                                    <p class="text-blue-800 font-bold">กำลังพัฒนาระบบ iQA1...</p>
-                                    <p class="text-sm text-gray-500 mt-1">ส่วนสำหรับอัปโหลดหรือสร้างแบบจัดเก็บข้อมูลจะแสดงที่นี่</p>
-                                </div>
+                        <div id="iqa1-container" class="hidden transform origin-top transition-all duration-300 ease-in-out pl-0 md:pl-16 mt-3">
+                            <div id="iqa1-root" class="bg-white p-4 sm:p-6 rounded-2xl border border-blue-200 shadow-sm">
+                                <div class="text-center py-10"><span class="wem-dots" role="status" aria-label="กำลังโหลด"><span></span><span></span><span></span></span></div>
                             </div>
                         </div>
                     </div>
@@ -519,6 +515,387 @@
                 Swal.fire('ข้อผิดพลาด', 'ไม่สามารถเชื่อมต่อกับระบบได้', 'error');
             });
         }
+
+        // ==================== iQA1 การออกแบบการจัดเก็บรวบรวมข้อมูล ====================
+        // ผู้จัดการ (บทบาท qa / admin): ตั้งปี, วางตัวชี้วัด+ผู้รับผิดชอบจาก Excel, ดูภาพรวมทุกตัวชี้วัด
+        // ครู: เห็นการ์ดตัวชี้วัดที่ตนรับผิดชอบ → กรอกแบบออกแบบ (บันทึกร่าง / ส่ง)
+        const QA1 = { years: [], year: null, yearStatus: '', canManage: false, list: [], users: null,
+            standards: {}, level: 'ขั้นพื้นฐาน', filter: null, search: '', loaded: false };
+        const QA1_METHODS = ['ทดสอบ', 'ประเมินชิ้นงาน/ผลงาน', 'สังเกต/นิเทศ', 'สัมภาษณ์', 'สอบถาม/แบบสอบถาม', 'ตรวจเอกสาร/บันทึก', 'ข้อมูลจากระบบ/สถิติ', 'อื่น ๆ'];
+        const QA1_PERIODS = ['ภาคเรียนที่ 1', 'ภาคเรียนที่ 2', 'ภาคเรียนที่ 1 และ 2', 'ตลอดปีการศึกษา'];
+        const QA1_STD_COLORS = { 1: '#7c3aed', 2: '#0d9488', 3: '#d97706' };   // แถบซ้ายการ์ดตามมาตรฐาน
+        const QA1_STATUS_CLASS = { 'ส่งแล้ว': 'bg-green-100 text-green-800', 'ร่าง': 'bg-amber-100 text-amber-800', '': 'bg-slate-100 text-slate-600' };
+        const qa1Esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const qa1StatusText = d => d || 'ยังไม่เริ่ม';
+        const qa1Pill = d => `<span class="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${QA1_STATUS_CLASS[d] || QA1_STATUS_CLASS['']}">${qa1StatusText(d)}</span>`;
+        const qa1Std = code => parseInt(String(code).split('.')[0], 10) || 0;
+        // ชื่อย่อ: "นางสาวศศิธร พรหมประเสริฐ" → "ศศิธร พ."
+        const qa1Short = name => {
+            const p = String(name || '').replace(/^(นางสาว|นาง|นาย)/, '').trim().split(/\s+/);
+            return p[0] ? p[0] + (p[1] ? ' ' + p[1].charAt(0) + '.' : '') : '-';
+        };
+        // ข้อความตัวชี้วัดไม่เอารหัสซ้ำด้านหน้า
+        const qa1Text = i => String(i.text || '').replace(new RegExp('^' + String(i.code).replace(/\./g, '\\.') + '\\s*'), '');
+        const qa1Root = () => document.getElementById('iqa1-root');
+        const qa1Loading = () => { qa1Root().innerHTML = `<div class="text-center py-10">${WEM_DOTS}</div>`; };
+        const qa1Error = msg => { qa1Root().innerHTML = `<div class="text-center py-10 text-red-600 text-sm">${qa1Esc(msg)}</div>`; };
+
+        async function qa1Init() {
+            qa1Loading();
+            try {
+                const res = await wemApi({ action: 'getQaYears' });
+                if (res.status !== 'success') return qa1Error(res.message);
+                QA1.years = res.data; QA1.canManage = res.canManage; QA1.standards = res.standards || {};
+                QA1.loaded = true;
+                if (!QA1.years.length) return qa1RenderNoYear();
+                if (!QA1.year || !QA1.years.some(y => y.year === QA1.year)) {
+                    QA1.year = (QA1.years.find(y => y.status === 'เปิด') || QA1.years[0]).year;
+                }
+                await qa1LoadYear();
+            } catch (e) { qa1Error('ไม่สามารถเชื่อมต่อกับระบบได้'); }
+        }
+
+        function qa1RenderNoYear() {
+            qa1Root().innerHTML = `<div class="text-center py-10">
+                <i class="fa-solid fa-calendar-plus text-4xl text-blue-300 mb-3"></i>
+                <p class="text-navy-900 font-bold">ยังไม่มีปีการศึกษาของงานประกันคุณภาพ</p>
+                ${QA1.canManage ? `<div class="mt-4">${wemButton({ label: 'สร้างปีการศึกษา', icon: 'fa-solid fa-plus', kind: 'primary', onclick: 'qa1YearForm()' })}</div>`
+                    : '<p class="text-sm text-gray-500 mt-1">รอหัวหน้างานประกันคุณภาพเปิดปีการศึกษา</p>'}</div>`;
+        }
+
+        async function qa1LoadYear() {
+            qa1Loading();
+            const res = await wemApi({ action: 'getQaIndicators', year: QA1.year });
+            if (res.status !== 'success') return qa1Error(res.message);
+            QA1.list = res.data; QA1.yearStatus = res.yearStatus; QA1.canEditIndicators = res.canEditIndicators;
+            qa1Render();
+        }
+
+        function qa1Render() {
+            const st = QA1.yearStatus;
+            const stClass = st === 'เปิด' ? 'bg-green-100 text-green-800' : st === 'ปิด' ? 'bg-slate-200 text-slate-700' : 'bg-amber-100 text-amber-800';
+            const stText = st === 'เปิด' ? 'เปิดรับแบบออกแบบ' : st === 'ปิด' ? 'ปิดแล้ว (ดูอย่างเดียว)' : 'เตรียมการ';
+            const mine = QA1.list.filter(i => !i.hidden && i.owner.trim() === String(currentUser.name).trim());
+            let html = `<div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <div class="flex items-center gap-2">
+                    <select id="qa1-year" onchange="QA1.year = Number(this.value); qa1LoadYear()" class="border border-slate-300 rounded-lg px-3 py-2 text-sm font-semibold text-navy-900 bg-white">
+                        ${QA1.years.map(y => `<option value="${y.year}" ${y.year === QA1.year ? 'selected' : ''}>ปีการศึกษา ${y.year}</option>`).join('')}
+                    </select>
+                    <span class="rounded-full px-3 py-1 text-xs font-semibold ${stClass}">${stText}</span>
+                </div>
+                ${QA1.canManage ? `<div class="flex flex-wrap gap-2">
+                    ${QA1.canEditIndicators ? wemButton({ label: 'วางจาก Excel', icon: 'fa-solid fa-file-import', onclick: 'qa1PasteForm()' }) : ''}
+                    ${wemButton({ label: 'ตั้งค่าปี', icon: 'fa-solid fa-gear', onclick: 'qa1YearForm()' })}
+                </div>` : ''}
+            </div>`;
+            if (st === 'เตรียมการ' && !QA1.canManage) {
+                html += `<div class="bg-amber-50 border border-amber-200 text-amber-800 rounded-xl p-3 text-sm mb-4"><i class="fa-solid fa-hourglass-half mr-1"></i> ปีนี้อยู่ระหว่างเตรียมการ จะกรอกแบบออกแบบได้เมื่อหัวหน้างานประกันคุณภาพเปิดรับ</div>`;
+            }
+            // การ์ดของฉัน (ครู และ qa ที่รับผิดชอบตัวชี้วัดเองด้วย)
+            if (mine.length || !QA1.canManage) {
+                html += `<h4 class="font-bold text-navy-900 mb-2">ตัวชี้วัดที่คุณรับผิดชอบ (${mine.length})</h4>`;
+                html += mine.length ? `<div class="space-y-2 mb-6">${mine.map(qa1Card).join('')}</div>`
+                    : `<p class="text-sm text-gray-500 mb-4">ปีการศึกษานี้ยังไม่มีตัวชี้วัดที่คุณรับผิดชอบ</p>`;
+            }
+            if (QA1.canManage) html += qa1Overview();
+            qa1Root().innerHTML = html;
+        }
+
+        function qa1Card(i) {
+            const std = qa1Std(i.code);
+            const canEdit = QA1.yearStatus === 'เปิด';
+            const btn = !canEdit ? { label: 'ดู', icon: 'fa-solid fa-eye' }
+                : i.design ? { label: 'แก้ไข', icon: 'fa-solid fa-pen' } : { label: 'ออกแบบ', icon: 'fa-solid fa-pen-ruler', kind: 'primary' };
+            btn.onclick = `qa1OpenDesign('${i.level}','${i.code}')`;
+            return `<div class="bg-white border border-slate-200 p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3" style="border-left:4px solid ${QA1_STD_COLORS[std] || '#64748b'}">
+                <div class="flex-1 min-w-0">
+                    <p class="font-bold text-navy-900 text-[15px] leading-snug">${qa1Esc(i.code)} ${qa1Esc(qa1Text(i))}</p>
+                    <p class="text-xs text-slate-500 mt-0.5">${qa1Esc(i.level)} · มาตรฐานที่ ${std}${i.savedAt ? ' · บันทึกล่าสุด ' + qa1Esc(i.savedAt) : ''}</p>
+                </div>
+                <div class="flex items-center gap-2 sm:shrink-0">${qa1Pill(i.design)}${wemButton(btn)}</div>
+            </div>`;
+        }
+
+        // ---------- ภาพรวม (qa) ----------
+        function qa1Overview() {
+            const active = QA1.list.filter(i => !i.hidden);
+            const count = (arr, d) => arr.filter(i => d === null || (i.design || '') === d).length;
+            const tiles = [['ตัวชี้วัดทั้งหมด', null, 'fa-list-ol'], ['ยังไม่เริ่ม', '', 'fa-circle'], ['ร่าง', 'ร่าง', 'fa-pen'], ['ส่งแล้ว', 'ส่งแล้ว', 'fa-check']];
+            let html = `<div class="border-t border-slate-200 pt-4"><h4 class="font-bold text-navy-900 mb-3"><i class="fa-solid fa-table-list mr-1 text-blue-600"></i> ภาพรวมทุกตัวชี้วัด</h4>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4">${tiles.map(([label, d, icon]) => {
+                    const sel = (d === null && QA1.filter === null) || (d !== null && QA1.filter === d);
+                    return `<button type="button" onclick="QA1.filter = ${d === null ? 'null' : `'${d}'`}; qa1Render()" class="text-left rounded-xl p-3 border ${sel ? 'border-blue-500 bg-blue-50' : 'border-slate-200 bg-slate-50 hover:border-slate-300'}">
+                        <p class="text-xs text-slate-500"><i class="fa-solid ${icon} mr-1"></i>${label}</p>
+                        <p class="text-2xl font-bold text-navy-900">${count(active.filter(i => i.level === QA1.level), d)}</p></button>`;
+                }).join('')}</div>
+                <div class="flex flex-wrap items-center gap-2 mb-3">
+                    ${['ขั้นพื้นฐาน', 'ปฐมวัย'].map(lv => `<button type="button" onclick="QA1.level='${lv}'; qa1Render()" class="rounded-full px-3 py-1 text-sm font-semibold ${QA1.level === lv ? 'bg-navy-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">${lv} ${active.filter(i => i.level === lv).length}</button>`).join('')}
+                    <input id="qa1-search" value="${qa1Esc(QA1.search)}" oninput="QA1.search = this.value; qa1RenderRows()" placeholder="ค้นหาตัวชี้วัดหรือชื่อครู" class="flex-1 min-w-[180px] border border-slate-300 rounded-lg px-3 py-1.5 text-sm">
+                </div>
+                <div id="qa1-rows"></div></div>`;
+            setTimeout(qa1RenderRows, 0);
+            return html;
+        }
+
+        function qa1RenderRows() {
+            const box = document.getElementById('qa1-rows');
+            if (!box) return;
+            const q = QA1.search.trim();
+            const rows = QA1.list.filter(i => i.level === QA1.level)
+                .filter(i => QA1.filter == null || (!i.hidden && (i.design || '') === QA1.filter))
+                .filter(i => !q || (i.code + ' ' + i.text + ' ' + i.owner).indexOf(q) !== -1);
+            if (!QA1.list.some(i => i.level === QA1.level)) {
+                box.innerHTML = `<p class="text-sm text-gray-500 py-6 text-center">ยังไม่มีตัวชี้วัดระดับ${QA1.level} ${QA1.canEditIndicators ? '— กด "วางจาก Excel" เพื่อเพิ่ม' : ''}</p>`;
+                return;
+            }
+            let html = '', lastStd = null;
+            rows.forEach(i => {
+                const std = qa1Std(i.code);
+                if (std !== lastStd) {
+                    lastStd = std;
+                    html += `<p class="text-sm font-bold mt-4 mb-1 px-2 py-1.5 rounded-lg" style="background:${QA1_STD_COLORS[std] || '#64748b'}1a;color:${QA1_STD_COLORS[std] || '#334155'}">มาตรฐานที่ ${std} ${qa1Esc((QA1.standards[QA1.level] || {})[std] || '')}</p>`;
+                }
+                html += `<div class="flex items-center gap-2 sm:gap-3 py-2 px-2 border-b border-slate-100 text-sm hover:bg-slate-50 ${i.hidden ? 'opacity-50' : ''}">
+                    <button type="button" onclick="qa1OpenDesign('${i.level}','${i.code}')" class="flex-1 min-w-0 flex items-start gap-2 text-left">
+                        <b class="w-12 shrink-0 text-navy-900">${qa1Esc(i.code)}</b>
+                        <span class="flex-1 min-w-0 text-slate-700 leading-snug">${qa1Esc(qa1Text(i))}${i.hidden ? ' <span class="text-xs text-slate-500">(ซ่อน)</span>' : ''}</span>
+                    </button>
+                    <span class="hidden sm:block w-28 shrink-0 text-slate-500 truncate" title="${qa1Esc(i.owner)}">${qa1Esc(qa1Short(i.owner))}</span>
+                    ${i.hidden ? '' : qa1Pill(i.design)}
+                    ${QA1.canEditIndicators ? `<button type="button" onclick="qa1EditIndicator('${i.level}','${i.code}')" class="shrink-0 w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-200" title="แก้ไขตัวชี้วัด/ผู้รับผิดชอบ" aria-label="แก้ไขตัวชี้วัด"><i class="fa-solid fa-user-pen"></i></button>` : ''}
+                </div>`;
+            });
+            box.innerHTML = html || '<p class="text-sm text-gray-500 py-6 text-center">ไม่พบรายการตามเงื่อนไข</p>';
+        }
+
+        // ---------- ตั้งค่าปี (qa) ----------
+        async function qa1YearForm() {
+            const cur = QA1.years.find(y => y.year === QA1.year);
+            const thisYear = new Date().getFullYear() + 543 - (new Date().getMonth() < 4 ? 1 : 0);
+            const { value } = await Swal.fire({
+                title: 'ตั้งค่าปีการศึกษา',
+                html: `<div class="text-left text-sm space-y-3">
+                    <label class="block font-bold text-navy-900">ปีการศึกษา
+                        <input id="qa1-y" type="number" value="${cur ? cur.year : thisYear}" class="w-full border rounded-lg px-3 py-2 mt-1 font-normal"></label>
+                    <label class="block font-bold text-navy-900">สถานะ
+                        <select id="qa1-s" class="w-full border rounded-lg px-3 py-2 mt-1 font-normal">
+                            ${['เตรียมการ', 'เปิด', 'ปิด'].map(s => `<option ${cur && cur.status === s ? 'selected' : ''}>${s}</option>`).join('')}
+                        </select></label>
+                    <p class="text-xs text-gray-500">เตรียมการ = ใส่ตัวชี้วัดและผู้รับผิดชอบ ครูยังกรอกไม่ได้ · เปิด = ครูกรอกแบบออกแบบได้ · ปิด = ดูอย่างเดียว (เปิดใหม่ได้เฉพาะผู้ดูแลระบบ)<br>พิมพ์ปีใหม่ = สร้างปีการศึกษาใหม่</p>
+                </div>`,
+                showCancelButton: true, confirmButtonText: 'บันทึก', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#0f172a',
+                preConfirm: () => ({ year: Number(document.getElementById('qa1-y').value), status: document.getElementById('qa1-s').value })
+            });
+            if (!value) return;
+            showLoading('กำลังบันทึก...');
+            const res = await wemApi(Object.assign({ action: 'saveQaYear' }, value));
+            if (res.status !== 'success') return Swal.fire('บันทึกไม่สำเร็จ', res.message, 'error');
+            Swal.close();
+            QA1.year = value.year;
+            qa1Init();
+        }
+
+        // ---------- รายชื่อครู และการจับคู่ชื่อ ----------
+        async function qa1Users() {
+            if (QA1.users) return QA1.users;
+            const res = await wemApi({ action: 'getAllUsers' });
+            QA1.users = res.status === 'success' ? res.users.map(u => String(u.Name || '').trim()).filter(Boolean) : [];
+            return QA1.users;
+        }
+        // จับคู่ชื่อที่พิมพ์ (ชื่อเต็ม / ชื่อต้น / ชื่อต้น + อักษรนามสกุล เช่น "นฤมล ม.") กับรายชื่อในระบบ
+        function qa1MatchUser(input, users) {
+            const strip = n => String(n).replace(/^(นางสาว|นาง|นาย)/, '').trim();
+            const t = strip(input).replace(/\s+/g, ' ');
+            if (!t) return { error: 'ไม่มีชื่อ' };
+            const exact = users.filter(u => strip(u).replace(/\s+/g, ' ') === t);
+            if (exact.length === 1) return { name: exact[0] };
+            const [first, rest] = [t.split(' ')[0], t.split(' ').slice(1).join(' ').replace(/\.$/, '')];
+            const c = users.filter(u => { const p = strip(u).split(/\s+/); return p[0] === first && (!rest || (p[1] || '').indexOf(rest) === 0); });
+            if (c.length === 1) return { name: c[0] };
+            return { error: c.length ? 'ชื่อซ้ำ ' + c.length + ' คน ระบุนามสกุล' : 'ไม่พบชื่อในระบบ' };
+        }
+
+        // ---------- วางตัวชี้วัดจาก Excel (qa) ----------
+        // คอลัมน์: ระดับ | ตัวชี้วัด (ขึ้นต้นด้วยรหัส เช่น "1.1.1 ผู้เรียน…") | ผู้รับผิดชอบ
+        async function qa1PasteForm(prev) {
+            const { value: text } = await Swal.fire({
+                title: 'วางตัวชี้วัดจาก Excel', width: 760,
+                html: `<div class="text-left text-sm">
+                    <p class="mb-2 text-gray-600">คัดลอกจาก Excel 3 คอลัมน์ เรียงตามนี้ แล้ววางในช่องด้านล่าง (ปีการศึกษา ${QA1.year})</p>
+                    <div class="grid grid-cols-3 text-xs font-bold text-navy-900 bg-slate-100 rounded-t-lg"><span class="p-2">ระดับ</span><span class="p-2">ตัวชี้วัด (ขึ้นต้นด้วยรหัส)</span><span class="p-2">ผู้รับผิดชอบ</span></div>
+                    <div class="grid grid-cols-3 text-xs text-slate-600 border border-t-0 rounded-b-lg mb-3"><span class="p-2">ขั้นพื้นฐาน</span><span class="p-2">1.1.1 ผู้เรียนร้อยละ 82 …</span><span class="p-2">ศศิธร หรือ ชื่อเต็ม</span></div>
+                    <textarea id="qa1-paste" rows="10" class="w-full border rounded-lg p-2 font-mono text-xs" placeholder="วางข้อมูลที่นี่">${qa1Esc(prev || '')}</textarea>
+                    <p class="text-xs text-gray-500 mt-1">รหัสที่มีอยู่แล้วในปีนี้จะถูกแก้ข้อความ/ผู้รับผิดชอบตามที่วาง รายการเดิมที่ไม่ได้วางยังอยู่ครบ</p></div>`,
+                showCancelButton: true, confirmButtonText: 'ตรวจข้อมูล', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#0f172a',
+                preConfirm: () => document.getElementById('qa1-paste').value
+            });
+            if (!text || !text.trim()) return;
+            showLoading('กำลังตรวจข้อมูล...');
+            const users = await qa1Users();
+            const rows = text.split(/\r?\n/).map(l => l.split('\t').map(c => c.trim())).filter(c => c.some(Boolean)).map((c, n) => {
+                const cells = c.filter((v, k) => v || k === 0);
+                const level = (cells[0] || '').replace(/\s/g, '');
+                const ind = cells.length >= 4 ? (cells[1] + ' ' + cells[2]).trim() : (cells[1] || '');
+                const ownerIn = cells.length >= 4 ? cells[3] : (cells[2] || '');
+                const code = (ind.match(/^\d+(\.\d+)+/) || [''])[0];
+                const m = qa1MatchUser(ownerIn, users);
+                const errs = [];
+                if (['ขั้นพื้นฐาน', 'ปฐมวัย'].indexOf(level) === -1) errs.push('ระดับต้องเป็น ขั้นพื้นฐาน/ปฐมวัย');
+                if (!code) errs.push('ตัวชี้วัดต้องขึ้นต้นด้วยรหัส');
+                if (m.error) errs.push('ผู้รับผิดชอบ: ' + m.error);
+                return { n: n + 1, level, code, text: ind, ownerIn, owner: m.name || '', errs };
+            });
+            const seen = {};
+            rows.forEach(r => { const k = r.level + '|' + r.code; if (r.code && seen[k]) r.errs.push('รหัสซ้ำกับแถวที่ ' + seen[k]); seen[k] = seen[k] || r.n; });
+            const bad = rows.filter(r => r.errs.length);
+            const exists = new Set(QA1.list.map(i => i.level + '|' + i.code));
+            const table = `<div class="text-left text-xs max-h-[50vh] overflow-y-auto border rounded-lg">
+                <table class="w-full"><thead class="bg-slate-100 sticky top-0"><tr><th class="p-1.5">#</th><th class="p-1.5">ระดับ</th><th class="p-1.5">รหัส</th><th class="p-1.5 text-left">ผู้รับผิดชอบ</th><th class="p-1.5 text-left">ผล</th></tr></thead><tbody>
+                ${bad.concat(rows.filter(r => !r.errs.length)).map(r => `<tr class="border-t ${r.errs.length ? 'bg-red-50' : ''}"><td class="p-1.5 text-center">${r.n}</td><td class="p-1.5">${qa1Esc(r.level)}</td><td class="p-1.5">${qa1Esc(r.code)}</td>
+                    <td class="p-1.5">${qa1Esc(r.owner || r.ownerIn)}</td><td class="p-1.5 ${r.errs.length ? 'text-red-700' : 'text-green-700'}">${r.errs.length ? qa1Esc(r.errs.join(', ')) : (exists.has(r.level + '|' + r.code) ? 'แก้ไข' : 'เพิ่มใหม่')}</td></tr>`).join('')}
+                </tbody></table></div>`;
+            const res = await Swal.fire({
+                title: bad.length ? `พบปัญหา ${bad.length} แถว` : `พร้อมบันทึก ${rows.length} รายการ`, width: 760, html: table,
+                icon: bad.length ? 'warning' : undefined,
+                showCancelButton: true, showConfirmButton: !bad.length, confirmButtonText: 'บันทึก', confirmButtonColor: '#0f172a',
+                showDenyButton: true, denyButtonText: 'กลับไปแก้', denyButtonColor: '#64748b', cancelButtonText: 'ยกเลิก'
+            });
+            if (res.isDenied) return qa1PasteForm(text);
+            if (!res.isConfirmed) return;
+            showLoading('กำลังบันทึก...', `${rows.length} รายการ`);
+            const save = await wemApi({ action: 'saveQaIndicators', year: QA1.year,
+                rows: rows.map(r => ({ level: r.level, code: r.code, text: r.text, owner: r.owner })) });
+            if (save.status !== 'success') return Swal.fire('บันทึกไม่สำเร็จ', save.message, 'error');
+            alertSuccess(save.message, 2000);
+            qa1LoadYear();
+        }
+
+        // ---------- แก้ไขตัวชี้วัด / ผู้รับผิดชอบ / ซ่อน (qa) ----------
+        async function qa1EditIndicator(level, code) {
+            const i = QA1.list.find(x => x.level === level && x.code === code);
+            if (!i) return;
+            showLoading('กำลังโหลดรายชื่อ...');
+            const users = await qa1Users();
+            const { value } = await Swal.fire({
+                title: `ตัวชี้วัด ${code} (${level})`, width: 640,
+                html: `<div class="text-left text-sm space-y-3">
+                    <label class="block font-bold text-navy-900">ข้อความตัวชี้วัด
+                        <textarea id="qa1-it" rows="3" class="w-full border rounded-lg px-3 py-2 mt-1 font-normal">${qa1Esc(i.text)}</textarea></label>
+                    <label class="block font-bold text-navy-900">ผู้รับผิดชอบ
+                        <select id="qa1-io" class="w-full border rounded-lg px-3 py-2 mt-1 font-normal">
+                            ${(users.indexOf(i.owner) === -1 ? [i.owner] : []).concat(users).map(u => `<option ${u === i.owner ? 'selected' : ''}>${qa1Esc(u)}</option>`).join('')}
+                        </select></label>
+                    <label class="flex items-center gap-2"><input id="qa1-ih" type="checkbox" ${i.hidden ? 'checked' : ''}> ซ่อนตัวชี้วัดนี้ (ไม่ใช้ในปีนี้ ข้อมูลยังอยู่)</label>
+                    ${i.design ? '<p class="text-xs text-amber-700">ตัวชี้วัดนี้มีแบบออกแบบแล้ว ถ้าเปลี่ยนผู้รับผิดชอบ ผู้รับผิดชอบคนใหม่จะเห็นและแก้แบบเดิมต่อได้</p>' : ''}
+                </div>`,
+                showCancelButton: true, confirmButtonText: 'บันทึก', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#0f172a',
+                preConfirm: () => ({ text: document.getElementById('qa1-it').value, owner: document.getElementById('qa1-io').value, hidden: document.getElementById('qa1-ih').checked })
+            });
+            if (!value) return;
+            showLoading('กำลังบันทึก...');
+            const res = await wemApi({ action: 'saveQaIndicators', year: QA1.year, rows: [Object.assign({ level, code }, value)] });
+            if (res.status !== 'success') return Swal.fire('บันทึกไม่สำเร็จ', res.message, 'error');
+            alertSuccess('บันทึกแล้ว');
+            qa1LoadYear();
+        }
+
+        // ---------- ฟอร์มออกแบบการเก็บข้อมูล ----------
+        let qa1Tools = [];
+        function qa1ToolRows(canEdit) {
+            const box = document.getElementById('qa1-tools');
+            box.innerHTML = qa1Tools.map((t, k) => `<div class="flex flex-wrap sm:flex-nowrap items-center gap-2 mb-2">
+                <input ${canEdit ? '' : 'disabled'} value="${qa1Esc(t.name)}" oninput="qa1Tools[${k}].name = this.value" placeholder="ชื่อเครื่องมือ เช่น แบบทดสอบการอ่าน" class="flex-1 min-w-0 border rounded-lg px-3 py-2">
+                <span id="qa1-tool-st-${k}" class="shrink-0 text-xs">${t.url ? `<a href="${qa1Esc(t.url)}" target="_blank" class="text-blue-700 underline"><i class="fa-solid fa-paperclip"></i> เปิดไฟล์</a>` : ''}</span>
+                ${canEdit ? `<label class="shrink-0 cursor-pointer px-3 py-2 rounded-lg border border-slate-300 text-[13px] font-semibold hover:bg-slate-50" title="แนบไฟล์ PDF/Word/Excel/ภาพ ≤ 15 MB"><i class="fa-solid fa-upload"></i> แนบ<input type="file" class="hidden" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png" onchange="qa1Upload(${k}, this)"></label>
+                <button type="button" onclick="qa1ToolLink(${k})" class="shrink-0 px-3 py-2 rounded-lg border border-slate-300 text-[13px] font-semibold hover:bg-slate-50" title="ใส่ลิงก์ เช่น Google Forms"><i class="fa-solid fa-link"></i></button>
+                <button type="button" onclick="qa1Tools.splice(${k}, 1); qa1ToolRows(true)" class="shrink-0 w-9 h-9 rounded-lg text-red-500 hover:bg-red-50" aria-label="นำเครื่องมือออก"><i class="fa-solid fa-xmark"></i></button>` : ''}
+            </div>`).join('') || '<p class="text-xs text-gray-500 mb-2">ยังไม่มีเครื่องมือ</p>';
+        }
+        function qa1ToolLink(k) {
+            const url = prompt('ลิงก์เครื่องมือ (เช่น Google Forms / Google Drive)', qa1Tools[k].url || '');
+            if (url === null) return;
+            qa1Tools[k].url = url.trim(); qa1ToolRows(true);
+        }
+        let qa1Ctx = null;
+        function qa1Upload(k, input) {
+            const f = input.files[0];
+            if (!f) return;
+            const st = document.getElementById('qa1-tool-st-' + k);
+            if (f.size > 15 * 1024 * 1024) { st.innerHTML = '<span class="text-red-600">ไฟล์ใหญ่เกิน 15 MB</span>'; return; }
+            st.innerHTML = `<span class="wem-dots wem-dots-sm"><span></span><span></span><span></span></span>`;
+            const reader = new FileReader();
+            reader.onload = async () => {
+                try {
+                    const res = await wemApi(Object.assign({ action: 'uploadQaFile', base64: reader.result, filename: f.name }, qa1Ctx));
+                    if (res.status !== 'success') { st.innerHTML = `<span class="text-red-600">${qa1Esc(res.message)}</span>`; return; }
+                    qa1Tools[k].url = res.url;
+                    if (!qa1Tools[k].name) qa1Tools[k].name = f.name.replace(/\.[^.]+$/, '');
+                    qa1ToolRows(true);
+                } catch (e) { st.innerHTML = '<span class="text-red-600">อัปโหลดไม่สำเร็จ</span>'; }
+            };
+            reader.readAsDataURL(f);
+        }
+
+        async function qa1OpenDesign(level, code) {
+            showLoading('กำลังเปิดแบบออกแบบ...');
+            const res = await wemApi({ action: 'getQaDesign', year: QA1.year, level, code });
+            if (res.status !== 'success') return Swal.fire('เปิดไม่ได้', res.message, 'error');
+            const d = res.data, g = d.design || {}, can = d.canEdit, dis = can ? '' : 'disabled';
+            qa1Ctx = { year: QA1.year, level, code };
+            qa1Tools = (g.tools || []).map(t => Object.assign({}, t));
+            if (can && !qa1Tools.length) qa1Tools.push({ name: '', url: '' });
+            const lbl = (t, req) => `<span class="font-bold text-navy-900 text-sm sm:pt-2">${t}${req ? ' <span class="text-red-500">*</span>' : ''}</span>`;
+            const html = `<div class="text-left text-sm">
+                <div class="bg-slate-100 rounded-lg p-3 mb-3"><p class="font-bold text-navy-900"><i class="fa-solid fa-lock text-slate-400 mr-1"></i>${qa1Esc(d.code)} ${qa1Esc(qa1Text(d))}</p>
+                    <p class="text-xs text-slate-500 mt-1">${qa1Esc(d.level)} · มาตรฐานที่ ${qa1Std(d.code)} · ผู้รับผิดชอบ ${qa1Esc(d.owner)}</p></div>
+                <div class="grid grid-cols-1 sm:grid-cols-[150px_minmax(0,1fr)] gap-x-3 gap-y-3">
+                    ${lbl('กลุ่มเป้าหมาย', 1)}<input id="qa1-target" ${dis} value="${qa1Esc(g.target)}" placeholder="เช่น นักเรียน ป.1–ป.6 จำนวน 320 คน" class="border rounded-lg px-3 py-2">
+                    ${lbl('วิธีเก็บข้อมูล', 1)}<div><div class="flex flex-wrap gap-x-4 gap-y-1.5 sm:pt-2">${QA1_METHODS.map(m => `<label class="flex items-center gap-1.5"><input type="checkbox" class="qa1-m" value="${m}" ${dis} ${(g.methods || []).indexOf(m) !== -1 ? 'checked' : ''}>${m}</label>`).join('')}</div>
+                        <input id="qa1-mo" ${dis} value="${qa1Esc(g.methodOther)}" placeholder="อื่น ๆ ระบุ" class="border rounded-lg px-3 py-2 mt-2 w-full"></div>
+                    ${lbl('เครื่องมือ', 1)}<div><div id="qa1-tools"></div>${can ? `<button type="button" onclick="qa1Tools.push({name:'',url:''}); qa1ToolRows(true)" class="text-xs font-semibold text-blue-700 hover:underline"><i class="fa-solid fa-plus"></i> เพิ่มเครื่องมือ</button>` : ''}</div>
+                    ${lbl('เกณฑ์ตัดสิน', 1)}<input id="qa1-criteria" ${dis} value="${qa1Esc(g.criteria)}" placeholder="เช่น ระดับดีขึ้นไป = ได้คะแนนร้อยละ 70 ขึ้นไป" class="border rounded-lg px-3 py-2">
+                    ${lbl('ช่วงเวลาเก็บ', 1)}<div><input id="qa1-period" ${dis} list="qa1-periods" value="${qa1Esc(g.period)}" placeholder="เลือกหรือพิมพ์ เช่น ภาคเรียนที่ 2 (ก.พ. 2570)" class="border rounded-lg px-3 py-2 w-full"><datalist id="qa1-periods">${QA1_PERIODS.map(p => `<option value="${p}">`).join('')}</datalist></div>
+                    ${lbl('วิธีคำนวณ', 1)}<input id="qa1-formula" ${dis} value="${qa1Esc(g.formula)}" placeholder="เช่น จำนวนผู้เรียนที่ผ่านเกณฑ์ ÷ ผู้เรียนทั้งหมด × 100" class="border rounded-lg px-3 py-2">
+                    ${lbl('หลักฐานร่องรอย', 0)}<textarea id="qa1-evidence" ${dis} rows="2" placeholder="เช่น ผลการทดสอบ, บันทึกการนิเทศ, รายงานสรุป" class="border rounded-lg px-3 py-2">${qa1Esc(g.evidence)}</textarea>
+                </div>
+                <p class="text-xs text-slate-500 mt-3">${d.designStatus ? `สถานะ: <b>${qa1Esc(d.designStatus)}</b> · บันทึกล่าสุด ${qa1Esc(d.savedAt)} โดย ${qa1Esc(d.editor)}${d.submittedAt ? ' · ส่งครั้งล่าสุด ' + qa1Esc(d.submittedAt) : ''}` : 'ยังไม่เคยบันทึก'}
+                    ${can && d.designStatus === 'ส่งแล้ว' ? '<br><span class="text-amber-700">ถ้าแก้แล้วบันทึกร่าง สถานะจะกลับเป็น "ร่าง" จนกว่าจะส่งใหม่</span>' : ''}
+                    ${!can ? '<br>ดูอย่างเดียว' : ''}</p>
+            </div>`;
+            const collect = () => ({
+                target: document.getElementById('qa1-target').value,
+                methods: [...document.querySelectorAll('.qa1-m:checked')].map(x => x.value),
+                methodOther: document.getElementById('qa1-mo').value,
+                tools: qa1Tools, criteria: document.getElementById('qa1-criteria').value,
+                period: document.getElementById('qa1-period').value, formula: document.getElementById('qa1-formula').value,
+                evidence: document.getElementById('qa1-evidence').value
+            });
+            const save = async submit => {
+                const r = await wemApi(Object.assign({ action: 'saveQaDesign', design: collect(), submit }, qa1Ctx));
+                if (r.status !== 'success') { Swal.showValidationMessage(r.message); return false; }
+                return r;
+            };
+            const out = await Swal.fire({
+                title: 'แบบออกแบบการเก็บข้อมูล', width: 860, html,
+                didOpen: () => qa1ToolRows(can),
+                showConfirmButton: can, confirmButtonText: '<i class="fa-solid fa-paper-plane"></i> ส่งแบบออกแบบ', confirmButtonColor: '#0f172a',
+                showDenyButton: can, denyButtonText: 'บันทึกร่าง', denyButtonColor: '#64748b',
+                showCancelButton: true, cancelButtonText: can ? 'ยกเลิก' : 'ปิด',
+                allowOutsideClick: !can,
+                preConfirm: () => save(true), preDeny: () => save(false)
+            });
+            if (out.isConfirmed || out.isDenied) {
+                alertSuccess(out.value.message, 1500);
+                qa1LoadYear();
+            }
+        }
+
+        // โหลด iQA1 เมื่อเปิดกล่องครั้งแรก
+        const qa1PrevToggle = toggleSection;
+        toggleSection = function (containerId, iconId) {
+            qa1PrevToggle(containerId, iconId);
+            if (containerId === 'iqa1-container' && !document.getElementById(containerId).classList.contains('hidden') && !QA1.loaded) qa1Init();
+        };
     </script>
 </body>
 </html>

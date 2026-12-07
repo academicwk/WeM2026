@@ -99,7 +99,7 @@ function initUserProfile() {
 const WEM_PAGE_ROLES = {
   'a-02PLC.html': 'plc', 'a-07TestBank.html': 'testbank',
   'bud-01Project.html': 'budget', 'bud-03DevPlan.html': 'budget',
-  'p-04SalaryReview.html': 'salary'
+  'p-04SalaryReview.html': 'salary', 'a-06QA.html': 'qa'
 };
 function wemManagerBadge(user) {
   const clock = document.getElementById('current-date');

@@ -31,7 +31,7 @@ function setupPermissions() {
 // ==========================================
 // ตารางคำสั่ง
 //   auth  : public = ไม่ต้องเข้าสู่ระบบ, user = ผู้ใช้ที่เข้าสู่ระบบแล้วทุกคน
-//           admin / salary / plc / testbank / budget = ต้องมีสิทธิ์นั้น (admin ทำได้ทุกอย่าง)
+//           admin / salary / plc / testbank / budget / qa = ต้องมีสิทธิ์นั้น (admin ทำได้ทุกอย่าง)
 //   self  : ฟิลด์ที่ต้องเป็นของ "ผู้ใช้ที่เข้าสู่ระบบ" เสมอ ระบบจะใส่ค่าจาก token ทับค่าที่หน้าเว็บส่งมา
 //           เช่น { name: 'name' } = data.name ← ชื่อผู้ใช้, { username: 'username' } = data.username ← Username
 //   owner : แก้ไข/ลบรายการตาม id ได้เฉพาะเจ้าของ (ชื่ออยู่ในคอลัมน์ col ของชีต sheet) ยกเว้น admin
@@ -102,6 +102,13 @@ function buildRoutes_() { return {
   // QA
   savePreQA:            { auth: 'user',     fn: handleSavePreQA,    self: { username: 'username', name: 'name' } },
   getPreQAData:         { auth: 'user',     fn: handleGetPreQAData, self: { username: 'username' } },
+  getQaYears:           { auth: 'user',     fn: handleGetQaYears },
+  saveQaYear:           { auth: 'qa',       fn: handleSaveQaYear },
+  getQaIndicators:      { auth: 'user',     fn: handleGetQaIndicators },
+  saveQaIndicators:     { auth: 'qa',       fn: handleSaveQaIndicators },
+  getQaDesign:          { auth: 'user',     fn: handleGetQaDesign },
+  saveQaDesign:         { auth: 'user',     fn: handleSaveQaDesign },
+  uploadQaFile:         { auth: 'user',     fn: handleUploadQaFile },
 
   // คลังข้อสอบ
   getTestBank:          { auth: 'user',     fn: handleGetTestBank },
