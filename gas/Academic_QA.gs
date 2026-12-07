@@ -381,6 +381,7 @@ function handleSaveQaSection(data, ss, session) {
 // ทุกคนที่เข้าสู่ระบบดูได้ / เพิ่ม แก้ไข ซ่อน ได้เฉพาะ qa (ไม่มีลบ ใช้ "ซ่อน")
 // ชีต: QA_SAR  โฟลเดอร์: WeM_QA_SAR
 // ==========================================
+const QA_SAR_LEVELS = ['ขั้นพื้นฐาน', 'ปฐมวัย', 'รวม'];   // รวม = เล่มเดียวไม่แยกระดับ
 const QA_SAR_HEADERS = ['ID', 'ปีการศึกษา', 'ระดับ', 'ชื่อเล่ม', 'ไฟล์ PDF', 'สถานะ', 'ผู้บันทึก', 'วันที่บันทึก'];
 
 function handleGetQaSars(data, ss, session) {
@@ -390,14 +391,14 @@ function handleGetQaSars(data, ss, session) {
   const list = rows.map(r => ({ id: String(r[0]), year: Number(r[1]), level: String(r[2]), title: String(r[3]), url: String(r[4] || ''),
     hidden: String(r[5]) === 'ซ่อน', editor: String(r[6] || ''), savedAt: String(r[7] || '') }))
     .filter(x => manage || !x.hidden)
-    .sort((a, b) => b.year - a.year || QA_LEVELS.indexOf(b.level) - QA_LEVELS.indexOf(a.level));
+    .sort((a, b) => b.year - a.year || QA_SAR_LEVELS.indexOf(b.level) - QA_SAR_LEVELS.indexOf(a.level));
   return { status: 'success', data: list, canManage: manage };
 }
 
 function handleSaveQaSar(data, ss, session) {
   const year = parseInt(data.year, 10), level = String(data.level || ''), title = String(data.title || '').trim().slice(0, 300);
   if (!(year >= 2500 && year <= 2700)) return { status: 'error', message: 'ปีการศึกษาไม่ถูกต้อง' };
-  if (QA_LEVELS.indexOf(level) === -1) return { status: 'error', message: 'เลือกระดับการศึกษา' };
+  if (QA_SAR_LEVELS.indexOf(level) === -1) return { status: 'error', message: 'เลือกระดับการศึกษา' };
   if (!title) return { status: 'error', message: 'ใส่ชื่อเล่ม' };
   const sheet = qaSarSheet_(ss);
   let url = '';

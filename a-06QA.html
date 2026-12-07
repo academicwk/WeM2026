@@ -39,14 +39,28 @@
             <div class="max-w-5xl w-full mx-auto pb-10">
 
                 <!-- ส่วนที่ 1: รายงานผลการประเมินตนเองของสถานศึกษา (SAR) แบบเดียวกับแผนพัฒนาการศึกษา -->
+                <!-- ยุบ/ขยายได้ เริ่มต้นยุบ -->
                 <section class="mt-4 mb-8">
-                    <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
-                        <h3 class="text-lg font-bold text-navy-900 border-l-4 border-gold-500 pl-3"><i class="fa-solid fa-book-open text-green-600 mr-1"></i> รายงานผลการประเมินตนเองของสถานศึกษา (SAR)</h3>
-                        <button id="sar-add" onclick="sarForm()" class="hidden bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-xl text-sm font-bold shadow-sm"><i class="fa-solid fa-plus mr-1"></i>เพิ่มรายงาน SAR</button>
-                    </div>
-                    <div id="sar-filter" class="flex flex-wrap gap-2 mb-3"></div>
-                    <div id="sar-list" class="grid grid-cols-1 gap-3">
-                        <div class="text-center py-6"><span class="wem-dots" role="status" aria-label="กำลังโหลด"><span></span><span></span><span></span></span></div>
+                    <button type="button" onclick="sarToggleBox()" aria-expanded="false" id="sar-head" class="group bg-white rounded-2xl p-4 shadow-sm hover:shadow-md transition-all duration-300 border border-gray-200 hover:border-green-500 flex items-center justify-between w-full focus:outline-none">
+                        <div class="flex items-center gap-4 text-left min-w-0">
+                            <div class="w-14 h-14 bg-green-100 text-green-600 rounded-xl flex items-center justify-center text-2xl shrink-0 shadow-inner"><i class="fa-solid fa-book-open"></i></div>
+                            <div class="min-w-0">
+                                <h3 class="text-lg font-bold text-navy-900 group-hover:text-green-700 transition-colors">รายงานผลการประเมินตนเองของสถานศึกษา (SAR)</h3>
+                                <p id="sar-count" class="text-xs text-gray-500 font-medium mt-1">กำลังโหลด...</p>
+                            </div>
+                        </div>
+                        <div class="bg-slate-100 text-gray-600 font-bold py-2 px-4 rounded-xl group-hover:bg-green-600 group-hover:text-white transition-colors flex items-center justify-center gap-2 text-sm shrink-0 min-w-[100px]">
+                            <span id="sar-head-text">เปิด</span> <i id="sar-head-icon" class="fa-solid fa-chevron-down transition-transform duration-300"></i>
+                        </div>
+                    </button>
+                    <div id="sar-body" class="hidden pl-0 md:pl-16 mt-3">
+                        <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+                            <div id="sar-filter" class="flex flex-wrap gap-2"></div>
+                            <button id="sar-add" onclick="sarForm()" class="hidden bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-xl text-sm font-bold shadow-sm"><i class="fa-solid fa-plus mr-1"></i>เพิ่มรายงาน SAR</button>
+                        </div>
+                        <div id="sar-list" class="grid grid-cols-1 gap-3">
+                            <div class="text-center py-6"><span class="wem-dots" role="status" aria-label="กำลังโหลด"><span></span><span></span><span></span></span></div>
+                        </div>
                     </div>
                 </section>
 
@@ -1208,7 +1222,7 @@
         };
 
         // ==================== รายงานผลการประเมินตนเองของสถานศึกษา (SAR) ====================
-        const SAR_LEVELS = [['ปฐมวัย', 'ปฐมวัย'], ['ขั้นพื้นฐาน', 'การศึกษาขั้นพื้นฐาน']];
+        const SAR_LEVELS = [['ปฐมวัย', 'ปฐมวัย'], ['ขั้นพื้นฐาน', 'การศึกษาขั้นพื้นฐาน'], ['รวม', 'รวม']];   // รวม = ไม่แยกระดับ
         const sarLevelLabel = lv => (SAR_LEVELS.find(x => x[0] === lv) || [lv, lv])[1];
         let sarList = [], sarManage = false, sarFilter = '';
         async function sarLoad() {
@@ -1220,7 +1234,19 @@
                 sarRender();
             } catch (e) { document.getElementById('sar-list').innerHTML = '<p class="text-sm text-red-600">ไม่สามารถเชื่อมต่อกับระบบได้</p>'; }
         }
+        function sarToggleBox() {
+            const body = document.getElementById('sar-body'), open = body.classList.contains('hidden');
+            body.classList.toggle('hidden', !open);
+            document.getElementById('sar-head').setAttribute('aria-expanded', open);
+            document.getElementById('sar-head-text').textContent = open ? 'ปิด' : 'เปิด';
+            document.getElementById('sar-head-icon').classList.toggle('rotate-180', open);
+        }
         function sarRender() {
+            const shown = sarList.filter(x => !x.hidden);
+            const years = [...new Set(shown.map(x => x.year))];
+            document.getElementById('sar-count').textContent = sarList.length
+                ? `${shown.length} เล่ม${years.length ? ' · ล่าสุด ปีการศึกษา ' + Math.max(...years) : ''}${sarList.length > shown.length ? ' · ซ่อน ' + (sarList.length - shown.length) + ' เล่ม' : ''}`
+                : 'ยังไม่มีรายงาน';
             const chips = [['', 'ทั้งหมด']].concat(SAR_LEVELS);
             document.getElementById('sar-filter').innerHTML = chips.map(([v, t]) => {
                 const n = sarList.filter(x => !v || x.level === v).length;
@@ -1231,14 +1257,14 @@
             box.innerHTML = '';
             if (!list.length) {
                 box.innerHTML = `<div class="bg-white border border-slate-200 rounded-2xl p-8 text-center shadow-sm"><i class="fa-solid fa-book-open text-4xl text-gray-300 mb-3"></i>
-                    <p class="font-bold text-navy-900">ยังไม่มีรายงานผลการประเมินตนเองของสถานศึกษา${sarFilter ? 'ระดับ' + sarLevelLabel(sarFilter) : ''}</p></div>`;
+                    <p class="font-bold text-navy-900">ยังไม่มีรายงานผลการประเมินตนเองของสถานศึกษา${sarFilter && sarFilter !== 'รวม' ? 'ระดับ' + sarLevelLabel(sarFilter) : sarFilter ? 'แบบรวม' : ''}</p></div>`;
                 return;
             }
             list.forEach(x => {
                 box.appendChild(wemRowCard({
                     icon: 'fa-solid fa-book-open', iconTone: x.hidden ? 'slate' : 'green', className: x.hidden ? 'opacity-60' : '',
                     title: qa1Esc(x.title),
-                    meta: `ระดับ${qa1Esc(sarLevelLabel(x.level))}${x.editor ? ' · บันทึกโดย ' + qa1Esc(x.editor) : ''}${x.hidden ? ' · <b>ซ่อนอยู่ (ผู้ใช้มองไม่เห็น)</b>' : ''}`,
+                    meta: `${x.level === 'รวม' ? 'รวมทุกระดับ' : 'ระดับ' + qa1Esc(sarLevelLabel(x.level))}${x.editor ? ' · บันทึกโดย ' + qa1Esc(x.editor) : ''}${x.hidden ? ' · <b>ซ่อนอยู่ (ผู้ใช้มองไม่เห็น)</b>' : ''}`,
                     status: { text: `ปีการศึกษา ${x.year}`, tone: x.hidden ? 'neutral' : 'success' },
                     actions: [
                         { label: 'เปิดไฟล์', icon: 'fa-solid fa-file-pdf', href: x.url || '', kind: 'primary', disabledLabel: 'ไม่มีไฟล์' },
@@ -1251,7 +1277,7 @@
         async function sarForm(id) {
             const x = id ? sarList.find(s => s.id === id) : null;
             const thisYear = new Date().getFullYear() + 543 - (new Date().getMonth() < 4 ? 1 : 0);
-            const auto = (y, lv) => `รายงานผลการประเมินตนเองของสถานศึกษา (SAR) ระดับ${sarLevelLabel(lv)} ปีการศึกษา ${y}`;
+            const auto = (y, lv) => `รายงานผลการประเมินตนเองของสถานศึกษา (SAR)${lv === 'รวม' ? '' : ' ระดับ' + sarLevelLabel(lv)} ปีการศึกษา ${y}`;
             let titleTouched = !!x;
             const { value } = await Swal.fire({
                 title: x ? 'แก้ไขรายงาน SAR' : 'เพิ่มรายงาน SAR', width: 640,

@@ -182,4 +182,7 @@ assert.strictEqual(call('getQaSars', { token: S }).data[1].url, 'https://drive.g
 call('toggleQaSar', { token: Q, id: sars[0].id, hidden: true });
 assert.strictEqual(call('getQaSars', { token: S }).data.length, 1);
 assert.strictEqual(call('getQaSars', { token: Q }).data.length, 2);
+assert.strictEqual(call('saveQaSar', { token: Q, year: 2569, level: 'รวม', title: 'SAR รวม', base64: 'data:application/pdf;base64,JVBERi0=' }).status, 'success');
+assert.deepStrictEqual(call('getQaSars', { token: Q }).data.map(x => x.level), ['รวม', 'ขั้นพื้นฐาน', 'ปฐมวัย']);
+assert.strictEqual(call('saveQaSar', { token: Q, year: 2569, level: 'มัธยม', title: 'x', base64: 'data:application/pdf;base64,JVBERi0=' }).status, 'error');
 console.log('test_qa (ประเภท + รายชื่อ): ผ่านทั้งหมด');
