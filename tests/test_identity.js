@@ -67,6 +67,8 @@ t('แผนการสอน: อัปโหลดโดยใส่ชื่
 });
 
 t('QA: ส่งแบบประเมินโดยใส่ Username คนอื่น → บันทึกเป็นของตัวเอง', () => {
+  // Pre-iQA ปิดเป็นค่าเริ่มต้น (PR #52) → ผู้ดูแลระบบเปิดก่อน
+  assert.strictEqual(as('admin', { action: 'saveQaSection', key: 'preiqa', on: true }).status, 'success');
   as('b', { action: 'savePreQA', username: 'a', name: A, level: 'x', selections: [{ id: '1', text: 'ก' }] });
   const row = sim.sheets['Pre-QA']._rows[1];
   assert.strictEqual(row[1], 'b'); assert.strictEqual(row[2], B);

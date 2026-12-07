@@ -2,7 +2,8 @@
 // ระบบ QA - ประกันคุณภาพภายใน (ชีต Pre-QA)
 // ==========================================
 
-function handleSavePreQA(data, ss) {
+function handleSavePreQA(data, ss, session) {
+  if (session && !hasRole_(session, 'qa') && !qaSectionOn_(ss, 'preiqa')) return { status: 'error', message: 'Pre-iQA ยังไม่เปิดให้ใช้งาน' };
   const sheet = getSheet_(ss, 'Pre-QA', ['Timestamp', 'Username', 'Name', 'Level', 'Standard_1', 'Standard_2', 'Standard_3'], '#f3e8ff');
   const pick = i => data.selections[i] ? `${data.selections[i].id} ${data.selections[i].text}` : "";
   const values = [new Date().toLocaleString('th-TH'), data.username, data.name, data.level, pick(0), pick(1), pick(2)];
@@ -247,6 +248,7 @@ function qaDesignMissing_(d, type) {
 function handleSaveQaDesign(data, ss, session) {
   const c = qaDesignCtx_(ss, session, data);
   if (c.error) return { status: 'error', message: c.error };
+  if (!hasRole_(session, 'qa') && !qaSectionOn_(ss, 'iqa1')) return { status: 'error', message: 'iQA-1 ยังไม่เปิดให้ใช้งาน' };
   if (!c.canEdit) return { status: 'error', message: c.yearStatus !== QA_STATUS.OPEN ? 'ปีการศึกษานี้ยังไม่เปิดรับหรือปิดแล้ว' : 'แก้ไขได้เฉพาะผู้รับผิดชอบมาตรฐานการศึกษาของสถานศึกษา' };
   const src = data.design || {};
   const clean = v => String(v || '').trim().slice(0, 2000);
@@ -301,6 +303,7 @@ function handleSaveQaDesign(data, ss, session) {
 function handleUploadQaFile(data, ss, session) {
   const c = qaDesignCtx_(ss, session, data);
   if (c.error) return { status: 'error', message: c.error };
+  if (!hasRole_(session, 'qa') && !qaSectionOn_(ss, 'iqa1')) return { status: 'error', message: 'iQA-1 ยังไม่เปิดให้ใช้งาน' };
   if (!c.canEdit) return { status: 'error', message: 'แก้ไขรายงานการออกแบบเครื่องมือนี้ไม่ได้' };
   if (!data.base64) return { status: 'error', message: 'ไม่มีไฟล์' };
   if (base64Data_(data.base64).length > 15 * 1024 * 1024 * 4 / 3 + 4) return { status: 'error', message: 'ไฟล์ใหญ่เกิน 15 MB' };
@@ -336,4 +339,99 @@ function handleGetQaRoster(data, ss, session) {
     .map(r => ({ room: String(r.room).trim(), no: Number(r.no) || '', name: (String(r.pre) + String(r.name)).trim() + ' ' + String(r.sur).trim() }))
     .sort((a, b) => (roomKey(a.room) < roomKey(b.room) ? -1 : roomKey(a.room) > roomKey(b.room) ? 1 : (a.no || 999) - (b.no || 999)));
   return { status: 'success', data: list };
+}
+
+// ==========================================
+// เปิด-ปิดการใช้งานแต่ละส่วนสำหรับผู้ใช้ (PR #52) — เก็บในชีต Settings (คอลัมน์ A = ชื่อค่า, B = TRUE/FALSE)
+// ผู้จัดการ (qa / admin) เห็นและใช้ทุกส่วนได้เสมอ
+// ==========================================
+const QA_SECTIONS = { preiqa: 'qa_sec_preiqa', iqa1: 'qa_sec_iqa1', iqa2: 'qa_sec_iqa2', iqa3: 'qa_sec_iqa3' };
+const QA_SECTION_DEFAULT = { preiqa: false, iqa1: true, iqa2: false, iqa3: false };
+
+function qaSections_(ss) {
+  const sheet = ss.getSheetByName('Settings');
+  const vals = {};
+  if (sheet) sheet.getDataRange().getValues().slice(1).forEach(r => { vals[String(r[0])] = r[1]; });
+  const out = {};
+  Object.keys(QA_SECTIONS).forEach(k => {
+    const v = vals[QA_SECTIONS[k]];
+    out[k] = v === undefined || v === '' ? QA_SECTION_DEFAULT[k] : (v === true || String(v).toUpperCase() === 'TRUE');
+  });
+  return out;
+}
+function qaSectionOn_(ss, key) { return qaSections_(ss)[key]; }
+
+function handleGetQaSections(data, ss, session) {
+  return { status: 'success', data: qaSections_(ss), canManage: hasRole_(session, 'qa') };
+}
+
+function handleSaveQaSection(data, ss, session) {
+  const key = String(data.key || '');
+  if (!QA_SECTIONS[key]) return { status: 'error', message: 'ไม่พบส่วนที่ต้องการ' };
+  const sheet = getSheet_(ss, 'Settings', ['MenuID', 'Status']);
+  const on = data.on === true || String(data.on).toUpperCase() === 'TRUE';
+  const found = findRow_(sheet, r => String(r[0]) === QA_SECTIONS[key]);
+  if (found) sheet.getRange(found.row, 2).setValue(on);
+  else sheet.appendRow([QA_SECTIONS[key], on]);
+  return { status: 'success', message: on ? 'เปิดให้ผู้ใช้ใช้งานแล้ว' : 'ปิดการใช้งานของผู้ใช้แล้ว', data: qaSections_(ss) };
+}
+
+// ==========================================
+// รายงานผลการประเมินตนเองของสถานศึกษา (SAR) — เก็บไฟล์ PDF ต่อปีการศึกษาและระดับ (PR #52)
+// ทุกคนที่เข้าสู่ระบบดูได้ / เพิ่ม แก้ไข ซ่อน ได้เฉพาะ qa (ไม่มีลบ ใช้ "ซ่อน")
+// ชีต: QA_SAR  โฟลเดอร์: WeM_QA_SAR
+// ==========================================
+const QA_SAR_HEADERS = ['ID', 'ปีการศึกษา', 'ระดับ', 'ชื่อเล่ม', 'ไฟล์ PDF', 'สถานะ', 'ผู้บันทึก', 'วันที่บันทึก'];
+
+function handleGetQaSars(data, ss, session) {
+  const manage = hasRole_(session, 'qa');
+  const sheet = ss.getSheetByName('QA_SAR');
+  const rows = sheet ? sheet.getDataRange().getValues().slice(1).filter(r => r[0] !== '') : [];
+  const list = rows.map(r => ({ id: String(r[0]), year: Number(r[1]), level: String(r[2]), title: String(r[3]), url: String(r[4] || ''),
+    hidden: String(r[5]) === 'ซ่อน', editor: String(r[6] || ''), savedAt: String(r[7] || '') }))
+    .filter(x => manage || !x.hidden)
+    .sort((a, b) => b.year - a.year || QA_LEVELS.indexOf(b.level) - QA_LEVELS.indexOf(a.level));
+  return { status: 'success', data: list, canManage: manage };
+}
+
+function handleSaveQaSar(data, ss, session) {
+  const year = parseInt(data.year, 10), level = String(data.level || ''), title = String(data.title || '').trim().slice(0, 300);
+  if (!(year >= 2500 && year <= 2700)) return { status: 'error', message: 'ปีการศึกษาไม่ถูกต้อง' };
+  if (QA_LEVELS.indexOf(level) === -1) return { status: 'error', message: 'เลือกระดับการศึกษา' };
+  if (!title) return { status: 'error', message: 'ใส่ชื่อเล่ม' };
+  const sheet = qaSarSheet_(ss);
+  let url = '';
+  if (data.base64) {
+    if (!/^data:application\/pdf|^JVBER/.test(String(data.base64).slice(0, 40))) return { status: 'error', message: 'รองรับเฉพาะไฟล์ PDF' };
+    if (base64Data_(data.base64).length > 15 * 1024 * 1024 * 4 / 3 + 4) return { status: 'error', message: 'ไฟล์ใหญ่เกิน 15 MB' };
+    const stamp = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyyMMdd_HHmm');
+    url = fileViewUrl_(saveBase64File_(getFolder_('WeM_QA_SAR'), data.base64, MimeType.PDF, `SAR_${year}_${level}_${stamp}.pdf`).getId());
+  }
+  const now = qaNow_();
+  if (data.id) {
+    const found = findRow_(sheet, r => sameId_(r[0], data.id));
+    if (!found) return { status: 'error', message: 'ไม่พบรายงานที่ต้องการแก้ไข' };
+    sheet.getRange(found.row, 2, 1, 3).setValues([[year, level, title]]);
+    if (url) sheet.getRange(found.row, 5).setValue(url);         // ไฟล์เก่ายังอยู่ใน Drive
+    sheet.getRange(found.row, 7, 1, 2).setValues([[session.name, now]]);
+  } else {
+    if (!url) return { status: 'error', message: 'แนบไฟล์ PDF' };
+    sheet.appendRow([Utilities.getUuid(), year, level, title, url, '', session.name, now]);
+  }
+  return { status: 'success', message: 'บันทึกแล้ว' };
+}
+
+function handleToggleQaSar(data, ss, session) {
+  const sheet = ss.getSheetByName('QA_SAR');
+  const found = sheet && findRow_(sheet, r => sameId_(r[0], data.id));
+  if (!found) return { status: 'error', message: 'ไม่พบรายงาน' };
+  sheet.getRange(found.row, 6).setValue(data.hidden ? 'ซ่อน' : '');
+  sheet.getRange(found.row, 7, 1, 2).setValues([[session.name, qaNow_()]]);
+  return { status: 'success', message: data.hidden ? 'ซ่อนแล้ว' : 'แสดงแล้ว' };
+}
+
+function qaSarSheet_(ss) {
+  const sheet = ss.getSheetByName('QA_SAR') || ss.insertSheet('QA_SAR');
+  if (sheet.getLastRow() === 0) sheet.appendRow(QA_SAR_HEADERS);
+  return sheet;
 }
