@@ -269,6 +269,78 @@
     return design.subject === 'teacher' ? teacherSheets(ind, design, roster || [], year) : studentSheets(ind, design, roster || [], year);
   }
 
+  // ---------- รายงานการออกแบบเครื่องมือ (HTML ขนาด A4 กว้าง 794px) สำหรับแปลงเป็น PDF 1 หน้า ----------
+  // o: { ind, design, year, logo (data URL), standardName, status, savedAt, submittedAt }
+  const TYPE_LABEL = { percent: 'ร้อยละ', score: 'T-Score', quality: 'เชิงคุณภาพ' };
+  const MODE_LABEL = { score: 'คะแนน', rating: 'ระดับคุณภาพ', check: 'ผ่าน/ไม่ผ่าน รายข้อ' };
+  function qa1ReportHtml(o) {
+    const { ind, year } = o, d = o.design || {};
+    const e = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const std = String(ind.code).split('.')[0];
+    const scale = QUALITY_SCALES[ind.level] || QUALITY_SCALES['ขั้นพื้นฐาน'];
+    const th = 'border:1px solid #94a3b8;padding:4px 8px;background:#e2e8f0;font-weight:700;text-align:center';
+    const td = 'border:1px solid #94a3b8;padding:4px 8px;vertical-align:top';
+    const row = (k, v) => `<tr><td style="${td};width:168px;font-weight:700;background:#f8fafc;white-space:nowrap">${k}</td><td style="${td}">${v || '-'}</td></tr>`;
+    const methods = (d.methods || []).filter(m => m !== 'อื่น ๆ').concat(d.methodOther ? [d.methodOther] : []).join(', ');
+    let detail = '';
+    if (ind.type === 'percent') {
+      const cols = d.cols || [];
+      const sub = `<table style="border-collapse:collapse;width:100%;margin-top:4px"><tr><th style="${th};width:40px">ที่</th><th style="${th}">หัวข้อการประเมิน</th>${d.mode === 'score' ? `<th style="${th};width:90px">คะแนนเต็ม</th>` : ''}</tr>` +
+        cols.map((c, i) => `<tr><td style="${td};text-align:center">${i + 1}</td><td style="${td}">${e(c.name)}</td>${d.mode === 'score' ? `<td style="${td};text-align:center">${e(c.max)}</td>` : ''}</tr>`).join('') + '</table>';
+      detail = row('รูปแบบการให้คะแนน', e(MODE_LABEL[d.mode] || '-') + (d.mode === 'rating' ? ` ${e(d.scale)} ระดับ (${(RATING_LABELS[d.scale] || []).map((l, i) => (i + 1) + ' = ' + l).join(', ')})` : '')) +
+        row('หัวข้อการประเมิน', sub) +
+        row('เกณฑ์รายบุคคล', e(d.pass ? passText(d) : '-')) +
+        row('วิธีคำนวณ', `จำนวน${d.subject === 'teacher' ? 'ครู' : (ind.level === 'ปฐมวัย' ? 'เด็ก' : 'ผู้เรียน')}ที่ผ่านเกณฑ์ ÷ จำนวนที่ได้รับการประเมิน × 100`);
+    } else if (ind.type === 'score') {
+      detail = row('แหล่งข้อมูลผลคะแนน', e(d.source));
+    } else {
+      const items = d.items || [];
+      detail = row('เกณฑ์การดำเนินงาน', `<table style="border-collapse:collapse;width:100%;margin-top:4px"><tr><th style="${th};width:40px">ข้อ</th><th style="${th}">การดำเนินการ</th><th style="${th};width:36%">หลักฐานยืนยัน</th></tr>` +
+        [0, 1, 2, 3, 4].map(i => `<tr><td style="${td};text-align:center">${i + 1}</td><td style="${td}">${e((items[i] || {}).action)}</td><td style="${td}">${e((items[i] || {}).evidence)}</td></tr>`).join('') +
+        `</table><div style="margin-top:4px;font-size:13px">เกณฑ์: ${[5, 4, 3, 2].map(k => k + ' ข้อ = ' + scale[k]).join(', ')}, 0–1 ข้อ = ${scale[0]}</div>`);
+    }
+    const toolName = ind.type === 'quality' ? 'แบบตรวจสอบรายการ (Checklist) การดำเนินงาน 5 ขั้นตอน'
+      : ind.type === 'score' ? 'แบบรวบรวมคะแนน (T-Score)'
+      : d.subject === 'teacher' ? 'แบบเก็บรวบรวมข้อมูลรายบุคคล (ครู) และสรุประดับสถานศึกษา'
+      : 'แบบเก็บรวบรวมข้อมูล 3 ระดับ (รายห้องเรียน / รายชั้น / ระดับสถานศึกษา)';
+    const files = (d.tools || []).filter(t => t.name || t.url).map(t => e(t.name || 'ไฟล์แนบ'));
+    const chip = (t, bg, fg) => `<span style="display:inline-block;padding:1px 10px;border-radius:999px;background:${bg};color:${fg};font-size:13px;font-weight:700;margin-right:6px">${t}</span>`;
+    const now = new Date();
+    return `<div style="width:794px;min-height:1123px;box-sizing:border-box;padding:44px 56px 36px;background:#fff;color:#0f172a;font-family:Sarabun,'TH Sarabun New',Tahoma,sans-serif;font-size:15px;line-height:1.5">
+      <div style="display:flex;align-items:center;gap:18px;border-bottom:3px solid #f59e0b;padding-bottom:12px">
+        ${o.logo ? `<img src="${o.logo}" style="width:78px;height:78px;object-fit:contain">` : ''}
+        <div><div style="font-size:24px;font-weight:700;line-height:1.3">รายงานการออกแบบเครื่องมือ (iQA-1)</div>
+          <div style="font-size:16px">การประกันคุณภาพภายในสถานศึกษา ปีการศึกษา ${e(year)}</div>
+          <div style="font-size:15px;color:#475569">${SCHOOL}</div></div>
+      </div>
+      <div style="margin:14px 0 10px;padding:10px 14px;border-radius:10px;background:#f1f5f9">
+        <div style="font-size:14px;color:#475569">${e(ind.level)} · มาตรฐานที่ ${e(std)} ${e(o.standardName || '')}</div>
+        <div style="font-size:17px;font-weight:700;margin:2px 0 6px">${e(ind.code)} ${e(textOf(ind))}</div>
+        ${chip(e(TYPE_LABEL[ind.type] || ''), '#e0e7ff', '#3730a3')}${ind.target ? chip('ค่าเป้าหมาย ' + e(ind.target), '#dcfce7', '#166534') : ''}${chip('ผู้รับผิดชอบ ' + e(ind.owner), '#fef3c7', '#92400e')}
+      </div>
+      <table style="border-collapse:collapse;width:100%">
+        ${row('กลุ่มเป้าหมาย', e(d.target))}
+        ${row('วิธีเก็บข้อมูล', e(methods))}
+        ${detail}
+        ${row('เครื่องมือ', toolName + (files.length ? `<div style="font-size:13px;color:#475569">ไฟล์แนบเพิ่มเติม: ${files.join(', ')}</div>` : ''))}
+        ${row('ช่วงเวลาเก็บข้อมูล', e(d.period))}
+        ${row('หลักฐานร่องรอย', e(d.evidence))}
+      </table>
+      <div style="display:flex;justify-content:flex-end;margin-top:34px">
+        <div style="text-align:center;min-width:300px;line-height:1.8">
+          <div>ลงชื่อ ...............................................................</div>
+          <div>(${e(ind.owner)})</div>
+          <div>คณะทำงานมาตรฐาน ${e(ind.code)}</div>
+        </div>
+      </div>
+      <div style="margin-top:22px;border-top:1px solid #e2e8f0;padding-top:6px;font-size:12px;color:#64748b;display:flex;justify-content:space-between">
+        <span>สถานะ: ${e(o.status || '-')}${o.submittedAt ? ' · ส่งเมื่อ ' + e(o.submittedAt) : ''}${o.savedAt ? ' · บันทึกล่าสุด ' + e(o.savedAt) : ''}</span>
+        <span>พิมพ์จากระบบ WeM ${now.toLocaleDateString('th-TH', { year: 'numeric', month: 'short', day: 'numeric' })}</span>
+      </div>
+    </div>`;
+  }
+
+  root.qa1ReportHtml = qa1ReportHtml;
   root.qa1ToolSheets = qa1ToolSheets;
   root.QA1_RATING_LABELS = RATING_LABELS;
 })(typeof window !== 'undefined' ? window : globalThis);

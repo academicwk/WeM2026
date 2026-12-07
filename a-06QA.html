@@ -635,7 +635,7 @@
                     <p class="font-bold text-navy-900 text-[15px] leading-snug">${qa1Esc(i.code)} ${qa1Esc(qa1Text(i))}</p>
                     <p class="text-xs text-slate-500 mt-0.5">${qa1TypeBadge(i.type)} ${qa1Esc(i.level)} · มาตรฐานที่ ${std}${i.target ? ' · เป้าหมาย ' + qa1Esc(i.target) : ''}${i.savedAt ? ' · บันทึกล่าสุด ' + qa1Esc(i.savedAt) : ''}</p>
                 </div>
-                <div class="flex items-center gap-2 sm:shrink-0">${qa1Pill(i.design)}${wemButton(btn)}</div>
+                <div class="flex items-center gap-2 sm:shrink-0">${qa1Pill(i.design)}${i.design ? wemButton({ label: 'PDF', icon: 'fa-solid fa-file-pdf', title: 'ส่งออกรายงานการออกแบบเครื่องมือเป็น PDF', onclick: `qa1ExportPdf('${i.level}','${i.code}', this)` }) : ''}${wemButton(btn)}</div>
             </div>`;
         }
 
@@ -884,8 +884,7 @@
             box.innerHTML = `<div class="border border-sky-200 bg-sky-50/40 rounded-xl p-3">
                 <p class="font-bold text-navy-900 mb-2">การประเมินรายบุคคล</p>
                 <div class="grid grid-cols-1 sm:grid-cols-[138px_minmax(0,1fr)] gap-x-3 gap-y-3 items-start">
-                    ${lbl('ผู้ถูกประเมิน', 1)}<div class="flex flex-wrap gap-4 sm:pt-2">${[['student', 'นักเรียน'], ['teacher', 'ครู']].map(([v, t]) => `<label class="flex items-center gap-1.5"><input type="radio" name="qa1-sub" ${dis} ${P.subject === v ? 'checked' : ''} onchange="qa1P.subject='${v}'; qa1RenderPBox()">${t}</label>`).join('')}</div>
-                    ${P.subject === 'student' ? lbl('ชั้นเป้าหมาย', 1) + `<div class="flex flex-wrap gap-x-4 gap-y-1.5 sm:pt-2">${QA1_GRADES[P.level].map(gr => `<label class="flex items-center gap-1.5"><input type="checkbox" ${dis} ${P.grades.indexOf(gr) !== -1 ? 'checked' : ''} onchange="qa1ToggleGrade('${gr}', this.checked)">${gr}</label>`).join('')}</div>` : ''}
+                    ${P.subject === 'student' ? lbl('ชั้นเป้าหมาย', 1) + `<div class="flex flex-wrap gap-x-4 gap-y-1.5 sm:pt-2">${QA1_GRADES[P.level].map(gr => `<label class="flex items-center gap-1.5"><input type="checkbox" ${dis} ${P.grades.indexOf(gr) !== -1 ? 'checked' : ''} onchange="qa1ToggleGrade('${gr}', this.checked); qa1TargetLock()">${gr}</label>`).join('')}</div>` : ''}
                     ${lbl('รูปแบบการให้คะแนน', 1)}<div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 sm:pt-2">${Object.keys(QA1_MODES).map(m => `<label class="flex items-center gap-1.5"><input type="radio" name="qa1-mode" ${dis} ${P.mode === m ? 'checked' : ''} onchange="qa1P.mode='${m}'; qa1RenderPBox()">${QA1_MODES[m]}</label>`).join('')}
                         ${P.mode === 'rating' ? `<select ${dis} onchange="qa1P.scale = Number(this.value); qa1RenderPBox()" class="border rounded-lg px-2 py-1">${[3, 4, 5].map(k => `<option value="${k}" ${P.scale === k ? 'selected' : ''}>${k} ระดับ</option>`).join('')}</select><span class="text-xs text-slate-500">${labels.map((l, i) => (i + 1) + ' = ' + l).join(', ')}</span>` : ''}</div>
                     ${lbl('หัวข้อการประเมิน', 1)}<div>
@@ -901,6 +900,19 @@
                     ${lbl('วิธีคำนวณ', 0)}<div class="sm:pt-2 text-slate-600"><i class="fa-solid fa-lock text-slate-400 mr-1"></i>จำนวน${P.subject === 'teacher' ? 'ครู' : 'ผู้เรียน'}ที่ผ่านเกณฑ์ ÷ จำนวนที่ได้รับการประเมิน × 100 (เทียบค่าเป้าหมาย ${qa1Esc(qa1Ind.target || '-')})</div>
                 </div></div>`;
         }
+        // กลุ่มเป้าหมายตามมาตรฐาน: 1 = ผู้เรียน (ขั้นพื้นฐาน) / เด็ก (ปฐมวัย) + ชั้นเป้าหมาย, 3 = ครู (มาตรฐานที่ 2 พิมพ์เอง)
+        function qa1TargetText() {
+            if (!qa1Ind) return '';
+            const std = qa1Std(qa1Ind.code);
+            if (std === 3) return 'ครู';
+            const who = qa1Ind.level === 'ปฐมวัย' ? 'เด็ก' : 'ผู้เรียน';
+            return qa1Ind.type === 'percent' && qa1P.grades.length ? who + ' ชั้น ' + qa1P.grades.join(', ') : who;
+        }
+        function qa1TargetLock() {
+            const el = document.getElementById('qa1-target-lock');
+            if (el) el.innerHTML = '<i class="fa-solid fa-lock text-slate-400 mr-1"></i>' + qa1Esc(qa1TargetText()) +
+                ' <span class="text-xs font-normal text-slate-500">(กำหนดตามมาตรฐานที่ ' + qa1Std(qa1Ind.code) + ')</span>';
+        }
         function qa1ToggleGrade(gr, on) {
             const i = qa1P.grades.indexOf(gr);
             if (on && i === -1) qa1P.grades.push(gr);
@@ -911,6 +923,62 @@
         function qa1PassHint() {
             const el = document.querySelector('#qa1-passline .text-slate-500');
             if (el && qa1P.mode === 'score') el.textContent = '(คะแนนเต็มรวม ' + qa1P.cols.reduce((a, c) => a + (Number(c.max) || 0), 0) + ')';
+        }
+
+        // ---------- ส่งออกรายงานการออกแบบเครื่องมือเป็น PDF (A4 1 หน้า) จากข้อมูลที่บันทึกล่าสุด ----------
+        // วาด HTML ด้วย html-to-image → รูป → ใส่หน้า A4 ด้วย pdf-lib (ย่อให้พอดี 1 หน้า)
+        function qa1LoadScript(test, src) {
+            if (test()) return Promise.resolve();
+            return new Promise((ok, fail) => {
+                const sc = document.createElement('script'); sc.src = src;
+                sc.onload = ok; sc.onerror = () => fail(new Error('โหลดตัวสร้าง PDF ไม่สำเร็จ ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่'));
+                document.head.appendChild(sc);
+            });
+        }
+        async function qa1ExportPdf(level, code, btn) {
+            const old = btn ? btn.innerHTML : '';
+            if (btn) { btn.disabled = true; btn.innerHTML = '<span class="wem-dots wem-dots-sm"><span></span><span></span><span></span></span>'; }
+            try {
+                await Promise.all([
+                    qa1LoadScript(() => window.htmlToImage, 'https://cdn.jsdelivr.net/npm/html-to-image@1.11.13/dist/html-to-image.js'),
+                    qa1LoadScript(() => window.PDFLib, 'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js')
+                ]);
+                const res = await wemApi({ action: 'getQaDesign', year: QA1.year, level, code, withLogo: !QA1.logo });
+                if (res.status !== 'success') throw new Error(res.message);
+                const d = res.data;
+                if (res.data.logo) QA1.logo = res.data.logo;
+                const html = qa1ReportHtml({
+                    ind: { level: d.level, code: d.code, text: d.text, owner: d.owner, type: d.type, target: d.target },
+                    design: d.design || {}, year: QA1.year, logo: QA1.logo, standardName: (QA1.standards[d.level] || {})[qa1Std(d.code)],
+                    status: d.designStatus, savedAt: d.savedAt, submittedAt: d.submittedAt
+                });
+                const host = document.createElement('div');
+                host.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;background:#fff';
+                host.innerHTML = html;
+                document.body.appendChild(host);
+                if (document.fonts && document.fonts.ready) await document.fonts.ready;
+                const page = host.firstElementChild, h = Math.max(1123, page.scrollHeight);
+                let canvas;
+                try { canvas = await htmlToImage.toCanvas(page, { pixelRatio: 2.5, backgroundColor: '#ffffff', width: 794, height: h }); }
+                finally { host.remove(); }
+                const pdf = await PDFLib.PDFDocument.create();
+                const W = 595.28, H = 841.89, pg = pdf.addPage([W, H]);
+                const img = await pdf.embedJpg(canvas.toDataURL('image/jpeg', 0.92));
+                const s = Math.min(W / 794, H / h);            // ยาวเกิน 1 หน้า → ย่อทั้งหน้าให้พอดี
+                const w = 794 * s, ih = h * s;
+                pg.drawImage(img, { x: (W - w) / 2, y: H - ih, width: w, height: ih });
+                pdf.setTitle(`รายงานการออกแบบเครื่องมือ ${d.code} ${d.level} ${QA1.year}`);
+                const blob = new Blob([await pdf.save()], { type: 'application/pdf' });
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = `รายงานการออกแบบเครื่องมือ_iQA-1_${d.code}_${d.level}_${QA1.year}.pdf`;
+                document.body.appendChild(a); a.click(); a.remove();
+                setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+            } catch (e) {
+                Swal.fire('ส่งออก PDF ไม่สำเร็จ', e.message || String(e), 'error');
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerHTML = old; }
+            }
         }
 
         // ---------- ดาวน์โหลดเครื่องมือ (Excel) จากค่าในฟอร์มตอนนี้ ----------
@@ -953,7 +1021,7 @@
             const gm = bodyText.match(/ชั้นประถมศึกษาปีที่\s*(\d)/);
             qa1P = {
                 level: d.level, can,
-                subject: g.subject || (/^ครู/.test(bodyText.trim()) ? 'teacher' : 'student'),
+                subject: qa1Std(d.code) === 3 ? 'teacher' : 'student',   // มาตรฐานที่ 3 = ครู, อื่น ๆ = ผู้เรียน/เด็ก
                 grades: (g.grades && g.grades.length) ? g.grades.slice() : (gm ? ['ป.' + gm[1]] : QA1_GRADES[d.level].slice()),
                 mode: g.mode || 'score', scale: g.scale || 4, pass: g.pass || '',
                 cols: (g.cols && g.cols.length) ? g.cols.map(c => Object.assign({}, c)) : [{ name: '', max: '' }]
@@ -982,7 +1050,8 @@
                     <p class="text-xs text-slate-500 mt-1">${qa1TypeBadge(type)} ${qa1Esc(d.level)} · มาตรฐานที่ ${qa1Std(d.code)} · ผู้รับผิดชอบ ${qa1Esc(d.owner)}${d.target ? ` · ค่าเป้าหมาย <b class="text-navy-900">${qa1Esc(d.target)}</b>` : ''}</p></div>
                 <div class="grid grid-cols-1 sm:grid-cols-[150px_minmax(0,1fr)] gap-x-3 gap-y-3">
                     ${isQ ? qualityBox : ''}
-                    ${lbl('กลุ่มเป้าหมาย', 1)}${input('qa1-target', g.target, isQ ? 'เช่น หลักสูตรสถานศึกษา / ครูทุกกลุ่มสาระ' : 'เช่น นักเรียน ป.1–ป.6 จำนวน 320 คน')}
+                    ${lbl('กลุ่มเป้าหมาย', 1)}${qa1Std(d.code) === 2 ? input('qa1-target', g.target, 'เช่น สถานศึกษา / หลักสูตรสถานศึกษา / ครูทุกกลุ่มสาระ')
+                        : `<div id="qa1-target-lock" class="sm:pt-2 font-semibold text-navy-900"></div>`}
                     ${lbl('วิธีเก็บข้อมูล', 1)}<div><div class="flex flex-wrap gap-x-4 gap-y-1.5 sm:pt-2">${QA1_METHODS.map(m => `<label class="flex items-center gap-1.5"><input type="checkbox" class="qa1-m" value="${m}" ${dis} ${(g.methods || []).indexOf(m) !== -1 ? 'checked' : ''}>${m}</label>`).join('')}</div>
                         <input id="qa1-mo" ${dis} value="${qa1Esc(g.methodOther)}" placeholder="อื่น ๆ ระบุ" class="border rounded-lg px-3 py-2 mt-2 w-full"></div>
                     ${isS ? lbl('แหล่งข้อมูลผลคะแนน', 1) + input('qa1-source', g.source, 'เช่น รายงานผลการประเมิน NT ของ สพฐ. / รายงาน O-NET ของ สทศ.') : ''}
@@ -996,13 +1065,14 @@
                     ${lbl('ช่วงเวลาเก็บ', 1)}<div><input id="qa1-period" ${dis} list="qa1-periods" value="${qa1Esc(g.period)}" placeholder="เลือกหรือพิมพ์ เช่น ภาคเรียนที่ 2 (ก.พ. 2570)" class="border rounded-lg px-3 py-2 w-full"><datalist id="qa1-periods">${QA1_PERIODS.map(p => `<option value="${p}">`).join('')}</datalist></div>
                     ${lbl('หลักฐานร่องรอย', 0)}<textarea id="qa1-evidence" ${dis} rows="2" placeholder="เช่น ผลการทดสอบ, บันทึกการนิเทศ, รายงานสรุป" class="border rounded-lg px-3 py-2">${qa1Esc(g.evidence)}</textarea>
                 </div>
+                ${d.designStatus ? `<div class="mt-3"><button type="button" onclick="qa1ExportPdf('${d.level}','${d.code}', this)" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-red-300 bg-red-50 text-red-700 text-[13px] font-semibold hover:bg-red-100"><i class="fa-solid fa-file-pdf"></i> ส่งออก PDF (ฉบับที่บันทึกล่าสุด)</button></div>` : ''}
                 <p class="text-xs text-slate-500 mt-3">${d.designStatus ? `สถานะ: <b>${qa1Esc(d.designStatus)}</b> · บันทึกล่าสุด ${qa1Esc(d.savedAt)} โดย ${qa1Esc(d.editor)}${d.submittedAt ? ' · ส่งครั้งล่าสุด ' + qa1Esc(d.submittedAt) : ''}` : 'ยังไม่เคยบันทึก'}
                     ${can && d.designStatus === 'ส่งแล้ว' ? '<br><span class="text-amber-700">ถ้าแก้แล้วบันทึกร่าง สถานะจะกลับเป็น "ร่าง" จนกว่าจะส่งใหม่</span>' : ''}
                     ${!can ? '<br>ดูอย่างเดียว' : ''}</p>
             </div>`;
             const val = id => { const el = document.getElementById(id); return el ? el.value : (g[id.replace('qa1-', '')] || ''); };
             const collect = () => ({
-                target: val('qa1-target'),
+                target: qa1Std(d.code) === 2 ? val('qa1-target') : qa1TargetText(),
                 methods: [...document.querySelectorAll('.qa1-m:checked')].map(x => x.value),
                 methodOther: val('qa1-mo'),
                 tools: qa1Tools.filter(t => (t.name || '').trim() || t.url), source: val('qa1-source'),
@@ -1020,7 +1090,7 @@
             };
             const out = await Swal.fire({
                 title: 'รายงานการออกแบบเครื่องมือ', width: 860, html,
-                didOpen: () => { qa1ToolRows(can); if (type === 'percent') qa1RenderPBox(); },
+                didOpen: () => { qa1ToolRows(can); if (type === 'percent') qa1RenderPBox(); qa1TargetLock(); },
                 showConfirmButton: can, confirmButtonText: '<i class="fa-solid fa-paper-plane"></i> ส่งรายงานการออกแบบเครื่องมือ', confirmButtonColor: '#0f172a',
                 showDenyButton: can, denyButtonText: 'บันทึกร่าง', denyButtonColor: '#64748b',
                 showCancelButton: true, cancelButtonText: can ? 'ยกเลิก' : 'ปิด',
