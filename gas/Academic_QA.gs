@@ -36,7 +36,7 @@ const QA_LEVELS = ['ขั้นพื้นฐาน', 'ปฐมวัย'];
 const QA_FOLDER = 'WeM_QA';
 const QA_HEADERS = {
   QA_Years: ['ปีการศึกษา', 'สถานะ', 'ผู้แก้ไขล่าสุด', 'วันที่แก้ไข'],
-  QA_Indicators: ['ปีการศึกษา', 'ระดับ', 'รหัส', 'ตัวชี้วัด', 'ผู้รับผิดชอบ', 'สถานะ', 'ผู้แก้ไขล่าสุด', 'วันที่แก้ไข'],
+  QA_Indicators: ['ปีการศึกษา', 'ระดับ', 'รหัส', 'ตัวชี้วัด', 'ผู้รับผิดชอบ', 'สถานะ', 'ผู้แก้ไขล่าสุด', 'วันที่แก้ไข', 'ประเภท'],
   QA_Designs: ['ปีการศึกษา', 'ระดับ', 'รหัส', 'ข้อมูลแบบออกแบบ (JSON)', 'สถานะ', 'ผู้บันทึก', 'วันที่บันทึก', 'วันที่ส่ง']
 };
 // ชื่อมาตรฐานตามระดับ (ใช้แสดงหัวข้อกลุ่ม)
@@ -44,6 +44,28 @@ const QA_STANDARDS = {
   'ปฐมวัย': { 1: 'คุณภาพของเด็ก', 2: 'กระบวนการบริหารและการจัดการ', 3: 'กระบวนการจัดการเรียนการสอนที่เน้นเด็กเป็นสำคัญ' },
   'ขั้นพื้นฐาน': { 1: 'คุณภาพของผู้เรียน', 2: 'กระบวนการบริหารและการจัดการ', 3: 'กระบวนการจัดการเรียนการสอนที่เน้นผู้เรียนเป็นสำคัญ' }
 };
+
+// ประเภทมาตรฐานฯ: percent = ร้อยละ, score = คะแนน T-Score, quality = เชิงคุณภาพ (เกณฑ์การดำเนินงาน 5 ข้อ)
+// คอลัมน์ "ประเภท" ว่าง = ระบบเดาจากข้อความ / qa กำหนดเองได้
+const QA_TYPES = ['percent', 'score', 'quality'];
+const QA_QUALITY_ITEMS = 5;
+function qaType_(code, text, set) {
+  if (QA_TYPES.indexOf(String(set)) !== -1) return String(set);
+  const t = String(text || '');
+  if (/ร้อยละ/.test(t)) return 'percent';
+  if (/T-?Score|คะแนน/i.test(t)) return 'score';
+  if (String(code).split('.')[0] === '2' || /ระดับ/.test(t)) return 'quality';
+  return 'percent';
+}
+// ค่าเป้าหมายจากข้อความ เช่น "ร้อยละ 82", "T-Score ตั้งแต่ 50 คะแนนขึ้นไป", "ระดับยอดเยี่ยม"
+function qaTarget_(type, text) {
+  const t = String(text || '');
+  let m;
+  if (type === 'percent' && (m = t.match(/ร้อยละ\s*(\d+(?:\.\d+)?)/))) return 'ร้อยละ ' + m[1];
+  if (type === 'score' && (m = t.match(/ตั้งแต่\s*(\d+(?:\.\d+)?)\s*คะแนน/))) return 'T-Score ตั้งแต่ ' + m[1] + ' คะแนนขึ้นไป';
+  if (type === 'quality' && (m = t.match(/ระดับ\s*(ยอดเยี่ยม|ดีเลิศ|ดีมาก|ดี)/))) return 'ระดับ' + m[1];
+  return '';
+}
 
 // คืนชีต QA_* พร้อมหัวตาราง (สร้างถ้ายังไม่มี / เติมหัวตารางถ้าชีตว่าง)
 function qaSheet_(ss, name) {
@@ -104,7 +126,9 @@ function handleGetQaIndicators(data, ss, session) {
     .filter(r => manage || (qaSame_(r[4], session.name) && String(r[5]) !== 'ซ่อน'))
     .map(r => {
       const d = designs[r[1] + '|' + r[2]];
+      const type = qaType_(r[2], r[3], r[8]);
       return { level: String(r[1]), code: String(r[2]), text: String(r[3]), owner: String(r[4]), hidden: String(r[5]) === 'ซ่อน',
+        type: type, typeSet: QA_TYPES.indexOf(String(r[8])) !== -1 ? String(r[8]) : '', target: qaTarget_(type, r[3]),
         design: d ? d.status : '', editor: d ? d.editor : '', savedAt: d ? d.savedAt : '' };
     })
     .sort((a, b) => QA_LEVELS.indexOf(a.level) - QA_LEVELS.indexOf(b.level) || (qaCodeKey_(a.code) < qaCodeKey_(b.code) ? -1 : 1));
@@ -125,9 +149,12 @@ function handleSaveQaIndicators(data, ss, session) {
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
     if (QA_LEVELS.indexOf(String(r.level)) === -1) return { status: 'error', message: `แถวที่ ${i + 1}: ระดับต้องเป็น ขั้นพื้นฐาน หรือ ปฐมวัย` };
+    if (r.type !== undefined && r.type !== '' && QA_TYPES.indexOf(String(r.type)) === -1) return { status: 'error', message: `แถวที่ ${i + 1}: ประเภทไม่ถูกต้อง` };
     if (!/^\d+(\.\d+)+$/.test(String(r.code || '').trim())) return { status: 'error', message: `แถวที่ ${i + 1}: รหัสมาตรฐานการศึกษาของสถานศึกษาไม่ถูกต้อง` };
   }
   const sheet = qaSheet_(ss, 'QA_Indicators');
+  // ชีตที่สร้างก่อนมีคอลัมน์ "ประเภท" → เติมหัวคอลัมน์ท้าย
+  if (sheet.getLastColumn() < QA_HEADERS.QA_Indicators.length) sheet.getRange(1, QA_HEADERS.QA_Indicators.length).setValue('ประเภท');
   const all = sheet.getDataRange().getValues();
   const index = {};
   for (let i = 1; i < all.length; i++) if (qaSame_(all[i][0], year)) index[all[i][1] + '|' + all[i][2]] = i + 1;
@@ -140,11 +167,12 @@ function handleSaveQaIndicators(data, ss, session) {
       const row = [old[0], old[1], old[2],
         r.text !== undefined ? String(r.text).trim() : old[3],
         r.owner !== undefined ? String(r.owner).trim() : old[4],
-        r.hidden !== undefined ? (r.hidden ? 'ซ่อน' : '') : old[5], session.name, now];
+        r.hidden !== undefined ? (r.hidden ? 'ซ่อน' : '') : old[5], session.name, now,
+        r.type !== undefined ? String(r.type) : (old[8] || '')];
       sheet.getRange(at, 1, 1, row.length).setValues([row]);
       updated++;
     } else {
-      sheet.appendRow([year, r.level, code, String(r.text || '').trim(), String(r.owner || '').trim(), r.hidden ? 'ซ่อน' : '', session.name, now]);
+      sheet.appendRow([year, r.level, code, String(r.text || '').trim(), String(r.owner || '').trim(), r.hidden ? 'ซ่อน' : '', session.name, now, String(r.type || '')]);
       index[key] = sheet.getLastRow();
       added++;
     }
@@ -162,7 +190,7 @@ function qaDesignCtx_(ss, session, data) {
   if (!isOwner && !hasRole_(session, 'qa')) return { error: 'ดูได้เฉพาะมาตรฐานการศึกษาของสถานศึกษาที่คุณรับผิดชอบ' };
   const st = qaYearStatus_(ss, year);
   const canEdit = st === QA_STATUS.OPEN && String(ind[5]) !== 'ซ่อน' && (isOwner || hasRole_(session, 'admin'));
-  return { year: year, level: level, code: code, ind: ind, isOwner: isOwner, canEdit: canEdit, yearStatus: st };
+  return { year: year, level: level, code: code, ind: ind, isOwner: isOwner, canEdit: canEdit, yearStatus: st, type: qaType_(ind[2], ind[3], ind[8]) };
 }
 
 function handleGetQaDesign(data, ss, session) {
@@ -172,21 +200,29 @@ function handleGetQaDesign(data, ss, session) {
   let design = {};
   try { design = row && row[3] ? JSON.parse(row[3]) : {}; } catch (e) { design = {}; }
   return { status: 'success', data: {
-    level: c.level, code: c.code, text: String(c.ind[3]), owner: String(c.ind[4]),
+    level: c.level, code: c.code, text: String(c.ind[3]), owner: String(c.ind[4]), type: c.type, target: qaTarget_(c.type, c.ind[3]),
     design: design, designStatus: row ? String(row[4]) : '', editor: row ? String(row[5]) : '',
     savedAt: row ? String(row[6]) : '', submittedAt: row ? String(row[7]) : '',
     canEdit: c.canEdit, yearStatus: c.yearStatus } };
 }
 
 // ช่องที่ต้องมีก่อนส่ง
-function qaDesignMissing_(d) {
+// ร้อยละ: ครบทุกช่อง / T-Score: ไม่บังคับเครื่องมือ เกณฑ์ วิธีคำนวณ แต่ต้องมีแหล่งข้อมูล
+// เชิงคุณภาพ: ต้องมีการดำเนินการครบ 5 ข้อ ไม่ใช้เกณฑ์/วิธีคำนวณร้อยละ
+function qaDesignMissing_(d, type) {
   const miss = [];
-  if (!String(d.target || '').trim()) miss.push('กลุ่มเป้าหมาย');
+  const has = v => !!String(v || '').trim();
+  if (!has(d.target)) miss.push('กลุ่มเป้าหมาย');
   if (!(d.methods || []).length) miss.push('วิธีเก็บข้อมูล');
-  if (!(d.tools || []).some(t => String(t.name || '').trim())) miss.push('เครื่องมือ');
-  if (!String(d.criteria || '').trim()) miss.push('เกณฑ์ตัดสิน');
-  if (!String(d.period || '').trim()) miss.push('ช่วงเวลาเก็บ');
-  if (!String(d.formula || '').trim()) miss.push('วิธีคำนวณ');
+  if (type !== 'score' && !(d.tools || []).some(t => has(t.name))) miss.push('เครื่องมือ');
+  if (type === 'percent' && !has(d.criteria)) miss.push('เกณฑ์รายบุคคล');
+  if (type === 'score' && !has(d.source)) miss.push('แหล่งข้อมูลผลคะแนน');
+  if (type === 'quality') {
+    const n = (d.items || []).filter(x => has(x.action)).length;
+    if (n < QA_QUALITY_ITEMS) miss.push(`เกณฑ์การดำเนินงาน (กรอกแล้ว ${n}/${QA_QUALITY_ITEMS} ข้อ)`);
+  }
+  if (!has(d.period)) miss.push('ช่วงเวลาเก็บ');
+  if (type === 'percent' && !has(d.formula)) miss.push('วิธีคำนวณ');
   return miss;
 }
 
@@ -207,10 +243,13 @@ function handleSaveQaDesign(data, ss, session) {
     criteria: clean(src.criteria),
     period: clean(src.period),
     formula: clean(src.formula),
-    evidence: clean(src.evidence)
+    evidence: clean(src.evidence),
+    source: clean(src.source),
+    items: (Array.isArray(src.items) ? src.items : []).slice(0, QA_QUALITY_ITEMS)
+      .map(x => ({ action: clean(x && x.action), evidence: clean(x && x.evidence) }))
   };
   if (data.submit) {
-    const miss = qaDesignMissing_(d);
+    const miss = qaDesignMissing_(d, c.type);
     if (miss.length) return { status: 'error', message: 'กรอกให้ครบก่อนส่ง: ' + miss.join(', ') };
   }
   const sheet = qaSheet_(ss, 'QA_Designs');

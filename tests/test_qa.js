@@ -75,3 +75,34 @@ assert.strictEqual(call('saveQaIndicators', { token: Q, year: 2569, rows }).stat
 assert.strictEqual(call('saveQaYear', { token: Q, year: 2569, status: 'เปิด' }).status, 'error');
 assert.strictEqual(call('saveQaYear', { token: A, year: 2569, status: 'เปิด' }).status, 'success');
 console.log('test_qa: ผ่านทั้งหมด');
+
+// ---------- ประเภทมาตรฐานฯ (ร้อยละ / T-Score / เชิงคุณภาพ) ----------
+call('saveQaYear', { token: A, year: 2570, status: 'เปิด' });
+call('saveQaIndicators', { token: Q, year: 2570, rows: [
+  { level: 'ขั้นพื้นฐาน', code: '1.1.1', text: '1.1.1 ผู้เรียนร้อยละ 82 อ่านภาษาไทยระดับดีขึ้นไป', owner: 'นางสาวศศิธร พรหมประเสริฐ' },
+  { level: 'ขั้นพื้นฐาน', code: '1.5.12', text: '1.5.12 สถานศึกษามีผลคะแนนมาตรฐาน (T-Score) ของ NT ตั้งแต่ 50 คะแนนขึ้นไป', owner: 'นางสาวศศิธร พรหมประเสริฐ' },
+  { level: 'ขั้นพื้นฐาน', code: '2.3.1', text: '2.3.1 สถานศึกษามีการประเมินหลักสูตรอยู่ในระดับยอดเยี่ยม', owner: 'นางสาวศศิธร พรหมประเสริฐ' },
+  { level: 'ปฐมวัย', code: '2.1.1', text: '2.1.1 สถานศึกษามีการบริหารจัดการหลักสูตรอยู่ในระดับดีมาก', owner: 'นางสาวศศิธร พรหมประเสริฐ' }] });
+let t = call('getQaIndicators', { token: S, year: 2570 }).data;
+assert.deepStrictEqual(t.map(x => x.type + ':' + x.target), ['percent:ร้อยละ 82', 'score:T-Score ตั้งแต่ 50 คะแนนขึ้นไป', 'quality:ระดับยอดเยี่ยม', 'quality:ระดับดีมาก']);
+const k2 = c => ({ year: 2570, level: 'ขั้นพื้นฐาน', code: c });
+// T-Score: ไม่ต้องมีเครื่องมือ/เกณฑ์/วิธีคำนวณ แต่ต้องมีแหล่งข้อมูล
+const base = { target: 'ป.3', methods: ['ข้อมูลจากระบบ/สถิติ'], period: 'ภาคเรียนที่ 2' };
+assert.ok(/แหล่งข้อมูล/.test(call('saveQaDesign', Object.assign({ token: S, submit: true, design: base }, k2('1.5.12'))).message));
+assert.strictEqual(call('saveQaDesign', Object.assign({ token: S, submit: true, design: Object.assign({ source: 'รายงาน NT สพฐ.' }, base) }, k2('1.5.12'))).designStatus, 'ส่งแล้ว');
+// เชิงคุณภาพ: ต้องครบ 5 ข้อ
+const q = Object.assign({ tools: [{ name: 'checklist' }], items: [1, 2, 3, 4].map(n => ({ action: 'ข้อ ' + n, evidence: '' })) }, base);
+assert.ok(/4\/5/.test(call('saveQaDesign', Object.assign({ token: S, submit: true, design: q }, k2('2.3.1'))).message));
+q.items.push({ action: 'ข้อ 5', evidence: 'เว็บไซต์' });
+assert.strictEqual(call('saveQaDesign', Object.assign({ token: S, submit: true, design: q }, k2('2.3.1'))).designStatus, 'ส่งแล้ว');
+assert.strictEqual(call('getQaDesign', Object.assign({ token: S }, k2('2.3.1'))).data.design.items.length, 5);
+// qa กำหนดประเภทเองได้ และล้างกลับเป็นอัตโนมัติได้
+call('saveQaIndicators', { token: Q, year: 2570, rows: [{ level: 'ขั้นพื้นฐาน', code: '1.1.1', type: 'quality' }] });
+t = call('getQaIndicators', { token: Q, year: 2570 }).data;
+assert.strictEqual(t[0].type, 'quality'); assert.strictEqual(t[0].typeSet, 'quality'); assert.ok(t[0].text.indexOf('ร้อยละ 82') !== -1);
+call('saveQaIndicators', { token: Q, year: 2570, rows: [{ level: 'ขั้นพื้นฐาน', code: '1.1.1', owner: 'นางสาวศศิธร พรหมประเสริฐ' }] });
+assert.strictEqual(call('getQaIndicators', { token: Q, year: 2570 }).data[0].type, 'quality'); // ไม่ส่ง type = คงเดิม
+call('saveQaIndicators', { token: Q, year: 2570, rows: [{ level: 'ขั้นพื้นฐาน', code: '1.1.1', type: '' }] });
+assert.strictEqual(call('getQaIndicators', { token: Q, year: 2570 }).data[0].type, 'percent');
+assert.strictEqual(call('saveQaIndicators', { token: Q, year: 2570, rows: [{ level: 'ขั้นพื้นฐาน', code: '1.1.1', type: 'x' }] }).status, 'error');
+console.log('test_qa (ประเภท): ผ่านทั้งหมด');
