@@ -44,7 +44,7 @@
     const rows = [[{ v: 'เครื่องมือเก็บรวบรวมข้อมูล (iQA-1)', s: 'title' }], []];
     const add = (k, v) => rows.push([{ v: k, s: 'bold' }, { v: v === undefined || v === '' ? '-' : v, s: 'note' }]);
     add('สถานศึกษา', SCHOOL);
-    add('ปีการศึกษา', year);
+    add('ปีการศึกษา', String(year));   // ข้อความ ชิดซ้าย
     add('ระดับ', ind.level);
     add('มาตรฐานการศึกษาของสถานศึกษา', `${ind.code} ${textOf(ind)}`);
     add('ค่าเป้าหมาย', ind.target || '-');
@@ -131,7 +131,7 @@
       const t = personTable(`แบบเก็บรวบรวมข้อมูล รายห้องเรียน ห้อง ${r.room}`,
         `${ind.code} ${textOf(ind)} · ปีการศึกษา ${year} · ${SCHOOL}`, r.list, d, {
           lead: ['เลขที่', 'ชื่อ - สกุล'], widths: [7, 32], extra: EXTRA_ROWS + (r.empty ? 25 : 0), totalLabel: 'นักเรียนทั้งหมด', signer: 'ครูประจำชั้น / ผู้ประเมิน',
-          leadCells: (p, i) => [{ v: p ? (p.no || i + 1) : '', s: 'center' }, { v: p ? p.name : '', s: 'text' }]
+          leadCells: (p, i) => p ? [{ v: p.no || i + 1, s: 'center' }, { v: p.name, s: 'text' }] : [{ v: '', s: 'input' }, { v: '', s: 'inputText' }]
         });
       return Object.assign({ name: roomSheetName(r.room), room: r.room, freeze: 4, landscape: (d.cols || []).length > 5 }, t);
     });
@@ -185,7 +185,8 @@
     const target = num(ind.target);
     const t = personTable('แบบเก็บรวบรวมข้อมูล รายบุคคล (ครู)', `${ind.code} ${textOf(ind)} · ปีการศึกษา ${year} · ${SCHOOL}`, roster, d, {
       lead: ['ที่', 'ชื่อ - สกุล', 'กลุ่มสาระ / สายชั้น'], widths: [6, 30, 24], extra: 3, totalLabel: 'ครูทั้งหมด', signer: 'ผู้ประเมิน',
-      leadCells: (p, i) => [{ v: p ? i + 1 : '', s: 'center' }, { v: p ? p.name : '', s: 'text' }, { v: p ? p.group : '', s: 'text' }]
+      leadCells: (p, i) => p ? [{ v: i + 1, s: 'center' }, { v: p.name, s: 'text' }, { v: p.group, s: 'text' }]
+        : [{ v: '', s: 'input' }, { v: '', s: 'inputText' }, { v: '', s: 'inputText' }]
     });
     const sheetName = 'แบบประเมินครู';
     const grpRange = `'${sheetName}'!${R(t.first, 2)}:${R(t.last, 2)}`, res = `'${sheetName}'!${t.resRange}`;
@@ -222,7 +223,7 @@
       ['ที่', 'รายการสอบ / ด้าน / วิชา', 'คะแนนเฉลี่ยร้อยละของสถานศึกษา', 'คะแนนมาตรฐาน (T-Score)', 'ค่าเป้าหมาย (T-Score)', 'ผล'].map(v => ({ v, s: 'head' }))];
     for (let i = 0; i < 4; i++) {
       const r = rows.length;
-      rows.push([{ v: i + 1, s: 'center' }, { v: i === 0 ? textOf(ind).replace(/^สถานศึกษามีผลคะแนนมาตรฐาน\s*\(T-?Score\)\s*ของ/i, '').replace(/\s*ตั้งแต่.*$/, '') : '', s: 'text' },
+      rows.push([{ v: i + 1, s: 'center' }, { v: i === 0 ? textOf(ind).replace(/^สถานศึกษามีผลคะแนนมาตรฐาน\s*\(T-?Score\)\s*ของ/i, '').replace(/\s*ตั้งแต่.*$/, '') : '', s: i === 0 ? 'wrap' : 'inputText' },
         { v: '', s: 'input' }, { v: '', s: 'input' }, { v: i === 0 ? target : '', s: i === 0 ? 'center' : 'input' },
         { f: `IF(OR(${R(r, 3)}="",${R(r, 4)}=""),"",IF(${R(r, 3)}>=${R(r, 4)},"บรรลุ","ไม่บรรลุ"))`, s: 'calc', str: true }]);
     }
@@ -242,7 +243,7 @@
     const first = rows.length;
     for (let i = 0; i < 5; i++) {
       const it = (d.items || [])[i] || {};
-      rows.push([{ v: i + 1, s: 'center' }, { v: it.action || '', s: 'text' }, { v: '', s: 'input' }, { v: '', s: 'input' }, { v: it.evidence || '', s: 'text' }, { v: '', s: 'text' }]);
+      rows.push([{ v: i + 1, s: 'center' }, { v: it.action || '', s: 'wrap' }, { v: '', s: 'input' }, { v: '', s: 'input' }, { v: it.evidence || '', s: 'inputText' }, { v: '', s: 'inputText' }]);
     }
     const last = rows.length - 1;
     rows.push([]);
@@ -262,11 +263,13 @@
     return [{ name: 'แบบตรวจสอบรายการ', widths: [6, 50, 16, 16, 34, 18], rows, merges: ['A1:F1', 'A2:F2', 'A3:F3', `B${noteRow + 1}:F${noteRow + 1}`], heights, landscape: true }];
   }
 
+  // ทุกแผ่นล็อกไว้ (ไม่มีรหัสผ่าน) แก้ได้เฉพาะช่องสีเหลืองอ่อน — กันสูตรและหัวตารางถูกแก้โดยไม่ตั้งใจ
   function qa1ToolSheets(o) {
     const { ind, design, roster, year } = o;
-    if (ind.type === 'quality') return qualitySheets(ind, design, year);
-    if (ind.type === 'score') return scoreSheets(ind, design, year);
-    return design.subject === 'teacher' ? teacherSheets(ind, design, roster || [], year) : studentSheets(ind, design, roster || [], year);
+    const sheets = ind.type === 'quality' ? qualitySheets(ind, design, year)
+      : ind.type === 'score' ? scoreSheets(ind, design, year)
+      : design.subject === 'teacher' ? teacherSheets(ind, design, roster || [], year) : studentSheets(ind, design, roster || [], year);
+    return sheets.map(sh => Object.assign(sh, { protect: true }));
   }
 
   // ---------- รายงานการออกแบบเครื่องมือ (HTML ขนาด A4 กว้าง 794px) สำหรับแปลงเป็น PDF 1 หน้า ----------
