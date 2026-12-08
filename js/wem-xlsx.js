@@ -5,21 +5,26 @@
 //   const blob = await wemXlsx([{ name: 'แผ่น1', widths: [8, 30], rows: [['หัว', { v: 1 }], [null, { f: 'SUM(B1:B1)', s: 'calc' }]] }]);
 // แผ่นงาน: { name, widths: [ความกว้างคอลัมน์], rows: [[เซลล์]], merges: ['A1:F1'], freeze: แถวที่ตรึง (เช่น 4), landscape }
 // เซลล์: null | ข้อความ | ตัวเลข | { v: ค่า, f: 'สูตรไม่มีเครื่องหมาย =', s: ชื่อรูปแบบ }
-// รูปแบบ (s): title, note, head, text, center, num, calc, calc2 (ทศนิยม 2), total, total2, result, input
+// รูปแบบ (s): title, note, head, text, wrap, center, num, calc, calc2 (ทศนิยม 2), total, total2, result,
+//   input (ช่องกรอกกึ่งกลาง), inputText (ช่องกรอกชิดซ้าย)
 // สูตรจะถูกคำนวณเมื่อเปิดไฟล์ (fullCalcOnLoad)
+// protect: true = ล็อกแผ่นงาน (ไม่มีรหัสผ่าน) แก้ได้เฉพาะช่อง input / inputText ยังปรับความกว้างคอลัมน์/ความสูงแถวได้
+// ข้อความยาวเกินช่องในเซลล์บรรทัดเดียวจะย่อให้พอดี (shrinkToFit) ส่วน head / note / wrap ตัดขึ้นบรรทัดใหม่
 // ==========================================
 (function (root) {
-  const STYLES = ['normal', 'title', 'note', 'head', 'text', 'center', 'num', 'calc', 'calc2', 'total', 'total2', 'result', 'input', 'bold'];
+  const STYLES = ['normal', 'title', 'note', 'head', 'text', 'center', 'num', 'calc', 'calc2', 'total', 'total2', 'result', 'input', 'bold', 'wrap', 'inputText'];
+  const UNLOCKED = ['input', 'inputText'];
   // fontId, fillId, borderId, numFmtId, align
   const XF = {
     normal: [0, 0, 0, 0, ''], title: [2, 0, 0, 0, '<alignment vertical="center"/>'], note: [0, 0, 0, 0, '<alignment wrapText="1" vertical="top"/>'],
     head: [1, 2, 1, 0, '<alignment horizontal="center" vertical="center" wrapText="1"/>'],
-    text: [0, 0, 1, 0, '<alignment vertical="center" wrapText="1"/>'], center: [0, 0, 1, 0, '<alignment horizontal="center" vertical="center"/>'],
-    num: [0, 0, 1, 0, '<alignment horizontal="center" vertical="center"/>'],
-    calc: [0, 3, 1, 0, '<alignment horizontal="center" vertical="center"/>'], calc2: [0, 3, 1, 2, '<alignment horizontal="center" vertical="center"/>'],
-    total: [1, 4, 1, 0, '<alignment horizontal="center" vertical="center" wrapText="1"/>'], total2: [1, 5, 1, 2, '<alignment horizontal="center" vertical="center"/>'],
-    result: [1, 5, 1, 0, '<alignment horizontal="center" vertical="center"/>'], input: [0, 6, 1, 0, '<alignment horizontal="center" vertical="center"/>'],
-    bold: [1, 0, 0, 0, '']
+    text: [0, 0, 1, 0, '<alignment vertical="center" shrinkToFit="1"/>'], center: [0, 0, 1, 0, '<alignment horizontal="center" vertical="center" shrinkToFit="1"/>'],
+    num: [0, 0, 1, 0, '<alignment horizontal="center" vertical="center" shrinkToFit="1"/>'],
+    calc: [0, 3, 1, 0, '<alignment horizontal="center" vertical="center" shrinkToFit="1"/>'], calc2: [0, 3, 1, 2, '<alignment horizontal="center" vertical="center" shrinkToFit="1"/>'],
+    total: [1, 4, 1, 0, '<alignment horizontal="center" vertical="center" shrinkToFit="1"/>'], total2: [1, 5, 1, 2, '<alignment horizontal="center" vertical="center" shrinkToFit="1"/>'],
+    result: [1, 5, 1, 0, '<alignment horizontal="center" vertical="center" shrinkToFit="1"/>'], input: [0, 6, 1, 0, '<alignment horizontal="center" vertical="center" shrinkToFit="1"/>'],
+    bold: [1, 0, 0, 0, ''], wrap: [0, 0, 1, 0, '<alignment vertical="center" wrapText="1"/>'],
+    inputText: [0, 6, 1, 0, '<alignment vertical="center" shrinkToFit="1"/>']
   };
   const FONT = 'TH SarabunPSK';
   const esc = v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -56,7 +61,8 @@
     const merges = (sh.merges || []).length ? `<mergeCells count="${sh.merges.length}">${sh.merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : '';
     return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
       '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
-      '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' + pane + '<sheetFormatPr defaultRowHeight="21"/>' + (cols ? `<cols>${cols}</cols>` : '') + `<sheetData>${rows}</sheetData>` + merges +
+      '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' + pane + '<sheetFormatPr defaultRowHeight="21"/>' + (cols ? `<cols>${cols}</cols>` : '') + `<sheetData>${rows}</sheetData>` +
+      (sh.protect ? '<sheetProtection sheet="1" objects="1" scenarios="1" formatColumns="0" formatRows="0"/>' : '') + merges +
       '<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>' +
       `<pageSetup paperSize="9" orientation="${sh.landscape ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="0"/>` +
       '</worksheet>';
@@ -71,7 +77,9 @@
     const borders = ['<border><left/><right/><top/><bottom/><diagonal/></border>',
       '<border>' + ['left', 'right', 'top', 'bottom'].map(t => side.replace(/\{t\}/g, t)).join('') + '<diagonal/></border>'];
     const xfs = STYLES.map(n => { const [f, fi, b, nf, al] = XF[n];
-      return `<xf numFmtId="${nf}" fontId="${f}" fillId="${fi}" borderId="${b}" xfId="0"${f ? ' applyFont="1"' : ''}${fi ? ' applyFill="1"' : ''}${b ? ' applyBorder="1"' : ''}${nf ? ' applyNumberFormat="1"' : ''}${al ? ' applyAlignment="1">' + al + '</xf>' : '/>'}`; });
+      const open = UNLOCKED.indexOf(n) !== -1;   // ช่องกรอก = ไม่ล็อก
+      const inner = (al || '') + (open ? '<protection locked="0"/>' : '');
+      return `<xf numFmtId="${nf}" fontId="${f}" fillId="${fi}" borderId="${b}" xfId="0"${f ? ' applyFont="1"' : ''}${fi ? ' applyFill="1"' : ''}${b ? ' applyBorder="1"' : ''}${nf ? ' applyNumberFormat="1"' : ''}${al ? ' applyAlignment="1"' : ''}${open ? ' applyProtection="1"' : ''}${inner ? '>' + inner + '</xf>' : '/>'}`; });
     return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
       `<fonts count="${fonts.length}">${fonts.join('')}</fonts><fills count="${fills.length}">${fills.join('')}</fills>` +
       `<borders count="${borders.length}">${borders.join('')}</borders>` +
