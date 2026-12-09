@@ -105,7 +105,7 @@
                         <div class="w-8 h-8 bg-amber-50 group-hover:bg-white/20 rounded-full flex items-center justify-center shrink-0 transition-colors"><i class="fa-solid fa-calendar-check text-amber-600 group-hover:text-white text-sm transition-colors"></i></div>
                         <span class="text-sm font-medium text-gray-700 group-hover:text-white transition-colors">สถิติการมาเรียนของนักเรียน</span>
                     </a>
-                    <a href="#" id="menu-hr-7" class="group bg-white hover:bg-amber-500 rounded-lg shadow-sm hover:shadow-md border border-gray-100 hover:border-transparent py-2 px-4 flex items-center gap-3 transition-all duration-300">
+                    <a href="p-06WeightHeight.html" id="menu-hr-7" class="group bg-white hover:bg-amber-500 rounded-lg shadow-sm hover:shadow-md border border-gray-100 hover:border-transparent py-2 px-4 flex items-center gap-3 transition-all duration-300">
                         <div class="w-8 h-8 bg-amber-50 group-hover:bg-white/20 rounded-full flex items-center justify-center shrink-0 transition-colors"><i class="fa-solid fa-weight-scale text-amber-600 group-hover:text-white text-sm transition-colors"></i></div>
                         <span class="text-sm font-medium text-gray-700 group-hover:text-white transition-colors">น้ำหนัก/ส่วนสูงของนักเรียน</span>
                     </a>
@@ -237,6 +237,7 @@
                             <label class="flex items-center gap-2"><input type="checkbox" class="edit-role accent-navy-800" value="testbank"> กลั่นกรองข้อสอบ</label>
                             <label class="flex items-center gap-2"><input type="checkbox" class="edit-role accent-navy-800" value="budget"> งบประมาณ</label>
                             <label class="flex items-center gap-2"><input type="checkbox" class="edit-role accent-navy-800" value="qa"> ประกันคุณภาพ</label>
+                            <label class="flex items-center gap-2"><input type="checkbox" class="edit-role accent-navy-800" value="health"> งานอนามัย</label>
                         </div>
                         <p class="text-xs text-gray-400 mt-1">ไม่เลือก = ครูผู้ใช้งานทั่วไป</p>
                     </div>
@@ -685,7 +686,7 @@
         function closeEditUserModal() { document.getElementById('editUserModal').classList.add('hidden'); }
 
         // ---------- ส่วนเสริมการจัดการผู้ใช้ ----------
-        const ROLE_LABELS = { admin: 'ผู้ดูแลระบบ', salary: 'งานบุคคล', plc: 'กำกับติดตาม PLC', testbank: 'กลั่นกรองข้อสอบ', budget: 'งบประมาณ', qa: 'ประกันคุณภาพ' };
+        const ROLE_LABELS = { admin: 'ผู้ดูแลระบบ', salary: 'งานบุคคล', plc: 'กำกับติดตาม PLC', testbank: 'กลั่นกรองข้อสอบ', budget: 'งบประมาณ', qa: 'ประกันคุณภาพ', health: 'งานอนามัย' };
         const parseRoleList = (value) => String(value || '').split(',').map(r => r.trim()).filter(r => ROLE_LABELS[r]);
 
         function roleBadges(value) {

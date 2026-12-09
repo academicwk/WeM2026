@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>น้ำหนัก/ส่วนสูงของนักเรียน | WeM</title>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="js/wem-api.js"></script>
+    <script src="js/wem-common.js"></script>
+    <script src="js/wem-xlsx.js"></script>
+</head>
+<body class="bg-slate-100 font-sans antialiased text-gray-800 flex h-screen overflow-hidden">
+
+    <div id="sidebar-container" class="h-full flex shrink-0"></div>
+
+    <main class="flex-1 flex flex-col h-full relative w-full">
+        <header class="h-20 bg-white shadow-sm flex items-center justify-between px-6 z-10 shrink-0 border-b border-gray-200">
+            <div class="flex items-center gap-4">
+                <button onclick="toggleSidebar()" class="md:hidden text-navy-900 focus:outline-none text-2xl shrink-0"><i class="fa-solid fa-bars"></i></button>
+                <div class="border-l-4 border-gold-500 pl-3 py-1">
+                    <h2 class="text-base sm:text-xl font-bold text-navy-900 leading-snug">น้ำหนัก/ส่วนสูงของนักเรียน</h2>
+                    <p class="text-xs font-medium text-gray-500 mt-1.5">ภาวะโภชนาการ (น้ำหนักตามเกณฑ์ส่วนสูง) รายเดือน</p>
+                </div>
+            </div>
+            <div class="hidden sm:flex items-center text-lg text-green-900 font-medium gap-2 shrink-0">
+                <img src="https://img2.pic.in.th/4d3a830f3eb506411.png" alt="Icon" class="h-12 w-auto object-contain">
+                <span id="current-date"></span>
+            </div>
+        </header>
+
+        <div class="flex-1 p-4 sm:p-6 overflow-y-auto bg-slate-50 relative">
+            <div class="max-w-5xl mx-auto pb-10">
+                <!-- แท็บ (แสดงเมื่อผู้ใช้ดูรายคนได้) -->
+                <div id="wh-tabs" class="hidden mb-4 inline-flex rounded-xl bg-white border border-slate-200 p-1 gap-1"></div>
+
+                <!-- ภาพรวม: ทุกคนดูได้ ไม่มีชื่อนักเรียน -->
+                <section id="wh-dash">
+                    <div class="flex flex-col sm:flex-row gap-2 sm:items-center mb-3">
+                        <select id="wh-month" onchange="whRenderDash()" class="border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white outline-none focus:ring-2 focus:ring-navy-800 sm:w-52" aria-label="เดือน"></select>
+                        <select id="wh-level" onchange="whRenderDash()" class="border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white outline-none focus:ring-2 focus:ring-navy-800 sm:w-44" aria-label="ระดับชั้น"></select>
+                        <div class="flex-1"></div>
+                        <button onclick="whExportDash()" class="bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 py-2 px-4 rounded-lg font-semibold text-sm flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-file-excel text-emerald-600"></i> ส่งออก Excel
+                        </button>
+                    </div>
+                    <div id="wh-dash-body"></div>
+                </section>
+
+                <!-- รายคน: ครูประจำชั้น / งานอนามัย / ผอ. / รอง ผอ. -->
+                <section id="wh-room" class="hidden">
+                    <div class="flex flex-col sm:flex-row gap-2 sm:items-center mb-3">
+                        <select id="wh-room-sel" onchange="whLoadRoom(this.value)" class="border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white outline-none focus:ring-2 focus:ring-navy-800 sm:w-40" aria-label="ห้อง"></select>
+                        <input id="wh-search" oninput="whRenderRoom()" type="search" placeholder="ค้นหาชื่อ หรือเลขที่" class="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white outline-none focus:ring-2 focus:ring-navy-800">
+                        <button onclick="whExportRoom()" class="bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 py-2 px-4 rounded-lg font-semibold text-sm flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-file-excel text-emerald-600"></i> ส่งออก Excel ห้องนี้
+                        </button>
+                    </div>
+                    <div id="wh-room-summary" class="flex flex-wrap gap-2 mb-3"></div>
+                    <div id="wh-room-list" class="flex flex-col gap-3"></div>
+                </section>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // ==========================================
+        // น้ำหนัก/ส่วนสูงของนักเรียน — ข้อมูลจากไฟล์ "03 น้ำหนักส่วนสูง" (อ่านอย่างเดียว)
+        // ภาพรวม: ทุกคน (จำนวนรวมรายห้อง ไม่มีชื่อ) / รายคน: ครูประจำชั้นห้องตนเอง, งานอนามัย·ผอ.·รอง ผอ. ทุกห้อง
+        // ==========================================
+        let currentUser = null;
+        const WH = { results: [], months: [], stats: {}, rooms: [], myRooms: [], canAll: false, room: null, roomData: null, filter: '' };
+        const WH_STYLE = {
+            'ผอม':        { color: '#DC2626', pill: 'bg-red-100 text-red-800' },
+            'ค่อนข้างผอม': { color: '#F59E0B', pill: 'bg-amber-100 text-amber-800' },
+            'สมส่วน':      { color: '#16A34A', pill: 'bg-green-100 text-green-800' },
+            'ท้วม':        { color: '#38BDF8', pill: 'bg-sky-100 text-sky-800' },
+            'เริ่มอ้วน':    { color: '#8B5CF6', pill: 'bg-violet-100 text-violet-800' },
+            'อ้วน':        { color: '#BE185D', pill: 'bg-pink-100 text-pink-800' },
+            'รอข้อมูล':    { color: '#CBD5E1', pill: 'bg-slate-100 text-slate-600' }
+        };
+        const WH_SHORT = ['พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.', 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.'];
+        const whShort = key => WH_SHORT[key % 100] || '';
+        const whEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const whPct = (a, b) => b ? Math.round(a * 1000 / b) / 10 : 0;
+        const whGrade = room => String(room).split('/')[0];             // "ป.1/2" → "ป.1"
+        const whLevelOf = room => String(room).startsWith('อ.') ? 'อนุบาล' : 'ประถม';
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            await loadSidebarComponent();
+            currentUser = initUserProfile();
+            if (!currentUser) return;
+            if (wemSession.hasRole('admin')) {
+                ['btn-settings', 'btn-user-settings'].forEach(id => { const b = document.getElementById(id); if (b) b.classList.replace('hidden', 'flex'); });
+            }
+            whLoad();
+        });
+
+        async function whLoad() {
+            const body = document.getElementById('wh-dash-body');
+            body.innerHTML = `<div class="text-center py-10"><i class="fa-solid fa-circle-notch fa-spin text-4xl text-navy-800"></i></div>`;
+            try {
+                const res = await wemApi({ action: 'getWhDashboard' });
+                if (res.status !== 'success') { body.innerHTML = `<div class="text-center py-10 text-red-500">${whEsc(res.message || 'ไม่สามารถโหลดข้อมูลได้')}</div>`; return; }
+                Object.assign(WH, { results: res.results || [], months: res.months || [], stats: res.stats || {}, rooms: res.rooms || [], myRooms: res.myRooms || [], canAll: !!res.canAll });
+                whFillFilters();
+                whRenderDash();
+                if (WH.myRooms.length) {
+                    const sel = document.getElementById('wh-room-sel');
+                    sel.innerHTML = WH.myRooms.map(r => `<option value="${whEsc(r)}">${whEsc(r)}</option>`).join('');
+                    if (WH.myRooms.length === 1) sel.classList.add('hidden');
+                    const tabs = document.getElementById('wh-tabs');
+                    tabs.innerHTML = `<button id="wh-tab-dash" onclick="whTab('dash')" class="px-4 py-2 rounded-lg text-sm font-semibold">ภาพรวมโรงเรียน</button>
+                        <button id="wh-tab-room" onclick="whTab('room')" class="px-4 py-2 rounded-lg text-sm font-semibold">${WH.canAll ? 'นักเรียนรายคน' : 'นักเรียนห้อง ' + whEsc(WH.myRooms[0])}</button>`;
+                    tabs.classList.remove('hidden');
+                    whTab(WH.canAll ? 'dash' : 'room'); // ครูประจำชั้นเปิดห้องตัวเองก่อน
+                }
+            } catch (e) { body.innerHTML = `<div class="text-center py-10 text-red-500">การเชื่อมต่อผิดพลาด</div>`; }
+        }
+
+        function whTab(t) {
+            document.getElementById('wh-dash').classList.toggle('hidden', t !== 'dash');
+            document.getElementById('wh-room').classList.toggle('hidden', t !== 'room');
+            ['dash', 'room'].forEach(k => {
+                const b = document.getElementById('wh-tab-' + k);
+                if (b) b.className = 'px-4 py-2 rounded-lg text-sm font-semibold ' + (k === t ? 'bg-navy-900 text-white' : 'text-slate-600 hover:bg-slate-100');
+            });
+            if (t === 'room' && !WH.roomData) whLoadRoom(document.getElementById('wh-room-sel').value);
+        }
+
+        function whFillFilters() {
+            const m = document.getElementById('wh-month');
+            m.innerHTML = WH.months.slice().reverse().map(x => `<option value="${x.key}">${whEsc(x.label)}</option>`).join('') || '<option value="">ยังไม่มีข้อมูล</option>';
+            const grades = [...new Set(WH.rooms.map(whGrade))];
+            document.getElementById('wh-level').innerHTML = ['<option value="">ทุกระดับชั้น</option>', '<option value="อนุบาล">อนุบาลทั้งหมด</option>', '<option value="ประถม">ประถมทั้งหมด</option>']
+                .concat(grades.map(g => `<option value="${whEsc(g)}">ชั้น ${whEsc(g)}</option>`)).join('');
+        }
+
+        // ห้องที่อยู่ในตัวกรองระดับชั้น
+        function whRoomsIn(level) {
+            return WH.rooms.filter(r => !level || (level === 'อนุบาล' || level === 'ประถม' ? whLevelOf(r) === level : whGrade(r) === level));
+        }
+        // รวมสถิติของหลายห้องในเดือนหนึ่ง → { n, c[], w }
+        function whSum(key, rooms) {
+            const t = { n: 0, c: WH.results.map(() => 0), w: 0 };
+            const s = WH.stats[key] || {};
+            rooms.forEach(r => { const x = s[r]; if (!x) return; t.n += x.n; t.w += x.w; x.c.forEach((v, i) => { t.c[i] += v; }); });
+            return t;
+        }
+        const whMeasured = t => t.n - t.w;
+
+        // แท่งสัดส่วน 6 ระดับ (คิดจากผู้ที่ชั่งแล้ว)
+        function whBar(t, h) {
+            const m = whMeasured(t);
+            if (!m) return `<div class="rounded-md bg-slate-100" style="height:${h}px"></div>`;
+            return `<div class="flex rounded-md overflow-hidden" style="height:${h}px">` + WH.results.map((r, i) => t.c[i]
+                ? `<div title="${r} ${t.c[i]} คน (${whPct(t.c[i], m)}%)" style="width:${t.c[i] * 100 / m}%;background:${WH_STYLE[r].color}"></div>` : '').join('') + '</div>';
+        }
+
+        function whRenderDash() {
+            const body = document.getElementById('wh-dash-body');
+            const key = Number(document.getElementById('wh-month').value);
+            const level = document.getElementById('wh-level').value;
+            if (!key) { body.innerHTML = `<div class="bg-white p-8 rounded-2xl border border-gray-200 text-center text-slate-500">ยังไม่มีข้อมูลน้ำหนัก/ส่วนสูง</div>`; return; }
+            const rooms = whRoomsIn(level);
+            const t = whSum(key, rooms), m = whMeasured(t);
+            const idx = r => WH.results.indexOf(r);
+            const under = t.c[idx('ผอม')] + t.c[idx('ค่อนข้างผอม')];
+            const over = t.c[idx('ท้วม')] + t.c[idx('เริ่มอ้วน')] + t.c[idx('อ้วน')];
+            const tile = (label, big, sub, tone) => `<div class="bg-white rounded-xl border border-slate-200 p-3">
+                <p class="text-xs text-slate-500">${label}</p><p class="text-2xl font-bold ${tone}">${big}<span class="text-xs font-medium text-slate-500">${sub}</span></p></div>`;
+
+            let html = `<div class="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3 mb-4">
+                ${tile('ชั่ง/วัดแล้ว', m.toLocaleString(), ' / ' + t.n.toLocaleString() + ' คน', 'text-navy-900')}
+                ${tile('สมส่วน', whPct(t.c[idx('สมส่วน')], m), '%', 'text-green-700')}
+                ${tile('ต่ำกว่าเกณฑ์ (ผอม + ค่อนข้างผอม)', whPct(under, m), '%', 'text-amber-600')}
+                ${tile('เกินเกณฑ์ (ท้วม + เริ่มอ้วน + อ้วน)', whPct(over, m), '%', 'text-pink-700')}
+            </div>`;
+
+            // สัดส่วนเดือนที่เลือก + คำอธิบายสี
+            html += `<div class="bg-white rounded-xl border border-slate-200 p-4 mb-4">
+                <p class="text-sm font-bold text-navy-900 mb-2">สัดส่วนภาวะโภชนาการ (น้ำหนักตามเกณฑ์ส่วนสูง)</p>
+                ${whBar(t, 26)}
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-2 mt-3">` + WH.results.map((r, i) => `
+                    <div class="flex items-center gap-2 text-sm"><span class="w-3 h-3 rounded-sm shrink-0" style="background:${WH_STYLE[r].color}"></span>
+                    <span class="text-slate-600 whitespace-nowrap">${r}</span><span class="ml-auto font-semibold text-navy-900">${t.c[i]}</span><span class="text-xs text-slate-400 w-12 text-right">${whPct(t.c[i], m)}%</span></div>`).join('') +
+                `</div>${t.w ? `<p class="text-xs text-slate-400 mt-2">ยังไม่มีผล (รอข้อมูล) ${t.w} คน ไม่นับในร้อยละ</p>` : ''}</div>`;
+
+            // แนวโน้มรายเดือน
+            html += `<div class="bg-white rounded-xl border border-slate-200 p-4 mb-4"><p class="text-sm font-bold text-navy-900 mb-2">แนวโน้มรายเดือน <span class="text-xs font-normal text-slate-400">(ตัวเลขด้านขวา = ร้อยละสมส่วน)</span></p><div class="flex flex-col gap-1.5">` +
+                WH.months.map(x => { const s = whSum(x.key, rooms); return `<div class="flex items-center gap-2 text-xs ${x.key === key ? 'font-bold text-navy-900' : 'text-slate-500'}">
+                    <span class="w-24 shrink-0 whitespace-nowrap">${whEsc(x.label)}</span><div class="flex-1">${whBar(s, 14)}</div><span class="w-12 text-right shrink-0">${whPct(s.c[idx('สมส่วน')], whMeasured(s))}%</span></div>`; }).join('') + `</div></div>`;
+
+            // ตารางรายชั้น (กดดูรายห้อง)
+            const grades = [...new Set(rooms.map(whGrade))];
+            const head = `<th class="px-2 py-2 text-left">ชั้น / ห้อง</th><th class="px-2 py-2">นักเรียน</th><th class="px-2 py-2">ชั่งแล้ว</th>` +
+                WH.results.map(r => `<th class="px-2 py-2 whitespace-nowrap"><span class="inline-block w-2 h-2 rounded-sm mr-1" style="background:${WH_STYLE[r].color}"></span>${r}</th>`).join('') + `<th class="px-2 py-2 w-28">สัดส่วน</th>`;
+            const row = (label, s, cls, attrs) => `<tr class="${cls}" ${attrs || ''}><td class="px-2 py-1.5 text-left whitespace-nowrap">${label}</td><td class="px-2 py-1.5">${s.n}</td><td class="px-2 py-1.5">${whMeasured(s)}</td>` +
+                s.c.map(v => `<td class="px-2 py-1.5 whitespace-nowrap">${v}<span class="text-[11px] text-slate-400 ml-1">${whPct(v, whMeasured(s))}%</span></td>`).join('') + `<td class="px-2 py-1.5">${whBar(s, 10)}</td></tr>`;
+            let rowsHtml = '';
+            grades.forEach((g, gi) => {
+                const rs = rooms.filter(r => whGrade(r) === g);
+                rowsHtml += row(`<i class="fa-solid fa-chevron-right text-[10px] text-slate-400 mr-1 transition-transform" id="wh-chev-${gi}"></i>ชั้น ${whEsc(g)}`, whSum(key, rs), 'bg-white font-semibold text-navy-900 cursor-pointer hover:bg-slate-50 border-t border-slate-100', `onclick="whToggleGrade(${gi})"`);
+                rs.forEach(r => { rowsHtml += row(`<span class="pl-5">${whEsc(r)}</span>`, whSum(key, [r]), `hidden wh-g-${gi} bg-slate-50 text-slate-600`); });
+            });
+            html += `<div class="bg-white rounded-xl border border-slate-200 p-4"><p class="text-sm font-bold text-navy-900 mb-1">รายชั้น / รายห้อง <span class="text-xs font-normal text-slate-400">(กดชั้นเพื่อดูรายห้อง)</span></p>
+                <div class="overflow-x-auto"><table class="w-full text-sm text-center"><thead class="text-xs text-slate-500 border-b border-slate-200"><tr>${head}</tr></thead>
+                <tbody>${rowsHtml}${row('รวม', t, 'bg-slate-100 font-bold text-navy-900 border-t-2 border-slate-300')}</tbody></table></div></div>`;
+            body.innerHTML = html;
+        }
+
+        function whToggleGrade(gi) {
+            const rows = document.querySelectorAll('.wh-g-' + gi);
+            const open = rows.length && rows[0].classList.contains('hidden');
+            rows.forEach(r => r.classList.toggle('hidden', !open));
+            const c = document.getElementById('wh-chev-' + gi); if (c) c.style.transform = open ? 'rotate(90deg)' : '';
+        }
+
+        // ---------- รายคน ----------
+        async function whLoadRoom(room) {
+            if (!room) return;
+            WH.room = room; WH.filter = '';
+            const list = document.getElementById('wh-room-list');
+            document.getElementById('wh-room-summary').innerHTML = '';
+            list.innerHTML = `<div class="text-center py-10"><i class="fa-solid fa-circle-notch fa-spin text-4xl text-navy-800"></i></div>`;
+            try {
+                const res = await wemApi({ action: 'getWhRoom', room });
+                if (res.status !== 'success') { list.innerHTML = `<div class="text-center py-10 text-red-500">${whEsc(res.message || 'ไม่สามารถโหลดข้อมูลได้')}</div>`; return; }
+                WH.roomData = res;
+                whRenderRoom();
+            } catch (e) { list.innerHTML = `<div class="text-center py-10 text-red-500">การเชื่อมต่อผิดพลาด</div>`; }
+        }
+        const whLast = s => s.records[s.records.length - 1];
+        function whSetFilter(r) { WH.filter = WH.filter === r ? '' : r; whRenderRoom(); }
+
+        function whRenderRoom() {
+            const d = WH.roomData; if (!d) return;
+            const list = document.getElementById('wh-room-list');
+            const lastKey = d.months.length ? d.months[d.months.length - 1].key : 0;
+            const lastLabel = d.months.length ? d.months[d.months.length - 1].label : '';
+            // ป้ายสรุปเดือนล่าสุด (กดกรอง)
+            const cnt = {}; d.students.forEach(s => { const l = whLast(s); if (l.key === lastKey) cnt[l.result] = (cnt[l.result] || 0) + 1; });
+            document.getElementById('wh-room-summary').innerHTML = `<span class="text-xs text-slate-500 self-center mr-1">${whEsc(d.room)} · ${whEsc(lastLabel)} · ${d.students.length} คน</span>` +
+                WH.results.concat(['รอข้อมูล']).filter(r => cnt[r]).map(r => `<button type="button" onclick="whSetFilter('${r}')" class="rounded-full px-3 py-1 text-xs font-semibold ${WH_STYLE[r].pill} ${WH.filter && WH.filter !== r ? 'opacity-40' : ''} ${WH.filter === r ? 'ring-2 ring-offset-1 ring-slate-400' : ''}">${r} ${cnt[r]}</button>`).join('');
+
+            const q = document.getElementById('wh-search').value.trim();
+            const shown = d.students.filter(s => (!q || s.name.includes(q) || String(s.sno) === q) && (!WH.filter || whLast(s).result === WH.filter));
+            list.innerHTML = '';
+            if (!shown.length) { list.innerHTML = `<div class="bg-white p-8 rounded-2xl border border-gray-200 text-center text-slate-500">ไม่พบนักเรียนที่ตรงกับเงื่อนไข</div>`; return; }
+            shown.forEach(s => {
+                const l = whLast(s), first = s.records.find(r => r.weight);
+                const st = WH_STYLE[l.result] || WH_STYLE['รอข้อมูล'];
+                const meta = l.result === 'รอข้อมูล' ? `${whShort(l.key)} · ยังไม่มีผล`
+                    : `${whShort(l.key)} · ${l.weight} กก. · ${l.height} ซม. · BMI ${l.bmi ?? '-'}`;
+                const hist = s.records.map(r => `<span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${(WH_STYLE[r.result] || WH_STYLE['รอข้อมูล']).pill}" title="${whEsc(r.result)}${r.height ? ' · ' + r.height + ' ซม.' : ''}">${whShort(r.key)} ${r.weight ?? '-'}</span>`).join('');
+                let diff = '';
+                if (first && l.weight && first.key !== l.key) {
+                    const dw = Math.round((l.weight - first.weight) * 10) / 10, dh = Math.round((l.height - first.height) * 10) / 10;
+                    diff = `<p class="text-xs text-slate-500 mt-1.5">${dw >= 0 ? '+' : ''}${dw} กก. / ${dh >= 0 ? '+' : ''}${dh} ซม. จาก ${whShort(first.key)}</p>`;
+                }
+                list.appendChild(wemRowCard({
+                    icon: 'fa-solid fa-child-reaching', iconTone: l.result === 'สมส่วน' ? 'emerald' : (l.result === 'รอข้อมูล' ? 'slate' : 'amber'),
+                    title: `${s.sno ? s.sno + '. ' : ''}${whEsc(s.name)}`,
+                    meta: whEsc(meta) + (l.key !== lastKey ? ' <span class="text-amber-700">(ไม่มีข้อมูลเดือนล่าสุด)</span>' : ''),
+                    status: { text: l.result, className: st.pill },
+                    extra: `<div class="mt-2.5 pt-2.5 border-t border-slate-100"><div class="flex flex-wrap items-center gap-1.5"><span class="text-[11px] text-slate-400 mr-0.5">ย้อนหลัง (กก.)</span>${hist}</div>${diff}</div>`
+                }));
+            });
+        }
+
+        // ---------- ส่งออก Excel ----------
+        async function whExportDash() {
+            const key = Number(document.getElementById('wh-month').value); if (!key) return;
+            const level = document.getElementById('wh-level').value;
+            const label = (WH.months.find(m => m.key === key) || {}).label || '';
+            const rooms = whRoomsIn(level);
+            const R = WH.results;
+            const head = ['ชั้น / ห้อง', 'นักเรียน', 'ชั่งแล้ว'].concat(R.flatMap(r => [r + ' (คน)', '%'])).map(v => ({ v, s: 'head' }));
+            const line = (name, s, style) => [{ v: name, s: style === 'total' ? 'total' : 'text' }, { v: s.n, s: style || 'num' }, { v: whMeasured(s), s: style || 'num' }]
+                .concat(s.c.flatMap(v => [{ v, s: style || 'num' }, { v: whPct(v, whMeasured(s)), s: style === 'total' ? 'total2' : 'calc2' }]));
+            const rows = [[{ v: 'สรุปภาวะโภชนาการ (น้ำหนักตามเกณฑ์ส่วนสูง) ' + label + (level ? ' — ' + level : ''), s: 'title' }], [{ v: 'ร้อยละคิดจากผู้ที่ชั่งแล้ว', s: 'note' }], head];
+            [...new Set(rooms.map(whGrade))].forEach(g => {
+                const rs = rooms.filter(r => whGrade(r) === g);
+                rs.forEach(r => rows.push(line(r, whSum(key, [r]))));
+                rows.push(line('รวมชั้น ' + g, whSum(key, rs), 'total'));
+            });
+            rows.push(line('รวมทั้งหมด', whSum(key, rooms), 'total'));
+            const trend = [[{ v: 'แนวโน้มรายเดือน (ร้อยละ)' + (level ? ' — ' + level : ''), s: 'title' }], ['เดือน', 'นักเรียน', 'ชั่งแล้ว'].concat(R).map(v => ({ v, s: 'head' }))]
+                .concat(WH.months.map(m => { const s = whSum(m.key, rooms); return [{ v: m.label, s: 'text' }, s.n, whMeasured(s)].concat(s.c.map(v => ({ v: whPct(v, whMeasured(s)), s: 'calc2' }))); }));
+            try {
+                await wemXlsxDownload([
+                    { name: 'สรุป ' + label, widths: [16, 9, 9].concat(R.flatMap(() => [10, 7])), rows, freeze: 3, landscape: true },
+                    { name: 'แนวโน้มรายเดือน', widths: [20, 9, 9].concat(R.map(() => 11)), rows: trend, freeze: 2, landscape: true }
+                ], `น้ำหนักส่วนสูง_สรุป_${label}${level ? '_' + level : ''}`);
+            } catch (e) { Swal.fire('ผิดพลาด', 'สร้างไฟล์ Excel ไม่สำเร็จ', 'error'); }
+        }
+
+        async function whExportRoom() {
+            const d = WH.roomData; if (!d) return;
+            const lab = k => (d.months.find(m => m.key === k) || {}).label || '';
+            // แผ่นสรุปย้อนหลัง: เลขที่ | เลขประจำตัว | ชื่อ | แต่ละเดือน (น้ำหนัก ส่วนสูง ผล)
+            const top = [{ v: 'เลขที่', s: 'head' }, { v: 'เลขประจำตัว', s: 'head' }, { v: 'ชื่อ - สกุล', s: 'head' }].concat(d.months.flatMap(m => [{ v: m.label, s: 'head' }, { v: '', s: 'head' }, { v: '', s: 'head' }]));
+            const sub = [{ v: '', s: 'head' }, { v: '', s: 'head' }, { v: '', s: 'head' }].concat(d.months.flatMap(() => ['น้ำหนัก', 'ส่วนสูง', 'ผล'].map(v => ({ v, s: 'head' }))));
+            const merges = ['A1:' + wemXlsxCol(2 + d.months.length * 3) + '1', 'A2:A3', 'B2:B3', 'C2:C3'].concat(d.months.map((m, i) => wemXlsxCol(3 + i * 3) + '2:' + wemXlsxCol(5 + i * 3) + '2'));
+            const hist = [[{ v: 'น้ำหนัก/ส่วนสูง ห้อง ' + d.room + ' (ย้อนหลัง)', s: 'title' }], top, sub].concat(d.students.map(s => {
+                const by = {}; s.records.forEach(r => { by[r.key] = r; });
+                return [{ v: s.sno, s: 'num' }, { v: s.sid, s: 'center' }, { v: s.name, s: 'text' }].concat(d.months.flatMap(m => { const r = by[m.key];
+                    return r ? [{ v: r.weight ?? '', s: 'num' }, { v: r.height ?? '', s: 'num' }, { v: r.result, s: 'center' }] : [{ v: '', s: 'num' }, { v: '', s: 'num' }, { v: '', s: 'center' }]; }));
+            }));
+            const sheets = [{ name: 'สรุปย้อนหลัง', widths: [7, 11, 28].concat(d.months.flatMap(() => [8, 8, 11])), rows: hist, merges, freeze: 3, landscape: true }];
+            // แผ่นรายเดือน (ล่าสุดก่อน)
+            d.months.slice().reverse().forEach(m => {
+                const rows = [[{ v: 'น้ำหนัก/ส่วนสูง ห้อง ' + d.room + ' ' + m.label, s: 'title' }], ['เลขที่', 'เลขประจำตัว', 'ชื่อ - สกุล', 'น้ำหนัก (กก.)', 'ส่วนสูง (ซม.)', 'BMI', 'ผล'].map(v => ({ v, s: 'head' }))];
+                d.students.forEach(s => { const r = s.records.find(x => x.key === m.key); if (!r) return;
+                    rows.push([{ v: s.sno, s: 'num' }, { v: s.sid, s: 'center' }, { v: s.name, s: 'text' }, { v: r.weight ?? '', s: 'num' }, { v: r.height ?? '', s: 'num' }, { v: r.bmi ?? '', s: 'calc2' }, { v: r.result, s: 'center' }]); });
+                rows.push([]);
+                WH.results.concat(['รอข้อมูล']).forEach(res => { const n = d.students.filter(s => (s.records.find(x => x.key === m.key) || {}).result === res).length; if (n) rows.push([null, null, { v: res, s: 'text' }, { v: n, s: 'total' }]); });
+                sheets.push({ name: WH_SHORT[m.key % 100] + ' ' + String(m.label).split(' ').pop(), widths: [7, 11, 28, 12, 12, 9, 13], rows, freeze: 2 });
+            });
+            try { await wemXlsxDownload(sheets, `น้ำหนักส่วนสูง_${d.room.replace('/', '-')}`); }
+            catch (e) { Swal.fire('ผิดพลาด', 'สร้างไฟล์ Excel ไม่สำเร็จ', 'error'); }
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,114 @@
+// ==========================================
+// น้ำหนัก/ส่วนสูงของนักเรียน — อ่านอย่างเดียวจากไฟล์ "03 น้ำหนักส่วนสูง" ชีต Record
+// (ข้อมูลบันทึกจากระบบอื่น WeM ไม่เขียนกลับ)
+// คอลัมน์: Timestamp, RecordMonth, Term (1/2569), Room (ป.1/1), SID, SNO, FullName, Weight, Height, BMI, Result
+// - แดชบอร์ด (getWhDashboard): ทุกคน ได้เฉพาะจำนวนรวมรายห้อง/รายเดือน ไม่มีชื่อนักเรียน
+// - รายคน (getWhRoom): ครูประจำชั้น (ช่อง Room ใน Users ตรงกับห้อง) เห็นห้องตัวเอง
+//   บทบาท health ("งานอนามัย") / admin / ตำแหน่ง ผอ. และรอง ผอ. เห็นทุกห้อง
+// ==========================================
+const WH_SHEET_ID = '1BhJ0HMf9BuCt7SAWmKna7XLC1lHj27AoCHPa4yHhjIs';
+const WH_SHEET = 'Record';
+const WH_RESULTS = ['ผอม', 'ค่อนข้างผอม', 'สมส่วน', 'ท้วม', 'เริ่มอ้วน', 'อ้วน'];
+const WH_WAIT = 'รอข้อมูล';
+// ลำดับเดือนในปีการศึกษา (พ.ค. → เม.ย.)
+const WH_MONTHS = ['พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม', 'มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน'];
+const WH_ROOM_RE = /^(อ|ป)\.\d+\/\d+$/;
+
+function whNum_(v) { const n = Number(v); return isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null; }
+
+// อ่านทุกแถว → [{ key, label, room, sid, sno, name, weight, height, bmi, result }]
+// key = ปีการศึกษา*100 + ลำดับเดือน (เรียงได้) label = "พฤศจิกายน 2569" (ม.ค.–เม.ย. เป็นปี พ.ศ. ถัดไป)
+// ถ้านักเรียนคนเดียวมีหลายแถวในเดือนเดียวกัน ใช้แถวล่าสุด
+function whRows_() {
+  const sheet = SpreadsheetApp.openById(WH_SHEET_ID).getSheetByName(WH_SHEET);
+  if (!sheet) return [];
+  const values = sheet.getDataRange().getDisplayValues(); // ข้อความตามที่เห็น (กัน Term "1/2569" ถูกแปลงเป็นวันที่)
+  if (values.length < 2) return [];
+  const t = readByHeaders_(values, {
+    month: 'RecordMonth', term: 'Term', room: 'Room', sid: 'SID', sno: 'SNO', name: 'FullName',
+    weight: 'Weight', height: 'Height', bmi: 'BMI', result: 'Result'
+  });
+  const byKey = {};
+  t.rows.forEach(r => {
+    const mi = WH_MONTHS.indexOf(String(r.month).trim());
+    const ym = String(r.term).match(/(\d{4})/);
+    const room = String(r.room).trim();
+    const sid = String(r.sid).trim();
+    if (mi < 0 || !ym || !room || !sid) return;
+    const year = Number(ym[1]);
+    const weight = whNum_(r.weight), height = whNum_(r.height);
+    let result = String(r.result || '').trim();
+    if (!weight || !height || WH_RESULTS.indexOf(result) < 0) result = WH_WAIT;
+    byKey[sid + '|' + (year * 100 + mi)] = {
+      key: year * 100 + mi, label: WH_MONTHS[mi] + ' ' + (mi >= 8 ? year + 1 : year),
+      room, sid, sno: Number(r.sno) || 0, name: String(r.name || '').trim(),
+      weight, height, bmi: result === WH_WAIT ? null : whNum_(r.bmi), result
+    };
+  });
+  return Object.keys(byKey).map(k => byKey[k]);
+}
+
+function whMonths_(rows) {
+  const m = {};
+  rows.forEach(r => { m[r.key] = r.label; });
+  return Object.keys(m).map(Number).sort((a, b) => a - b).map(k => ({ key: k, label: m[k] }));
+}
+
+// ห้องที่ผู้ใช้ดูรายคนได้: { all: true } หรือ { all: false, rooms: ['ป.1/1'] }
+function whAccess_(ss, session) {
+  if (hasRole_(session, 'health')) return { all: true, rooms: [] };
+  const users = ss.getSheetByName('Users');
+  if (!users) return { all: false, rooms: [] };
+  const t = readByHeaders_(users.getDataRange().getValues(), { name: 'Name', position: 'Position', room: 'Room' });
+  const me = t.rows.find(r => String(r.name).trim() === String(session.name).trim());
+  if (!me) return { all: false, rooms: [] };
+  const pos = String(me.position).trim();
+  if (pos === 'ผู้อำนวยการสถานศึกษา' || pos === 'รองผู้อำนวยการสถานศึกษา') return { all: true, rooms: [] };
+  const room = String(me.room || '').replace(/\s+/g, '').trim();
+  return { all: false, rooms: WH_ROOM_RE.test(room) ? [room] : [] }; // "ป.4" (ระดับชั้น) / "-" = เห็นเฉพาะแดชบอร์ด
+}
+
+// แดชบอร์ด: stats[key][room] = { n: จำนวนนักเรียน, c: [จำนวนแต่ละระดับตาม WH_RESULTS], w: รอข้อมูล }
+function handleGetWhDashboard(data, ss, session) {
+  const rows = whRows_();
+  const stats = {}, rooms = {};
+  rows.forEach(r => {
+    rooms[r.room] = true;
+    const s = ((stats[r.key] = stats[r.key] || {})[r.room] = stats[r.key][r.room] || { n: 0, c: WH_RESULTS.map(() => 0), w: 0 });
+    s.n++;
+    const i = WH_RESULTS.indexOf(r.result);
+    if (i >= 0) s.c[i]++; else s.w++;
+  });
+  const access = whAccess_(ss, session);
+  return {
+    status: 'success', results: WH_RESULTS, months: whMonths_(rows), stats,
+    rooms: Object.keys(rooms).sort(whRoomSort_),
+    myRooms: access.all ? Object.keys(rooms).sort(whRoomSort_) : access.rooms.filter(r => rooms[r]),
+    canAll: access.all
+  };
+}
+
+// รายคนของห้อง: students = [{ sid, sno, name, records: [{ key, weight, height, bmi, result }] }]
+function handleGetWhRoom(data, ss, session) {
+  const room = String(data.room || '').trim();
+  const access = whAccess_(ss, session);
+  if (!access.all && access.rooms.indexOf(room) < 0) return { status: 'error', message: 'คุณดูข้อมูลรายคนได้เฉพาะห้องที่เป็นครูประจำชั้น' };
+  const rows = whRows_().filter(r => r.room === room);
+  const bySid = {};
+  rows.forEach(r => {
+    const s = bySid[r.sid] = bySid[r.sid] || { sid: r.sid, sno: r.sno, name: r.name, last: 0, records: [] };
+    if (r.key >= s.last) { s.last = r.key; s.sno = r.sno || s.sno; s.name = r.name || s.name; }
+    s.records.push({ key: r.key, weight: r.weight, height: r.height, bmi: r.bmi, result: r.result });
+  });
+  const students = Object.keys(bySid).map(k => bySid[k]);
+  students.forEach(s => { s.records.sort((a, b) => a.key - b.key); delete s.last; });
+  students.sort((a, b) => (a.sno - b.sno) || a.name.localeCompare(b.name, 'th'));
+  return { status: 'success', room, results: WH_RESULTS, months: whMonths_(rows), students };
+}
+
+// เรียงห้อง อ.1/1 … อ.3/4, ป.1/1 … ป.6/5
+function whRoomSort_(a, b) {
+  const p = s => { const m = String(s).match(/^(อ|ป)\.(\d+)\/(\d+)$/); return m ? [m[1] === 'อ' ? 0 : 1, +m[2], +m[3]] : [9, 0, 0]; };
+  const x = p(a), y = p(b);
+  return (x[0] - y[0]) || (x[1] - y[1]) || (x[2] - y[2]) || String(a).localeCompare(String(b), 'th');
+}
