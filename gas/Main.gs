@@ -105,6 +105,10 @@ function buildRoutes_() { return {
   savePA3:              { auth: 'salary',   fn: handleSavePA3 },
   togglePA3:            { auth: 'salary',   fn: handleTogglePA3 },
 
+  // น้ำหนัก/ส่วนสูงของนักเรียน (อ่านไฟล์ภายนอกอย่างเดียว ตรวจสิทธิ์ห้องใน whAccess_)
+  getWhDashboard:       { auth: 'user',     fn: handleGetWhDashboard },
+  getWhRoom:            { auth: 'user',     fn: handleGetWhRoom },
+
   // QA
   savePreQA:            { auth: 'user',     fn: handleSavePreQA,    self: { username: 'username', name: 'name' } },
   getPreQAData:         { auth: 'user',     fn: handleGetPreQAData, self: { username: 'username' } },

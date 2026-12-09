@@ -1,0 +1,87 @@
+// ทดสอบน้ำหนัก/ส่วนสูง (gas/HR_WeightHeight.gs) — node tests/test_wh.js
+const assert = require('assert');
+const { load, makeSheet } = require('./gas_harness');
+let passed = 0; const t = (name, fn) => { fn(); passed++; console.log('✓ ' + name); };
+
+function fresh() {
+  const users = makeSheet('Users', [
+    ['id', 'Name', 'Username', 'Password', 'Position', 'Group', 'Room', 'Image'],
+    [1, 'นายพีระศิน ไชยศร', 'peerasin', 1234, 'ครู', '', '-', ''],
+    [2, 'ครูประจำชั้น หนึ่ง', 'home', 'pass', 'ครู', '', 'ป.1/1', ''],
+    [3, 'ครูระดับชั้น', 'grade', 'pass', 'ครู', '', 'ป.1', ''],
+    [4, 'รอง ทดสอบ', 'vice', 'pass', 'รองผู้อำนวยการสถานศึกษา', '', '-', ''],
+    [5, 'อนามัย ทดสอบ', 'nurse', 'pass', 'ครู', '', '-', '']
+  ]);
+  // ไฟล์ภายนอก (ตัวจำลองเปิดทุก id เป็นชุดชีตเดียวกัน จึงใส่ชีต Record ไว้ด้วย)
+  const record = makeSheet('Record', [
+    ['Timestamp', 'RecordMonth', 'Term', 'Room', 'SID', 'SNO', 'FullName', 'Weight', 'Height', 'BMI', 'Result'],
+    ['16/06/2026', 'มิถุนายน', '1/2569', 'ป.1/1', '17930', '1', 'เด็กหญิงสุวิมล เนินแสง', '26.1', '118', '18.74', 'ท้วม'],
+    ['16/06/2026', 'มิถุนายน', '1/2569', 'ป.1/1', '17945', '2', 'เด็กชายธีราธร นาคประสิทธิ์', '17.1', '115', '12.93', 'ค่อนข้างผอม'],
+    ['16/06/2026', 'มิถุนายน', '1/2569', 'ป.1/2', '18001', '1', 'เด็กชายห้องสอง ทดสอบ', '20', '115', '15.1', 'สมส่วน'],
+    ['17/06/2026', 'มิถุนายน', '1/2569', 'อ.2/1', '18489', '22', 'เด็กหญิงกชพร สุวรรณนาคี', '0', '0', '-', 'รอข้อมูล'],
+    ['02/12/2026', 'พฤศจิกายน', '2/2569', 'ป.1/1', '17930', '1', 'เด็กหญิงสุวิมล เนินแสง', '27', '120', '18.75', 'ท้วม'],
+    ['02/12/2026', 'พฤศจิกายน', '2/2569', 'ป.1/1', '17945', '2', 'เด็กชายธีราธร นาคประสิทธิ์', '17.6', '117', '12.86', 'สมส่วน'],
+    ['03/12/2026', 'พฤศจิกายน', '2/2569', 'ป.1/1', '17945', '2', 'เด็กชายธีราธร นาคประสิทธิ์', '17.8', '117', '13', 'สมส่วน'], // แถวซ้ำ ใช้แถวล่าสุด
+    ['05/01/2027', 'มกราคม', '2/2569', 'ป.1/2', '18001', '1', 'เด็กชายห้องสอง ทดสอบ', '21', '116', '15.6', 'สมส่วน']
+  ]);
+  const dr = record.getDataRange.bind(record);
+  record.getDataRange = () => Object.assign(dr(), { getDisplayValues: () => dr().getValues().map(r => r.map(String)) });
+  const env = load({ Users: users, Record: record });
+  env.call = (action, data = {}) => JSON.parse(JSON.stringify(env.api.processAction(action, Object.assign({}, data))));
+  env.api.setupSecurity();
+  // ให้บทบาท health กับ "อนามัย ทดสอบ" (คอลัมน์ Role ถูกเพิ่มเป็นคอลัมน์ที่ 9 โดย setupSecurity)
+  users.rows[5][8] = 'health';
+  env.tok = u => env.call('login', { username: u, password: u === 'peerasin' ? 1234 : 'pass' }).userData.token;
+  return env;
+}
+
+t('แดชบอร์ด: ทุกคนเห็นจำนวนรวมรายห้อง/รายเดือน ไม่มีชื่อนักเรียน', () => {
+  const e = fresh();
+  const r = e.call('getWhDashboard', { token: e.tok('grade') });
+  assert.strictEqual(r.status, 'success');
+  assert.deepStrictEqual(r.months.map(m => m.label), ['มิถุนายน 2569', 'พฤศจิกายน 2569', 'มกราคม 2570']);
+  assert.deepStrictEqual(r.rooms, ['อ.2/1', 'ป.1/1', 'ป.1/2']);
+  const jun = r.stats[256901];
+  assert.deepStrictEqual(jun['ป.1/1'], { n: 2, c: [0, 1, 0, 1, 0, 0], w: 0 });
+  assert.deepStrictEqual(jun['อ.2/1'], { n: 1, c: [0, 0, 0, 0, 0, 0], w: 1 });
+  assert.deepStrictEqual(r.stats[256906]['ป.1/1'], { n: 2, c: [0, 0, 1, 1, 0, 0], w: 0 }); // แถวซ้ำนับครั้งเดียว
+  assert.ok(!JSON.stringify(r).includes('สุวิมล'));
+  assert.deepStrictEqual(r.myRooms, []); assert.strictEqual(r.canAll, false); // Room "ป.1" = เห็นเฉพาะแดชบอร์ด
+});
+
+t('ครูประจำชั้นเห็นรายคนเฉพาะห้องตัวเอง', () => {
+  const e = fresh(); const tk = e.tok('home');
+  const d = e.call('getWhDashboard', { token: tk });
+  assert.deepStrictEqual(d.myRooms, ['ป.1/1']); assert.strictEqual(d.canAll, false);
+  const r = e.call('getWhRoom', { token: tk, room: 'ป.1/1' });
+  assert.strictEqual(r.status, 'success');
+  assert.deepStrictEqual(r.students.map(s => s.name), ['เด็กหญิงสุวิมล เนินแสง', 'เด็กชายธีราธร นาคประสิทธิ์']);
+  const b = r.students[1];
+  assert.deepStrictEqual(b.records.map(x => [x.key, x.weight, x.result]), [[256901, 17.1, 'ค่อนข้างผอม'], [256906, 17.8, 'สมส่วน']]);
+  assert.strictEqual(e.call('getWhRoom', { token: tk, room: 'ป.1/2' }).status, 'error');
+});
+
+t('งานอนามัย / รอง ผอ. / admin เห็นทุกห้อง, ครูระดับชั้นดูรายคนไม่ได้', () => {
+  const e = fresh();
+  ['nurse', 'vice', 'peerasin'].forEach(u => {
+    const tk = e.tok(u);
+    const d = e.call('getWhDashboard', { token: tk });
+    assert.strictEqual(d.canAll, true, u); assert.deepStrictEqual(d.myRooms, ['อ.2/1', 'ป.1/1', 'ป.1/2'], u);
+    assert.strictEqual(e.call('getWhRoom', { token: tk, room: 'ป.1/2' }).students.length, 1, u);
+  });
+  assert.strictEqual(e.call('getWhRoom', { token: e.tok('grade'), room: 'ป.1/1' }).status, 'error');
+});
+
+t('รอข้อมูล: น้ำหนัก 0 ไม่มี BMI', () => {
+  const e = fresh();
+  const r = e.call('getWhRoom', { token: e.tok('nurse'), room: 'อ.2/1' });
+  assert.deepStrictEqual(r.students[0].records[0], { key: 256901, weight: null, height: null, bmi: null, result: 'รอข้อมูล' });
+});
+
+t('บทบาท health อยู่ใน ROLE_LIST และไม่มีการเขียนลงชีต Record', () => {
+  const e = fresh();
+  assert.ok(e.call('login', { username: 'nurse', password: 'pass' }).userData.roles.includes('health'));
+  assert.ok(!/setValue|appendRow|deleteRow|insertSheet|clear/.test(require('fs').readFileSync(require('path').join(__dirname, '../gas/HR_WeightHeight.gs'), 'utf8')));
+});
+
+console.log(`\ntest_wh: ผ่านทั้งหมด ${passed} ข้อ`);
