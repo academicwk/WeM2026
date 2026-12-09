@@ -82,7 +82,6 @@
         // ==========================================
         let currentUser = null;
         const PA3 = { manager: false, rows: [], staff: [], filter: 'all' };
-        const PA3_TITLE = 'แบบสรุปผลการปฏิบัติงานตามข้อตกลงการปฏิบัติงาน (PA3)';
 
         document.addEventListener('DOMContentLoaded', async () => {
             await loadSidebarComponent();
@@ -207,9 +206,12 @@
                 list.innerHTML = `<div class="bg-white p-8 rounded-2xl shadow-sm border border-gray-200 text-center"><i class="fa-solid fa-folder-open text-5xl text-gray-300 mb-3"></i><p class="text-gray-500 font-medium">ยังไม่มี PA3 ของคุณ</p></div>`;
                 return;
             }
+            // การ์ดแบบเดียวกับผู้จัดการ แต่ดูอย่างเดียว (ปุ่ม "ดู PA3" ปุ่มเดียว)
             rows.forEach(r => list.appendChild(wemRowCard({
-                icon: 'fa-solid fa-file-signature', iconTone: 'emerald',
-                title: `ปีงบประมาณ พ.ศ. ${pa3Esc(r.year)}`, meta: PA3_TITLE,
+                icon: 'fa-solid fa-file-signature', iconTone: r.pdfUrl ? 'emerald' : 'amber',
+                title: pa3Esc(r.name || currentUser.name) + (r.pdfUrl ? '' : ' <span class="inline-block align-middle rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap bg-amber-100 text-amber-800">ยังไม่แนบไฟล์</span>'),
+                meta: pa3Esc(r.position || currentUser.position || ''),
+                status: { text: `ปีงบประมาณ พ.ศ. ${pa3Esc(r.year)}`, tone: 'info' },
                 actions: [{ label: 'ดู PA3', icon: 'fa-solid fa-file-pdf', href: r.pdfUrl || '', kind: 'primary' }]
             })));
         }
