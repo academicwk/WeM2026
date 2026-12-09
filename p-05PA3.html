@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>แบบสรุปผลการปฏิบัติงานตามข้อตกลงการปฏิบัติงาน (PA3) | WeM</title>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="js/wem-api.js"></script>
+    <script src="js/wem-common.js"></script>
+</head>
+<body class="bg-slate-100 font-sans antialiased text-gray-800 flex h-screen overflow-hidden">
+
+    <div id="sidebar-container" class="h-full flex shrink-0"></div>
+
+    <main class="flex-1 flex flex-col h-full relative w-full">
+        <header class="h-20 bg-white shadow-sm flex items-center justify-between px-6 z-10 shrink-0 border-b border-gray-200">
+            <div class="flex items-center gap-4">
+                <button onclick="toggleSidebar()" class="md:hidden text-navy-900 focus:outline-none text-2xl shrink-0"><i class="fa-solid fa-bars"></i></button>
+                <div class="border-l-4 border-gold-500 pl-3 py-1">
+                    <h2 class="text-base sm:text-xl font-bold text-navy-900 leading-snug">แบบสรุปผลการปฏิบัติงานตามข้อตกลงการปฏิบัติงาน (PA3)</h2>
+                    <p class="text-xs font-medium text-gray-500 mt-1.5">รายบุคคล แยกตามปีงบประมาณ</p>
+                </div>
+            </div>
+            <div class="hidden sm:flex items-center text-lg text-green-900 font-medium gap-2 shrink-0">
+                <img src="https://img2.pic.in.th/4d3a830f3eb506411.png" alt="Icon" class="h-12 w-auto object-contain">
+                <span id="current-date"></span>
+            </div>
+        </header>
+
+        <div class="flex-1 p-4 sm:p-6 overflow-y-auto bg-slate-50 relative">
+            <div class="max-w-5xl mx-auto pb-10">
+                <!-- ส่วนผู้จัดการ (บทบาทงานบุคคล / ผู้ดูแลระบบ) -->
+                <div id="pa3-manager" class="hidden mb-4 space-y-3">
+                    <div class="flex flex-col sm:flex-row gap-2 sm:items-center">
+                        <label class="text-sm font-bold text-navy-900 shrink-0" for="pa3-year">ปีงบประมาณ พ.ศ.</label>
+                        <select id="pa3-year" onchange="pa3Render()" class="border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white outline-none focus:ring-2 focus:ring-navy-800 sm:w-40"></select>
+                        <input id="pa3-search" oninput="pa3Render()" type="search" placeholder="ค้นหาชื่อ หรือตำแหน่ง" class="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white outline-none focus:ring-2 focus:ring-navy-800">
+                        <button onclick="pa3OpenModal()" class="bg-navy-900 hover:bg-navy-800 text-white py-2 px-5 rounded-lg font-bold shadow-sm transition-colors flex items-center justify-center gap-2 text-sm">
+                            <i class="fa-solid fa-plus"></i> เพิ่ม PA3
+                        </button>
+                    </div>
+                    <div id="pa3-summary" class="grid grid-cols-3 gap-2 sm:gap-3"></div>
+                </div>
+                <div id="pa3-list" class="flex flex-col gap-3"></div>
+            </div>
+        </div>
+    </main>
+
+    <div id="pa3Modal" class="fixed inset-0 bg-black/60 z-[60] hidden flex items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl w-full max-w-lg p-6 shadow-2xl relative">
+            <button onclick="pa3CloseModal()" class="absolute top-4 right-4 text-gray-400 hover:text-red-500" aria-label="ปิด"><i class="fa-solid fa-xmark text-xl"></i></button>
+            <h3 class="text-lg font-bold text-navy-900 mb-4 border-b pb-2" id="pa3-modal-title"></h3>
+            <input type="hidden" id="pa3-id">
+            <div class="space-y-4">
+                <div>
+                    <label class="text-sm font-bold text-gray-700 mb-1 block">ชื่อ-สกุล <span class="text-red-500">*</span></label>
+                    <select id="pa3-name" class="w-full border border-gray-300 p-2.5 rounded-lg text-sm outline-none focus:ring-2 focus:ring-navy-800 bg-slate-50"></select>
+                </div>
+                <div>
+                    <label class="text-sm font-bold text-gray-700 mb-1 block">ปีงบประมาณ พ.ศ. <span class="text-red-500">*</span></label>
+                    <input type="number" id="pa3-modal-year" class="w-full border border-gray-300 p-2.5 rounded-lg text-sm outline-none focus:ring-2 focus:ring-navy-800">
+                </div>
+                <div>
+                    <label class="text-sm font-bold text-gray-700 mb-1 block">ไฟล์ PA3 (PDF ไม่เกิน 10 MB)</label>
+                    <input type="file" id="pa3-file" accept="application/pdf" class="w-full border border-gray-300 p-2 rounded-lg text-sm bg-slate-50 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-navy-50 file:text-navy-700 cursor-pointer">
+                    <p class="text-xs text-gray-500 mt-1" id="pa3-file-hint"></p>
+                </div>
+            </div>
+            <button onclick="pa3Submit()" class="w-full mt-6 bg-gold-500 hover:bg-gold-400 text-navy-900 py-3 rounded-xl font-bold shadow-md transition-colors">
+                <i class="fa-solid fa-save mr-2"></i> บันทึกข้อมูล
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // PA3: ผู้จัดการ (บทบาท salary = "งานบุคคล" / admin) เพิ่ม/แก้/ซ่อน ของครูรายบุคคลแยกปีงบประมาณ
+        // ครูเห็นเฉพาะของตนเอง — ไม่มีการลบ
+        // ==========================================
+        let currentUser = null;
+        const PA3 = { manager: false, rows: [], staff: [], filter: 'all' };
+        const PA3_TITLE = 'แบบสรุปผลการปฏิบัติงานตามข้อตกลงการปฏิบัติงาน (PA3)';
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            await loadSidebarComponent();
+            currentUser = initUserProfile();
+            if (!currentUser) return;
+            if (wemSession.hasRole('admin')) {
+                ['btn-settings', 'btn-user-settings'].forEach(id => { const b = document.getElementById(id); if (b) b.classList.replace('hidden', 'flex'); });
+            }
+            pa3Load();
+        });
+
+        const pa3Esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+        // ปีงบประมาณปัจจุบัน (เริ่ม 1 ต.ค.)
+        function pa3CurrentFY() { const d = new Date(); return d.getFullYear() + 543 + (d.getMonth() >= 9 ? 1 : 0); }
+
+        async function pa3Load(keepYear) {
+            const list = document.getElementById('pa3-list');
+            list.innerHTML = `<div class="text-center py-10"><i class="fa-solid fa-circle-notch fa-spin text-4xl text-navy-800"></i></div>`;
+            try {
+                const res = await wemApi({ action: 'getPA3' });
+                if (res.status !== 'success') { list.innerHTML = `<div class="text-center py-10 text-red-500">${pa3Esc(res.message || 'ไม่สามารถโหลดข้อมูลได้')}</div>`; return; }
+                PA3.manager = !!res.manager; PA3.rows = res.data || []; PA3.staff = res.staff || [];
+                if (PA3.manager) { document.getElementById('pa3-manager').classList.remove('hidden'); pa3FillYears(keepYear); }
+                pa3Render();
+            } catch (e) { list.innerHTML = `<div class="text-center py-10 text-red-500">การเชื่อมต่อผิดพลาด</div>`; }
+        }
+
+        // ตัวเลือกปี: ปีที่มีข้อมูล + 3 ปีล่าสุด / ค่าเริ่มต้น = ปีล่าสุดที่มีข้อมูล ถ้ายังไม่มีใช้ปีงบที่ผ่านมา
+        function pa3FillYears(keep) {
+            const sel = document.getElementById('pa3-year');
+            const fy = pa3CurrentFY();
+            const years = new Set([fy, fy - 1, fy - 2].map(String));
+            PA3.rows.forEach(r => r.year && years.add(String(r.year)));
+            const sorted = [...years].sort((a, b) => b - a);
+            const prev = keep || sel.value;
+            const withData = PA3.rows.map(r => String(r.year)).sort((a, b) => b - a)[0];
+            sel.innerHTML = sorted.map(y => `<option value="${y}">${y}</option>`).join('');
+            sel.value = prev && years.has(prev) ? prev : (withData || String(fy - 1));
+        }
+
+        function pa3SetFilter(f) { PA3.filter = PA3.filter === f ? 'all' : f; pa3Render(); }
+
+        function pa3Render() {
+            const list = document.getElementById('pa3-list');
+            list.innerHTML = '';
+            if (!PA3.manager) return pa3RenderTeacher(list);
+
+            const year = document.getElementById('pa3-year').value;
+            const q = document.getElementById('pa3-search').value.trim();
+            const rows = PA3.rows.filter(r => String(r.year) === year);
+            const byName = {}; rows.forEach(r => { byName[r.name] = r; });
+            const missing = PA3.staff.filter(s => !byName[s.name]);
+            const total = PA3.staff.length;
+            const done = PA3.staff.length - missing.length;
+
+            const box = (key, label, num, sub, tone) => `
+                <button type="button" onclick="pa3SetFilter('${key}')" class="text-left bg-white rounded-xl border p-3 transition-colors ${PA3.filter === key ? 'border-navy-800 ring-2 ring-navy-800/20' : 'border-slate-200 hover:border-slate-300'}">
+                    <p class="text-xs text-slate-500">${label}</p>
+                    <p class="text-2xl font-bold ${tone}">${num}<span class="text-xs font-medium text-slate-500">${sub}</span></p>
+                </button>`;
+            document.getElementById('pa3-summary').innerHTML =
+                box('all', 'ผู้ต้องมี PA3', total, ' คน', 'text-navy-900') +
+                box('done', 'มีแล้ว', done, ` / ${total}`, 'text-emerald-700') +
+                box('missing', 'ยังไม่มี', missing.length, ' คน', missing.length ? 'text-amber-600' : 'text-slate-400');
+
+            const match = (name, pos) => !q || String(name).includes(q) || String(pos || '').includes(q);
+            const th = (a, b) => a.name.localeCompare(b.name, 'th');
+            const showDone = PA3.filter !== 'missing', showMissing = PA3.filter !== 'done';
+            let count = 0;
+
+            if (showDone) {
+                rows.filter(r => match(r.name, r.position)).sort((a, b) => ((a.status === 'ซ่อน') - (b.status === 'ซ่อน')) || th(a, b)).forEach(r => {
+                    const hidden = r.status === 'ซ่อน';
+                    const id = pa3Esc(r.id);
+                    const card = wemRowCard({
+                        icon: 'fa-solid fa-file-signature', iconTone: hidden ? 'slate' : 'emerald',
+                        title: pa3Esc(r.name),
+                        meta: pa3Esc(r.position) + (hidden ? ' · <span class="text-amber-700 font-semibold">ซ่อนอยู่ (ครูไม่เห็น)</span>' : ''),
+                        actions: [
+                            { label: 'ดู PA3', icon: 'fa-solid fa-file-pdf', href: r.pdfUrl || '', kind: 'primary' },
+                            { label: 'แก้ไข', icon: 'fa-solid fa-pen', onclick: `pa3OpenModal('${id}')` },
+                            hidden ? { label: 'แสดง', icon: 'fa-solid fa-eye', onclick: `pa3Toggle('${id}', false)` }
+                                   : { label: 'ซ่อน', icon: 'fa-solid fa-eye-slash', onclick: `pa3Toggle('${id}', true)` }
+                        ]
+                    });
+                    if (hidden) card.classList.add('opacity-60');
+                    list.appendChild(card); count++;
+                });
+            }
+            const pending = showMissing ? missing.filter(s => match(s.name, s.position)).sort(th) : [];
+            if (pending.length) {
+                const h = document.createElement('p');
+                h.className = 'text-sm font-bold text-slate-500 mt-3';
+                h.textContent = `ยังไม่มี PA3 ปีงบประมาณ ${year} (${pending.length} คน)`;
+                list.appendChild(h);
+                pending.forEach(s => {
+                    const i = PA3.staff.indexOf(s);
+                    list.appendChild(wemRowCard({
+                        className: 'border-dashed bg-slate-50/60',
+                        icon: 'fa-solid fa-user', iconTone: 'slate',
+                        title: pa3Esc(s.name), meta: pa3Esc(s.position),
+                        actions: [{ label: 'เพิ่ม PA3', icon: 'fa-solid fa-upload', onclick: `pa3OpenModal(null, ${i})` }]
+                    }));
+                    count++;
+                });
+            }
+            if (!count) list.innerHTML = `<div class="bg-white p-8 rounded-2xl border border-gray-200 text-center text-slate-500">ไม่พบรายการที่ตรงกับเงื่อนไข</div>`;
+        }
+
+        function pa3RenderTeacher(list) {
+            const rows = PA3.rows.slice().sort((a, b) => b.year - a.year);
+            if (!rows.length) {
+                list.innerHTML = `<div class="bg-white p-8 rounded-2xl shadow-sm border border-gray-200 text-center"><i class="fa-solid fa-folder-open text-5xl text-gray-300 mb-3"></i><p class="text-gray-500 font-medium">ยังไม่มี PA3 ของคุณ</p></div>`;
+                return;
+            }
+            rows.forEach(r => list.appendChild(wemRowCard({
+                icon: 'fa-solid fa-file-signature', iconTone: 'emerald',
+                title: `ปีงบประมาณ พ.ศ. ${pa3Esc(r.year)}`, meta: PA3_TITLE,
+                actions: [{ label: 'ดู PA3', icon: 'fa-solid fa-file-pdf', href: r.pdfUrl || '', kind: 'primary' }]
+            })));
+        }
+
+        // เปิดฟอร์ม: id = แก้ไขรายการเดิม / staffIdx = เพิ่มให้ครูคนนั้น (จากการ์ดเส้นประ)
+        function pa3OpenModal(id, staffIdx) {
+            const year = document.getElementById('pa3-year').value || String(pa3CurrentFY() - 1);
+            const row = id ? PA3.rows.find(r => String(r.id) === String(id)) : null;
+            const sel = document.getElementById('pa3-name');
+            const names = PA3.staff.map(s => s.name);
+            if (row && names.indexOf(row.name) === -1) names.unshift(row.name);
+            sel.innerHTML = '<option value="">-- เลือกชื่อ --</option>' + names.slice().sort((a, b) => a.localeCompare(b, 'th'))
+                .map(n => `<option value="${pa3Esc(n)}">${pa3Esc(n)}</option>`).join('');
+            document.getElementById('pa3-id').value = row ? row.id : '';
+            sel.value = row ? row.name : (staffIdx != null && PA3.staff[staffIdx] ? PA3.staff[staffIdx].name : '');
+            document.getElementById('pa3-modal-year').value = row ? row.year : year;
+            document.getElementById('pa3-file').value = '';
+            document.getElementById('pa3-file-hint').textContent = row ? 'ถ้าไม่เปลี่ยนไฟล์ ไม่ต้องเลือกไฟล์ (เปลี่ยนแล้วไฟล์เก่ายังเก็บอยู่ใน Drive)' : '';
+            document.getElementById('pa3-modal-title').innerHTML = row
+                ? '<i class="fa-solid fa-pen-to-square text-gold-500 mr-2"></i>แก้ไข PA3'
+                : '<i class="fa-solid fa-file-signature text-gold-500 mr-2"></i>เพิ่ม PA3';
+            document.getElementById('pa3Modal').classList.remove('hidden');
+        }
+        function pa3CloseModal() { document.getElementById('pa3Modal').classList.add('hidden'); }
+
+        async function pa3Submit() {
+            const payload = {
+                action: 'savePA3',
+                id: document.getElementById('pa3-id').value,
+                name: document.getElementById('pa3-name').value,
+                year: String(document.getElementById('pa3-modal-year').value || '').trim()
+            };
+            if (!payload.name || !/^25\d\d$/.test(payload.year)) { Swal.fire('ข้อมูลไม่ครบ', 'กรุณาเลือกชื่อและระบุปีงบประมาณ พ.ศ. 4 หลัก', 'warning'); return; }
+            const dup = PA3.rows.find(r => r.name === payload.name && String(r.year) === payload.year && String(r.id) !== String(payload.id));
+            if (dup) { Swal.fire('มีรายการอยู่แล้ว', `${payload.name} มี PA3 ปีงบประมาณ ${payload.year} แล้ว${dup.status === 'ซ่อน' ? ' (ซ่อนอยู่)' : ''} ให้แก้ไขรายการเดิมแทน`, 'warning'); return; }
+            const input = document.getElementById('pa3-file');
+            if (input.files.length) {
+                const f = input.files[0];
+                if (f.type !== 'application/pdf') { Swal.fire('ไฟล์ไม่ถูกต้อง', 'กรุณาเลือกไฟล์ PDF เท่านั้น', 'warning'); return; }
+                if (f.size > 10 * 1024 * 1024) { Swal.fire('ไฟล์ใหญ่เกินไป', 'ขนาดไฟล์ต้องไม่เกิน 10 MB', 'warning'); return; }
+                payload.fileMimeType = f.type;
+                payload.fileBase64 = await new Promise(resolve => { const rd = new FileReader(); rd.onload = e => resolve(e.target.result.split(',')[1]); rd.readAsDataURL(f); });
+            } else if (!payload.id) { Swal.fire('ลืมแนบไฟล์', 'กรุณาเลือกไฟล์ PA3 (PDF)', 'warning'); return; }
+
+            showLoading('กำลังบันทึกและอัปโหลดไฟล์...');
+            try {
+                const res = await wemApi(payload);
+                if (res.status === 'success') { alertSuccess('บันทึกสำเร็จ'); pa3CloseModal(); pa3Load(document.getElementById('pa3-year').value === payload.year ? null : payload.year); }
+                else Swal.fire('ผิดพลาด', res.message, 'error');
+            } catch (e) { Swal.fire('ผิดพลาด', 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้', 'error'); }
+        }
+
+        // ซ่อน/แสดง (ไม่ลบข้อมูล ไฟล์ยังอยู่ใน Drive)
+        function pa3Toggle(id, hide) {
+            Swal.fire({
+                title: hide ? 'ซ่อนรายการนี้หรือไม่?' : 'แสดงรายการนี้หรือไม่?',
+                text: hide ? 'ครูเจ้าของรายการจะไม่เห็น PA3 นี้ กด "แสดง" เพื่อนำกลับมาได้' : 'ครูเจ้าของรายการจะเห็น PA3 นี้อีกครั้ง',
+                icon: 'question', showCancelButton: true, confirmButtonColor: '#1e3a8a',
+                confirmButtonText: hide ? 'ซ่อน' : 'แสดง', cancelButtonText: 'ยกเลิก'
+            }).then(result => {
+                if (!result.isConfirmed) return;
+                showLoading(hide ? 'กำลังซ่อน...' : 'กำลังแสดง...');
+                wemApi({ action: 'togglePA3', id: id, hidden: hide }).then(res => {
+                    if (res.status === 'success') { alertSuccess(res.message); pa3Load(); }
+                    else Swal.fire('ผิดพลาด', res.message, 'error');
+                });
+            });
+        }
+    </script>
+</body>
+</html>

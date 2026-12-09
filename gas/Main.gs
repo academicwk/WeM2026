@@ -100,6 +100,11 @@ function buildRoutes_() { return {
   saveSalaryReview:     { auth: 'salary',   fn: handleSaveSalaryReview },
   toggleSalaryReview:   { auth: 'salary',   fn: handleToggleSalaryReview },
 
+  // PA3 (ครูเห็นเฉพาะของตัวเอง, เพิ่ม/แก้/ซ่อน ต้องมีบทบาท salary = งานบุคคล)
+  getPA3:               { auth: 'user',     fn: handleGetPA3 },
+  savePA3:              { auth: 'salary',   fn: handleSavePA3 },
+  togglePA3:            { auth: 'salary',   fn: handleTogglePA3 },
+
   // QA
   savePreQA:            { auth: 'user',     fn: handleSavePreQA,    self: { username: 'username', name: 'name' } },
   getPreQAData:         { auth: 'user',     fn: handleGetPreQAData, self: { username: 'username' } },
