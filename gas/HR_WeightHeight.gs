@@ -68,17 +68,29 @@ function whAccess_(ss, session) {
   return { all: false, rooms: WH_ROOM_RE.test(room) ? [room] : [] }; // "ป.4" (ระดับชั้น) / "-" = เห็นเฉพาะแดชบอร์ด
 }
 
-// แดชบอร์ด: stats[key][room] = { n: จำนวนนักเรียน, c: [จำนวนแต่ละระดับตาม WH_RESULTS], w: รอข้อมูล }
+// แดชบอร์ด: stats[key][room] = { n: จำนวนนักเรียน, c: [จำนวนแต่ละระดับตาม WH_RESULTS], w: รอข้อมูล,
+//   sw / sh: ผลรวมน้ำหนัก / ส่วนสูงของผู้ที่ชั่งแล้ว (เฉลี่ย = sw / (n - w)),
+//   dk / dw / dh: จำนวนนักเรียน และผลรวมน้ำหนัก / ส่วนสูงที่เพิ่มขึ้นจากเดือนแรกของปีการศึกษา (คนเดียวกัน) }
 function handleGetWhDashboard(data, ss, session) {
   const rows = whRows_();
-  const stats = {}, rooms = {};
+  const stats = {}, rooms = {}, first = {};
+  rows.slice().sort((a, b) => a.key - b.key).forEach(r => {
+    const fk = r.sid + '|' + Math.floor(r.key / 100);
+    if (r.weight && r.height && !first[fk]) first[fk] = r;
+  });
   rows.forEach(r => {
     rooms[r.room] = true;
-    const s = ((stats[r.key] = stats[r.key] || {})[r.room] = stats[r.key][r.room] || { n: 0, c: WH_RESULTS.map(() => 0), w: 0 });
+    const s = ((stats[r.key] = stats[r.key] || {})[r.room] = stats[r.key][r.room] || { n: 0, c: WH_RESULTS.map(() => 0), w: 0, sw: 0, sh: 0, dk: 0, dw: 0, dh: 0 });
     s.n++;
     const i = WH_RESULTS.indexOf(r.result);
     if (i >= 0) s.c[i]++; else s.w++;
+    if (i >= 0) { s.sw += r.weight; s.sh += r.height; }
+    const f = first[r.sid + '|' + Math.floor(r.key / 100)];
+    if (i >= 0 && f && f.key < r.key) { s.dk++; s.dw += r.weight - f.weight; s.dh += r.height - f.height; }
   });
+  Object.keys(stats).forEach(k => Object.keys(stats[k]).forEach(room => {
+    const s = stats[k][room]; ['sw', 'sh', 'dw', 'dh'].forEach(f => { s[f] = Math.round(s[f] * 100) / 100; });
+  }));
   const access = whAccess_(ss, session);
   return {
     status: 'success', results: WH_RESULTS, months: whMonths_(rows), stats,
