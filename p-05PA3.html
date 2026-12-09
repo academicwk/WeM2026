@@ -166,9 +166,9 @@
                     const id = pa3Esc(r.id);
                     const card = wemRowCard({
                         icon: 'fa-solid fa-file-signature', iconTone: hidden ? 'slate' : (r.pdfUrl ? 'emerald' : 'amber'),
-                        title: pa3Esc(r.name),
+                        title: pa3Esc(r.name) + (r.pdfUrl ? '' : ' <span class="inline-block align-middle rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap bg-amber-100 text-amber-800">ยังไม่แนบไฟล์</span>'),
                         meta: pa3Esc(pos(r)) + (hidden ? ' · <span class="text-amber-700 font-semibold">ซ่อนอยู่ (ครูไม่เห็น)</span>' : ''),
-                        status: r.pdfUrl ? null : { text: 'ยังไม่แนบไฟล์', tone: 'warning' },
+                        status: { text: `ปีงบประมาณ พ.ศ. ${pa3Esc(r.year)}`, tone: 'info' },
                         actions: [
                             { label: 'ดู PA3', icon: 'fa-solid fa-file-pdf', href: r.pdfUrl || '', kind: 'primary' },
                             { label: r.pdfUrl ? 'แก้ไข' : 'แนบไฟล์', icon: r.pdfUrl ? 'fa-solid fa-pen' : 'fa-solid fa-upload', onclick: `pa3OpenModal('${id}')` },
@@ -192,6 +192,7 @@
                         className: 'border-dashed bg-slate-50/60',
                         icon: 'fa-solid fa-user', iconTone: 'slate',
                         title: pa3Esc(s.name), meta: pa3Esc(s.position),
+                        status: { text: `ปีงบประมาณ พ.ศ. ${pa3Esc(year)}`, tone: 'neutral' },
                         actions: [{ label: 'เพิ่ม PA3', icon: 'fa-solid fa-upload', onclick: `pa3OpenModal(null, ${i})` }]
                     }));
                     count++;
