@@ -135,9 +135,11 @@
             const q = document.getElementById('pa3-search').value.trim();
             const rows = PA3.rows.filter(r => String(r.year) === year);
             const byName = {}; rows.forEach(r => { byName[r.name] = r; });
+            const posOf = {}; PA3.staff.forEach(s => { posOf[s.name] = s.position; });
             const missing = PA3.staff.filter(s => !byName[s.name]);
             const total = PA3.staff.length;
-            const done = PA3.staff.length - missing.length;
+            // นับว่า "มีแล้ว" เมื่อมีรายการและแนบไฟล์แล้ว / รายการที่ยังไม่มีไฟล์นับเป็น "ยังไม่มี"
+            const done = PA3.staff.filter(s => byName[s.name] && byName[s.name].pdfUrl).length;
 
             const box = (key, label, num, sub, tone) => `
                 <button type="button" onclick="pa3SetFilter('${key}')" class="text-left bg-white rounded-xl border p-3 transition-colors ${PA3.filter === key ? 'border-navy-800 ring-2 ring-navy-800/20' : 'border-slate-200 hover:border-slate-300'}">
@@ -147,24 +149,29 @@
             document.getElementById('pa3-summary').innerHTML =
                 box('all', 'ผู้ต้องมี PA3', total, ' คน', 'text-navy-900') +
                 box('done', 'มีแล้ว', done, ` / ${total}`, 'text-emerald-700') +
-                box('missing', 'ยังไม่มี', missing.length, ' คน', missing.length ? 'text-amber-600' : 'text-slate-400');
+                box('missing', 'ยังไม่มี', total - done, ' คน', total - done ? 'text-amber-600' : 'text-slate-400');
 
             const match = (name, pos) => !q || String(name).includes(q) || String(pos || '').includes(q);
             const th = (a, b) => a.name.localeCompare(b.name, 'th');
-            const showDone = PA3.filter !== 'missing', showMissing = PA3.filter !== 'done';
+            const showMissing = PA3.filter !== 'done';
+            const pos = r => r.position || posOf[r.name] || '';
+            const rank = r => (r.status === 'ซ่อน' ? 2 : 0) + (r.pdfUrl ? 1 : 0); // ยังไม่มีไฟล์ขึ้นก่อน ซ่อนไว้ท้าย
             let count = 0;
 
-            if (showDone) {
-                rows.filter(r => match(r.name, r.position)).sort((a, b) => ((a.status === 'ซ่อน') - (b.status === 'ซ่อน')) || th(a, b)).forEach(r => {
+            {
+                rows.filter(r => match(r.name, pos(r)))
+                    .filter(r => PA3.filter === 'all' || (PA3.filter === 'done') === !!r.pdfUrl)
+                    .sort((a, b) => (rank(a) - rank(b)) || th(a, b)).forEach(r => {
                     const hidden = r.status === 'ซ่อน';
                     const id = pa3Esc(r.id);
                     const card = wemRowCard({
-                        icon: 'fa-solid fa-file-signature', iconTone: hidden ? 'slate' : 'emerald',
+                        icon: 'fa-solid fa-file-signature', iconTone: hidden ? 'slate' : (r.pdfUrl ? 'emerald' : 'amber'),
                         title: pa3Esc(r.name),
-                        meta: pa3Esc(r.position) + (hidden ? ' · <span class="text-amber-700 font-semibold">ซ่อนอยู่ (ครูไม่เห็น)</span>' : ''),
+                        meta: pa3Esc(pos(r)) + (hidden ? ' · <span class="text-amber-700 font-semibold">ซ่อนอยู่ (ครูไม่เห็น)</span>' : ''),
+                        status: r.pdfUrl ? null : { text: 'ยังไม่แนบไฟล์', tone: 'warning' },
                         actions: [
                             { label: 'ดู PA3', icon: 'fa-solid fa-file-pdf', href: r.pdfUrl || '', kind: 'primary' },
-                            { label: 'แก้ไข', icon: 'fa-solid fa-pen', onclick: `pa3OpenModal('${id}')` },
+                            { label: r.pdfUrl ? 'แก้ไข' : 'แนบไฟล์', icon: r.pdfUrl ? 'fa-solid fa-pen' : 'fa-solid fa-upload', onclick: `pa3OpenModal('${id}')` },
                             hidden ? { label: 'แสดง', icon: 'fa-solid fa-eye', onclick: `pa3Toggle('${id}', false)` }
                                    : { label: 'ซ่อน', icon: 'fa-solid fa-eye-slash', onclick: `pa3Toggle('${id}', true)` }
                         ]
@@ -219,7 +226,9 @@
             sel.value = row ? row.name : (staffIdx != null && PA3.staff[staffIdx] ? PA3.staff[staffIdx].name : '');
             document.getElementById('pa3-modal-year').value = row ? row.year : year;
             document.getElementById('pa3-file').value = '';
-            document.getElementById('pa3-file-hint').textContent = row ? 'ถ้าไม่เปลี่ยนไฟล์ ไม่ต้องเลือกไฟล์ (เปลี่ยนแล้วไฟล์เก่ายังเก็บอยู่ใน Drive)' : '';
+            document.getElementById('pa3-file-hint').textContent = !row ? '' : (row.pdfUrl
+                ? 'ถ้าไม่เปลี่ยนไฟล์ ไม่ต้องเลือกไฟล์ (เปลี่ยนแล้วไฟล์เก่ายังเก็บอยู่ใน Drive)'
+                : 'รายการนี้ยังไม่มีไฟล์ กรุณาเลือกไฟล์ PDF');
             document.getElementById('pa3-modal-title').innerHTML = row
                 ? '<i class="fa-solid fa-pen-to-square text-gold-500 mr-2"></i>แก้ไข PA3'
                 : '<i class="fa-solid fa-file-signature text-gold-500 mr-2"></i>เพิ่ม PA3';
@@ -244,7 +253,7 @@
                 if (f.size > 10 * 1024 * 1024) { Swal.fire('ไฟล์ใหญ่เกินไป', 'ขนาดไฟล์ต้องไม่เกิน 10 MB', 'warning'); return; }
                 payload.fileMimeType = f.type;
                 payload.fileBase64 = await new Promise(resolve => { const rd = new FileReader(); rd.onload = e => resolve(e.target.result.split(',')[1]); rd.readAsDataURL(f); });
-            } else if (!payload.id) { Swal.fire('ลืมแนบไฟล์', 'กรุณาเลือกไฟล์ PA3 (PDF)', 'warning'); return; }
+            } else if (!payload.id || !(PA3.rows.find(r => String(r.id) === String(payload.id)) || {}).pdfUrl) { Swal.fire('ลืมแนบไฟล์', 'กรุณาเลือกไฟล์ PA3 (PDF)', 'warning'); return; }
 
             showLoading('กำลังบันทึกและอัปโหลดไฟล์...');
             try {

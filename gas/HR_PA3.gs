@@ -38,6 +38,15 @@ function pa3Rows_(ss) {
   }));
 }
 
+// หาแถวจาก ID — ถ้า ID ซ้ำหลายแถว (เช่น ข้อมูลที่วางเองในชีต) หยุดเพื่อไม่ให้เขียนทับแถวผิด
+function pa3FindRow_(sheet, id) {
+  const rows = sheet.getDataRange().getValues();
+  const hits = [];
+  for (let i = 1; i < rows.length; i++) if (sameId_(rows[i][0], id)) hits.push({ row: i + 1, values: rows[i] });
+  if (hits.length > 1) return { error: 'พบ ID ' + id + ' ซ้ำกัน ' + hits.length + ' แถวในชีต PA3 กรุณาแจ้งผู้ดูแลระบบให้แก้ ID ให้ไม่ซ้ำก่อน' };
+  return hits[0] || null;
+}
+
 // ผู้จัดการได้ทุกรายการ + รายชื่อผู้ที่ต้องมี PA3 / ครูได้เฉพาะของตนเองที่ไม่ได้ซ่อน
 function handleGetPA3(data, ss, session) {
   const rows = pa3Rows_(ss);
@@ -50,19 +59,22 @@ function handleSavePA3(data, ss, session) {
   const name = String(data.name || '').trim();
   const year = String(data.year || '').trim();
   if (!/^25\d\d$/.test(year)) return { status: 'error', message: 'กรุณาระบุปีงบประมาณ พ.ศ. 4 หลัก' };
-  const person = pa3Staff_(ss).filter(u => u.name === name)[0];
+  const sheet = getSheet_(ss, PA3_SHEET, PA3_HEADERS, '#fde68a');
+  let found = null;
+  if (data.id) {
+    found = pa3FindRow_(sheet, data.id);
+    if (found && found.error) return { status: 'error', message: found.error };
+    if (!found) return { status: 'error', message: 'ไม่พบรายการที่ต้องการแก้ไข' };
+  }
+
+  let person = pa3Staff_(ss).filter(u => u.name === name)[0];
+  // รายการเดิมของผู้ที่ไม่อยู่ในชีต Users แล้ว (ย้าย/เกษียณ) แก้ได้ถ้าไม่เปลี่ยนชื่อ
+  if (!person && found && String(found.values[1]).trim() === name) person = { name, position: String(found.values[2] || '') };
   if (!person) return { status: 'error', message: 'ไม่พบชื่อนี้ในรายชื่อผู้ที่ต้องมี PA3' };
 
-  const sheet = getSheet_(ss, PA3_SHEET, PA3_HEADERS, '#fde68a');
   const rows = pa3Rows_(ss);
   const dup = rows.filter(r => r.name === name && r.year === year && r.id !== String(data.id || ''))[0];
   if (dup) return { status: 'error', message: `${name} มี PA3 ปีงบประมาณ ${year} แล้ว${dup.status === 'ซ่อน' ? ' (ซ่อนอยู่)' : ''} ให้แก้ไขรายการเดิมแทน` };
-
-  let found = null;
-  if (data.id) {
-    found = findRow_(sheet, r => sameId_(r[0], data.id));
-    if (!found) return { status: 'error', message: 'ไม่พบรายการที่ต้องการแก้ไข' };
-  }
 
   let fileUrl = found ? String(found.values[4] || '') : '';
   if (data.fileBase64) {
@@ -87,7 +99,8 @@ function handleSavePA3(data, ss, session) {
 function handleTogglePA3(data, ss) {
   const sheet = ss.getSheetByName(PA3_SHEET);
   if (!sheet) return { status: 'error', message: 'ไม่พบฐานข้อมูล' };
-  const found = findRow_(sheet, r => sameId_(r[0], data.id));
+  const found = pa3FindRow_(sheet, data.id);
+  if (found && found.error) return { status: 'error', message: found.error };
   if (!found) return { status: 'error', message: 'ไม่พบข้อมูล' };
   const hide = !!data.hidden;
   sheet.getRange(found.row, 6).setValue(hide ? 'ซ่อน' : '');

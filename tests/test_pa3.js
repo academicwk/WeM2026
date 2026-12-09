@@ -108,4 +108,24 @@ t('ยังไม่มีชีต PA3: อ่านได้ (ว่าง), 
   assert.strictEqual(e.call('togglePA3', { token: st, id: 'x', hidden: true }).status, 'error');
 });
 
+t('ID ซ้ำในชีต: แก้ไข/ซ่อน ถูกปฏิเสธ ไม่เขียนทับแถวใด', () => {
+  const e = fresh(); const st = e.tok('santanee');
+  e.sheets.PA3.rows.push(['1', 'ครูทั่วไป ทดสอบ', '', '2566', '', '', 'x', ''], ['1', 'นายพีระศิน ไชยศร', '', '2566', 'u', '', 'x', '']);
+  const before = JSON.stringify(e.sheets.PA3.rows);
+  const r1 = e.call('togglePA3', { token: st, id: '1', hidden: true });
+  const r2 = e.call('savePA3', { token: st, id: '1', name: 'ครูทั่วไป ทดสอบ', year: '2566', fileBase64: PDF });
+  assert.strictEqual(r1.status, 'error'); assert.ok(r1.message.includes('ซ้ำ'));
+  assert.strictEqual(r2.status, 'error'); assert.ok(r2.message.includes('ซ้ำ'));
+  assert.strictEqual(JSON.stringify(e.sheets.PA3.rows), before);
+});
+
+t('รายการเดิมของผู้ที่ไม่อยู่ใน Users แล้ว: แนบไฟล์/แก้ได้ถ้าไม่เปลี่ยนชื่อ, รายการใหม่ยังเพิ่มไม่ได้', () => {
+  const e = fresh(); const st = e.tok('santanee');
+  e.sheets.PA3.rows.push(['old1', 'นายย้าย ไปแล้ว', '', '2566', '', '', 'x', '']);
+  assert.strictEqual(e.call('savePA3', { token: st, id: 'old1', name: 'นายย้าย ไปแล้ว', year: '2566' }).status, 'error'); // ยังไม่มีไฟล์
+  assert.strictEqual(e.call('savePA3', { token: st, id: 'old1', name: 'นายย้าย ไปแล้ว', year: '2566', fileBase64: PDF }).status, 'success');
+  assert.ok(String(e.sheets.PA3.rows[1][4]).includes('f1'));
+  assert.strictEqual(e.call('savePA3', { token: st, name: 'นายย้าย ไปแล้ว', year: '2567', fileBase64: PDF }).status, 'error');
+});
+
 console.log(`\ntest_pa3: ผ่านทั้งหมด ${passed} ข้อ`);
