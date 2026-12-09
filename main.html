@@ -232,7 +232,7 @@
                         <label class="block text-sm font-bold text-navy-900 mb-1">สิทธิ์การใช้งาน</label>
                         <div class="grid grid-cols-2 gap-2 text-sm">
                             <label class="flex items-center gap-2"><input type="checkbox" class="edit-role accent-navy-800" value="admin"> ผู้ดูแลระบบ</label>
-                            <label class="flex items-center gap-2"><input type="checkbox" class="edit-role accent-navy-800" value="salary"> จัดการเงินเดือน</label>
+                            <label class="flex items-center gap-2"><input type="checkbox" class="edit-role accent-navy-800" value="salary"> งานบุคคล</label>
                             <label class="flex items-center gap-2"><input type="checkbox" class="edit-role accent-navy-800" value="plc"> กำกับติดตาม PLC</label>
                             <label class="flex items-center gap-2"><input type="checkbox" class="edit-role accent-navy-800" value="testbank"> กลั่นกรองข้อสอบ</label>
                             <label class="flex items-center gap-2"><input type="checkbox" class="edit-role accent-navy-800" value="budget"> งบประมาณ</label>
@@ -685,7 +685,7 @@
         function closeEditUserModal() { document.getElementById('editUserModal').classList.add('hidden'); }
 
         // ---------- ส่วนเสริมการจัดการผู้ใช้ ----------
-        const ROLE_LABELS = { admin: 'ผู้ดูแลระบบ', salary: 'จัดการเงินเดือน', plc: 'กำกับติดตาม PLC', testbank: 'กลั่นกรองข้อสอบ', budget: 'งบประมาณ', qa: 'ประกันคุณภาพ' };
+        const ROLE_LABELS = { admin: 'ผู้ดูแลระบบ', salary: 'งานบุคคล', plc: 'กำกับติดตาม PLC', testbank: 'กลั่นกรองข้อสอบ', budget: 'งบประมาณ', qa: 'ประกันคุณภาพ' };
         const parseRoleList = (value) => String(value || '').split(',').map(r => r.trim()).filter(r => ROLE_LABELS[r]);
 
         function roleBadges(value) {

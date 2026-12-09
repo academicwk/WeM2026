@@ -81,7 +81,7 @@ t('getAllUsers: ครูทั่วไปไม่เห็นรหัสผ�
 t('ครูทั่วไปแก้/เพิ่ม/ลบผู้ใช้ไม่ได้', () => {
   const e = fresh(); e.api.setupSecurity();
   const tok = e.login('teacher', 'pass').userData.token;
-  ['updateUser', 'addUser', 'deleteUser', 'uploadImage', 'saveSetting', 'getTeacherDashboard', 'saveSalaryReview', 'deleteSalaryReview', 'getAllPLCTrackingData', 'reviewTestBank']
+  ['updateUser', 'addUser', 'deleteUser', 'uploadImage', 'saveSetting', 'getTeacherDashboard', 'saveSalaryReview', 'toggleSalaryReview', 'getAllPLCTrackingData', 'reviewTestBank']
     .forEach(a => assert.strictEqual(e.call(a, { token: tok, id: 1 }).code, 'FORBIDDEN', a));
 });
 
@@ -142,7 +142,16 @@ t('เงินเดือน: ครูเห็นเฉพาะของต
   const mine = e.call('getSalaryReview', { token: tTok }).data;
   assert.deepStrictEqual(mine.map(x => x.id), ['s1']);
   assert.strictEqual(e.call('getSalaryReview', { token: sTok }).data.length, 2);
-  assert.notStrictEqual(e.call('deleteSalaryReview', { token: sTok, id: 's1' }).code, 'FORBIDDEN');
+  // ซ่อนแทนการลบ: แถวยังอยู่ ครูไม่เห็น ผู้มีบทบาทยังเห็น และแสดงกลับได้
+  const before = e.salary.rows.length;
+  assert.strictEqual(e.call('toggleSalaryReview', { token: tTok, id: 's1', hidden: true }).code, 'FORBIDDEN');
+  assert.strictEqual(e.call('toggleSalaryReview', { token: sTok, id: 's1', hidden: true }).status, 'success');
+  assert.strictEqual(e.salary.rows.length, before);
+  assert.deepStrictEqual(e.call('getSalaryReview', { token: tTok }).data, []);
+  assert.strictEqual(e.call('getSalaryReview', { token: sTok }).data.find(x => x.id === 's1').status, 'ซ่อน');
+  assert.strictEqual(e.call('toggleSalaryReview', { token: sTok, id: 's1', hidden: false }).status, 'success');
+  assert.deepStrictEqual(e.call('getSalaryReview', { token: tTok }).data.map(x => x.id), ['s1']);
+  assert.strictEqual(e.call('deleteSalaryReview', { token: sTok, id: 's1' }).status, 'error');
 });
 
 t('ชื่อภาษาไทยใน token ถอดกลับได้ถูกต้อง', () => {
@@ -160,8 +169,10 @@ t('logoutEveryone ทำให้ token ทุกใบใช้ไม่ได�
 
 t('คำสั่งเดิมทั้ง 39 คำสั่งยังอยู่ในตาราง + คำสั่งใหม่', () => {
   const e = fresh();
-  const old = ['login','getAllUsers','updateUser','uploadImage','uploadBackground','getSettings','saveSetting','saveSubjectHeader','getSubjectHeader','getLessonPlans','uploadLessonPlan','getPLCPlanLunch','savePLCPlanLunch','getPLCPlanOpenClass','savePLCPlanOpenClass','getPLCLogbookData','saveLunchLogbook','saveOpenClassLogbook','getResearch','saveResearch','deleteResearch','getMedia','saveMedia','deleteMedia','getIDPlan','saveIDPlan','deleteIDPlan','getTeacherDashboard','getSalaryReview','saveSalaryReview','deleteSalaryReview','savePreQA','getPreQAData','getAllPLCTrackingData','getTestBank','uploadTestBankFile','reviewTestBank','saveAnswerKey','getCurriculumData','getSiteVisitData','getProjectData'];
-  old.concat(['addUser','deleteUser']).forEach(a => { assert.ok(e.api.ROUTES[a], a); assert.strictEqual(typeof e.api.ROUTES[a].fn, 'function', a); });
+  const old = ['login','getAllUsers','updateUser','uploadImage','uploadBackground','getSettings','saveSetting','saveSubjectHeader','getSubjectHeader','getLessonPlans','uploadLessonPlan','getPLCPlanLunch','savePLCPlanLunch','getPLCPlanOpenClass','savePLCPlanOpenClass','getPLCLogbookData','saveLunchLogbook','saveOpenClassLogbook','getResearch','saveResearch','deleteResearch','getMedia','saveMedia','deleteMedia','getIDPlan','saveIDPlan','deleteIDPlan','getTeacherDashboard','getSalaryReview','saveSalaryReview','savePreQA','getPreQAData','getAllPLCTrackingData','getTestBank','uploadTestBankFile','reviewTestBank','saveAnswerKey','getCurriculumData','getSiteVisitData','getProjectData'];
+  // deleteSalaryReview ถูกเอาออกโดยตั้งใจ (ห้ามลบข้อมูล ใช้ toggleSalaryReview ซ่อนแทน)
+  assert.ok(!e.api.ROUTES.deleteSalaryReview);
+  old.concat(['addUser','deleteUser','toggleSalaryReview']).forEach(a => { assert.ok(e.api.ROUTES[a], a); assert.strictEqual(typeof e.api.ROUTES[a].fn, 'function', a); });
   assert.strictEqual(e.call('nope').status, 'error');
 });
 

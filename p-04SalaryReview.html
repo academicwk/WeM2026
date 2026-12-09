@@ -88,7 +88,7 @@
         let allUsers = []; 
         let salaryDataList = [];
         
-        // 🌟 ผู้จัดการข้อมูลเงินเดือน = ผู้มีสิทธิ์ salary (กำหนดในเมนู "การตั้งค่าผู้ใช้งาน")
+        // 🌟 ผู้จัดการ = ผู้มีบทบาท "งานบุคคล" (salary) กำหนดที่หน้าจัดการผู้ใช้ — ไม่มีการลบ ใช้ซ่อน/แสดงแทน
 
         document.addEventListener("DOMContentLoaded", async () => {
             await loadSidebarComponent();
@@ -157,7 +157,7 @@
 
             const isAdmin = wemSession.hasRole('salary');
 
-            let viewData = isAdmin ? salaryDataList : salaryDataList.filter(d => d.name === currentUser.name);
+            let viewData = isAdmin ? salaryDataList : salaryDataList.filter(d => d.name === currentUser.name && d.status !== 'ซ่อน');
             viewData.sort((a, b) => a.name.localeCompare(b.name, 'th'));
 
             if (viewData.length === 0) {
@@ -166,16 +166,21 @@
             }
 
             viewData.forEach(item => {
-                container.appendChild(wemRowCard({
+                const hidden = item.status === 'ซ่อน';
+                const card = wemRowCard({
                     icon: 'fa-solid fa-file-invoice-dollar', iconTone: 'emerald',
-                    title: item.name, meta: 'ผลการพิจารณาเลื่อนเงินเดือน',
+                    title: item.name, meta: hidden ? 'ผลการพิจารณาเลื่อนเงินเดือน · ซ่อนอยู่ (ครูไม่เห็น)' : 'ผลการพิจารณาเลื่อนเงินเดือน',
                     status: { text: `${item.term} / ปีงบประมาณ พ.ศ. ${item.year}`, tone: item.term === 'ครึ่งปีแรก' ? 'info' : 'warning' },
                     actions: [
                         { label: 'ดูผลพิจารณา', icon: 'fa-solid fa-file-pdf', href: item.pdfUrl || '', kind: 'primary' },
                         isAdmin && { label: 'แก้ไข', icon: 'fa-solid fa-pen', onclick: `openSalaryModal('${item.id}')` },
-                        isAdmin && { label: 'ลบ', icon: 'fa-solid fa-trash', onclick: `deleteSalaryData('${item.id}')`, kind: 'danger' }
+                        isAdmin && (hidden
+                            ? { label: 'แสดง', icon: 'fa-solid fa-eye', onclick: `toggleSalaryData('${item.id}', false)` }
+                            : { label: 'ซ่อน', icon: 'fa-solid fa-eye-slash', onclick: `toggleSalaryData('${item.id}', true)` })
                     ]
-                }));
+                });
+                if (hidden) card.classList.add('opacity-60');
+                container.appendChild(card);
             });
         }
 
@@ -248,15 +253,18 @@
             } catch (error) { Swal.fire('ผิดพลาด', 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้', 'error'); }
         }
 
-        function deleteSalaryData(id) {
+        // ซ่อน/แสดงรายการ (ไม่ลบข้อมูล ไฟล์ยังอยู่ใน Drive)
+        function toggleSalaryData(id, hide) {
             Swal.fire({
-                title: 'ลบข้อมูลนี้หรือไม่?', text: "ลบแล้วจะไม่สามารถกู้คืนได้", icon: 'warning', showCancelButton: true,
-                confirmButtonColor: '#ef4444', confirmButtonText: 'ลบเลย', cancelButtonText: 'ยกเลิก'
+                title: hide ? 'ซ่อนรายการนี้หรือไม่?' : 'แสดงรายการนี้หรือไม่?',
+                text: hide ? 'ครูเจ้าของรายการจะไม่เห็นรายการนี้ กด "แสดง" เพื่อนำกลับมาได้' : 'ครูเจ้าของรายการจะเห็นรายการนี้อีกครั้ง',
+                icon: 'question', showCancelButton: true,
+                confirmButtonColor: '#1e3a8a', confirmButtonText: hide ? 'ซ่อน' : 'แสดง', cancelButtonText: 'ยกเลิก'
             }).then((result) => {
                 if (result.isConfirmed) {
-                    showLoading('กำลังลบ...');
-                    wemApi({ action: 'deleteSalaryReview', id: id }).then(res => {
-                        if (res.status === 'success') { alertSuccess('ลบสำเร็จ'); fetchSalaryData(); } 
+                    showLoading(hide ? 'กำลังซ่อน...' : 'กำลังแสดง...');
+                    wemApi({ action: 'toggleSalaryReview', id: id, hidden: hide }).then(res => {
+                        if (res.status === 'success') { alertSuccess(res.message); fetchSalaryData(); }
                         else Swal.fire('ผิดพลาด', res.message, 'error');
                     });
                 }

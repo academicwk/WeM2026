@@ -98,7 +98,7 @@ function buildRoutes_() { return {
   // เลื่อนเงินเดือน (ดูของตัวเองได้ทุกคน, เพิ่ม/ลบ ต้องมีสิทธิ์ salary)
   getSalaryReview:      { auth: 'user',     fn: handleGetSalaryReview },
   saveSalaryReview:     { auth: 'salary',   fn: handleSaveSalaryReview },
-  deleteSalaryReview:   { auth: 'salary',   fn: handleDeleteSalaryReview },
+  toggleSalaryReview:   { auth: 'salary',   fn: handleToggleSalaryReview },
 
   // QA
   savePreQA:            { auth: 'user',     fn: handleSavePreQA,    self: { username: 'username', name: 'name' } },

@@ -108,7 +108,7 @@ const SCENARIOS = {
   'a-08Curriculum.html': [call('toggleSidebar'), call('handleLogout')],
   'bud-01Project.html': [call('toggleSidebar'), call('handleLogout')],
   'p-03SiteVisit.html': [call('toggleSidebar'), call('handleLogout')],
-  'p-04SalaryReview.html': [call('renderCards'), call('submitSalaryData'), call('deleteSalaryData', "'s2'"), call('handleLogout')],
+  'p-04SalaryReview.html': [call('renderCards'), call('submitSalaryData'), call('toggleSalaryData', "'s2', true"), call('handleLogout')],
   'index.html': [
     `localStorage.clear(); document.getElementById('username').value='teacher'; document.getElementById('password').value='wrong'; handleLogin({preventDefault(){}})`,
     `document.getElementById('password').value='y'; handleLogin({preventDefault(){}})`
