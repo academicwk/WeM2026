@@ -28,6 +28,7 @@ function fresh() {
   record.getDataRange = () => Object.assign(dr(), { getDisplayValues: () => dr().getValues().map(r => r.map(String)) });
   const env = load({ Users: users, Record: record });
   env.call = (action, data = {}) => JSON.parse(JSON.stringify(env.api.processAction(action, Object.assign({}, data))));
+  env.sheets = { Users: users, Record: record };
   env.api.setupSecurity();
   // ให้บทบาท health กับ "อนามัย ทดสอบ" (คอลัมน์ Role ถูกเพิ่มเป็นคอลัมน์ที่ 9 โดย setupSecurity)
   users.rows[5][8] = 'health';
@@ -42,9 +43,9 @@ t('แดชบอร์ด: ทุกคนเห็นจำนวนรวม
   assert.deepStrictEqual(r.months.map(m => m.label), ['มิถุนายน 2569', 'พฤศจิกายน 2569', 'มกราคม 2570']);
   assert.deepStrictEqual(r.rooms, ['อ.2/1', 'ป.1/1', 'ป.1/2']);
   const jun = r.stats[256901];
-  assert.deepStrictEqual(jun['ป.1/1'], { n: 2, c: [0, 1, 0, 1, 0, 0], w: 0, sw: 43.2, sh: 233, dk: 0, dw: 0, dh: 0 });
-  assert.deepStrictEqual(jun['อ.2/1'], { n: 1, c: [0, 0, 0, 0, 0, 0], w: 1, sw: 0, sh: 0, dk: 0, dw: 0, dh: 0 });
-  assert.deepStrictEqual(r.stats[256906]['ป.1/1'], { n: 2, c: [0, 0, 1, 1, 0, 0], w: 0, sw: 44.8, sh: 237, dk: 2, dw: 1.6, dh: 4 }); // แถวซ้ำนับครั้งเดียว, เพิ่มขึ้นจาก มิ.ย. (0.9+0.7 กก., 2+2 ซม.)
+  assert.deepStrictEqual(jun['ป.1/1'], { n: 2, c: [0, 1, 0, 1, 0, 0], w: 0, sw: 43.2, sh: 233, dk: 0, dw: 0, dh: 0, f: [0, 0, 0, 0], fs: 0 });
+  assert.deepStrictEqual(jun['อ.2/1'], { n: 1, c: [0, 0, 0, 0, 0, 0], w: 1, sw: 0, sh: 0, dk: 0, dw: 0, dh: 0, f: [0, 0, 0, 0], fs: 0 });
+  assert.deepStrictEqual(r.stats[256906]['ป.1/1'], { n: 2, c: [0, 0, 1, 1, 0, 0], w: 0, sw: 44.8, sh: 237, dk: 2, dw: 1.6, dh: 4, f: [0, 0, 0, 0], fs: 0 }); // แถวซ้ำนับครั้งเดียว, เพิ่มขึ้นจาก มิ.ย. (0.9+0.7 กก., 2+2 ซม.)
   assert.ok(!JSON.stringify(r).includes('สุวิมล'));
   assert.deepStrictEqual(r.myRooms, []); assert.strictEqual(r.canAll, false); // Room "ป.1" = เห็นเฉพาะแดชบอร์ด
 });
@@ -75,13 +76,31 @@ t('งานอนามัย / รอง ผอ. / admin เห็นทุก
 t('รอข้อมูล: น้ำหนัก 0 ไม่มี BMI', () => {
   const e = fresh();
   const r = e.call('getWhRoom', { token: e.tok('nurse'), room: 'อ.2/1' });
-  assert.deepStrictEqual(r.students[0].records[0], { key: 256901, weight: null, height: null, bmi: null, result: 'รอข้อมูล' });
+  assert.deepStrictEqual(r.students[0].records[0], { key: 256901, weight: null, height: null, bmi: null, result: 'รอข้อมูล', f: [] });
 });
 
 t('บทบาท health อยู่ใน ROLE_LIST และไม่มีการเขียนลงชีต Record', () => {
   const e = fresh();
   assert.ok(e.call('login', { username: 'nurse', password: 'pass' }).userData.roles.includes('health'));
   assert.ok(!/setValue|appendRow|deleteRow|insertSheet|clear/.test(require('fs').readFileSync(require('path').join(__dirname, '../gas/HR_WeightHeight.gs'), 'utf8')));
+});
+
+t('แจ้งเตือนความผิดปกติ: พิมพ์ผิด / ส่วนสูงลด / น้ำหนักเปลี่ยน ≥ 4 / สูงเพิ่ม ≥ 6 และค่าพิมพ์ผิดไม่ใช้เป็นฐานเทียบ', () => {
+  const e = fresh();
+  const R = e.sheets.Record.rows;
+  const row = (m, term, sid, w, h) => R.push(['', m, term, 'ป.2/1', sid, '1', 'นักเรียน ' + sid, String(w), String(h), '', 'สมส่วน']);
+  row('มิถุนายน', '1/2569', 'A', 20, 120); row('กรกฎาคม', '1/2569', 'A', 344, 121); row('สิงหาคม', '1/2569', 'A', 20.5, 119.5); // typo แล้วเทียบกับ มิ.ย.
+  row('มิถุนายน', '1/2569', 'B', 25, 125); row('กรกฎาคม', '1/2569', 'B', 30, 132);                                          // wjump + hjump
+  const r = e.call('getWhRoom', { token: e.tok('nurse'), room: 'ป.2/1' });
+  const a = r.students.find(s => s.sid === 'A').records.map(x => x.f.map(f => f.t));
+  assert.deepStrictEqual(a, [[], ['typo'], ['hdrop']]);
+  const hd = r.students.find(s => s.sid === 'A').records[2].f[0];
+  assert.deepStrictEqual([hd.d, hd.pk, hd.pv], [-0.5, 256901, 120]);
+  assert.deepStrictEqual(r.students.find(s => s.sid === 'B').records[1].f.map(f => f.t), ['wjump', 'hjump']);
+  const d = e.call('getWhDashboard', { token: e.tok('grade') });
+  assert.deepStrictEqual(d.flags, ['typo', 'hdrop', 'wjump', 'hjump']);
+  assert.deepStrictEqual([d.stats[256902]['ป.2/1'].f, d.stats[256902]['ป.2/1'].fs], [[1, 0, 1, 1], 2]);
+  assert.strictEqual(d.stats[256902]['ป.2/1'].c[2], 2); // ค่าพิมพ์ผิดยังนับตามผลเดิม (ผู้ดูแลระบบเลือก)
 });
 
 console.log(`\ntest_wh: ผ่านทั้งหมด ${passed} ข้อ`);

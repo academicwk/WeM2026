@@ -45,7 +45,35 @@ function whRows_() {
       weight, height, bmi: result === WH_WAIT ? null : whNum_(r.bmi), result
     };
   });
-  return Object.keys(byKey).map(k => byKey[k]);
+  const rows = Object.keys(byKey).map(k => byKey[k]);
+  whFlag_(rows);
+  return rows;
+}
+
+// ตรวจความผิดปกติ (ผู้ดูแลระบบกำหนด 11 ธ.ค. 2569) เทียบกับครั้งก่อนที่ชั่ง/วัดได้ของเด็กคนเดียวกัน
+// r.f = [{ t, d, pk, pv }] t: typo (น้ำหนัก ≥ ส่วนสูง หรือ BMI < 10 / > 45 — น่าจะพิมพ์ผิด, แดง)
+//   hdrop (ส่วนสูงลดลงทุกกรณี, แดง) / wjump (น้ำหนักเปลี่ยน ≥ 4 กก., เหลือง) / hjump (ส่วนสูงเพิ่ม ≥ 6 ซม., เหลือง)
+//   d = ส่วนต่าง, pk / pv = เดือนและค่าครั้งก่อน — ค่าที่น่าจะพิมพ์ผิดไม่ใช้เป็นฐานเทียบครั้งถัดไป
+const WH_FLAGS = ['typo', 'hdrop', 'wjump', 'hjump'];
+function whFlag_(rows) {
+  const bySid = {};
+  rows.forEach(r => { (bySid[r.sid] = bySid[r.sid] || []).push(r); });
+  Object.keys(bySid).forEach(sid => {
+    let prev = null;
+    bySid[sid].sort((a, b) => a.key - b.key).forEach(r => {
+      r.f = [];
+      if (!r.weight || !r.height) return;
+      const bmi = r.weight / Math.pow(r.height / 100, 2);
+      if (r.weight >= r.height || bmi < 10 || bmi > 45) { r.f.push({ t: 'typo', d: Math.round(bmi * 10) / 10 }); return; }
+      if (prev) {
+        const dh = Math.round((r.height - prev.height) * 10) / 10, dw = Math.round((r.weight - prev.weight) * 10) / 10;
+        if (dh < 0) r.f.push({ t: 'hdrop', d: dh, pk: prev.key, pv: prev.height });
+        if (Math.abs(dw) >= 4) r.f.push({ t: 'wjump', d: dw, pk: prev.key, pv: prev.weight });
+        if (dh >= 6) r.f.push({ t: 'hjump', d: dh, pk: prev.key, pv: prev.height });
+      }
+      prev = r;
+    });
+  });
 }
 
 function whMonths_(rows) {
@@ -80,8 +108,11 @@ function handleGetWhDashboard(data, ss, session) {
   });
   rows.forEach(r => {
     rooms[r.room] = true;
-    const s = ((stats[r.key] = stats[r.key] || {})[r.room] = stats[r.key][r.room] || { n: 0, c: WH_RESULTS.map(() => 0), w: 0, sw: 0, sh: 0, dk: 0, dw: 0, dh: 0 });
+    const s = ((stats[r.key] = stats[r.key] || {})[r.room] = stats[r.key][r.room] || { n: 0, c: WH_RESULTS.map(() => 0), w: 0, sw: 0, sh: 0, dk: 0, dw: 0, dh: 0, f: WH_FLAGS.map(() => 0), fs: 0 });
     s.n++;
+    // f = จำนวนแต่ละประเภทความผิดปกติ (ตาม WH_FLAGS), fs = จำนวนนักเรียนที่มีอย่างน้อย 1 รายการ
+    (r.f || []).forEach(x => { s.f[WH_FLAGS.indexOf(x.t)]++; });
+    if ((r.f || []).length) s.fs++;
     const i = WH_RESULTS.indexOf(r.result);
     if (i >= 0) s.c[i]++; else s.w++;
     if (i >= 0) { s.sw += r.weight; s.sh += r.height; }
@@ -93,7 +124,7 @@ function handleGetWhDashboard(data, ss, session) {
   }));
   const access = whAccess_(ss, session);
   return {
-    status: 'success', results: WH_RESULTS, months: whMonths_(rows), stats,
+    status: 'success', results: WH_RESULTS, flags: WH_FLAGS, months: whMonths_(rows), stats,
     rooms: Object.keys(rooms).sort(whRoomSort_),
     myRooms: access.all ? Object.keys(rooms).sort(whRoomSort_) : access.rooms.filter(r => rooms[r]),
     canAll: access.all
@@ -110,7 +141,7 @@ function handleGetWhRoom(data, ss, session) {
   rows.forEach(r => {
     const s = bySid[r.sid] = bySid[r.sid] || { sid: r.sid, sno: r.sno, name: r.name, last: 0, records: [] };
     if (r.key >= s.last) { s.last = r.key; s.sno = r.sno || s.sno; s.name = r.name || s.name; }
-    s.records.push({ key: r.key, weight: r.weight, height: r.height, bmi: r.bmi, result: r.result });
+    s.records.push({ key: r.key, weight: r.weight, height: r.height, bmi: r.bmi, result: r.result, f: r.f || [] });
   });
   const students = Object.keys(bySid).map(k => bySid[k]);
   students.forEach(s => { s.records.sort((a, b) => a.key - b.key); delete s.last; });
