@@ -192,6 +192,19 @@ function handleGetWhRoom(data, ss, session) {
   return { status: 'success', room, results: WH_RESULTS, months: whMonths_(rows), latest, students, roster };
 }
 
+// รายการข้อมูลผิดปกติทุกเดือน พร้อมชื่อ สำหรับส่งออกไปแก้ไข (ผู้ดูแลระบบขอ 11 ธ.ค. 2569)
+// data.rooms (ไม่ส่ง = ทุกห้องที่ดูได้), data.sex ('M' / 'F' / '') — ได้เฉพาะห้องที่ดูรายคนได้ (whAccess_)
+function handleGetWhFlags(data, ss, session) {
+  const access = whAccess_(ss, session);
+  const want = Array.isArray(data.rooms) && data.rooms.length ? data.rooms.map(String) : null;
+  const ok = room => (access.all || access.rooms.indexOf(room) >= 0) && (!want || want.indexOf(room) >= 0);
+  if (!access.all && !access.rooms.length) return { status: 'error', message: 'คุณไม่มีสิทธิ์ดูข้อมูลรายคน' };
+  const items = whRows_().filter(r => (r.f || []).length && ok(r.room) && (!data.sex || r.sex === data.sex))
+    .map(r => ({ room: r.room, sno: r.sno, sid: r.sid, name: r.name, sex: r.sex, key: r.key, label: r.label, weight: r.weight, height: r.height, bmi: r.bmi, f: r.f }))
+    .sort((a, b) => whRoomSort_(a.room, b.room) || (a.sno - b.sno) || (a.key - b.key));
+  return { status: 'success', items };
+}
+
 // เรียงห้อง อ.1/1 … อ.3/4, ป.1/1 … ป.6/5
 function whRoomSort_(a, b) {
   const p = s => { const m = String(s).match(/^(อ|ป)\.(\d+)\/(\d+)$/); return m ? [m[1] === 'อ' ? 0 : 1, +m[2], +m[3]] : [9, 0, 0]; };

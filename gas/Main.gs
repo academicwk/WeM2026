@@ -108,6 +108,7 @@ function buildRoutes_() { return {
   // น้ำหนัก/ส่วนสูงของนักเรียน (อ่านไฟล์ภายนอกอย่างเดียว ตรวจสิทธิ์ห้องใน whAccess_)
   getWhDashboard:       { auth: 'user',     fn: handleGetWhDashboard },
   getWhRoom:            { auth: 'user',     fn: handleGetWhRoom },
+  getWhFlags:           { auth: 'user',     fn: handleGetWhFlags },
 
   // QA
   savePreQA:            { auth: 'user',     fn: handleSavePreQA,    self: { username: 'username', name: 'name' } },

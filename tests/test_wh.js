@@ -138,4 +138,18 @@ t('แยกเพศจากคำนำหน้า: statsSex / rosterSex / s
   assert.deepStrictEqual(r.roster.map(s => s.sex), ['F', 'M', 'F']);
 });
 
+t('รายการข้อมูลผิดปกติทุกเดือนพร้อมชื่อ: ตามสิทธิ์ห้อง / กรองห้องและเพศ', () => {
+  const e = fresh();
+  const R = e.sheets.Record.rows;
+  R.push(['', 'มิถุนายน', '1/2569', 'ป.1/1', '17930', '1', 'เด็กหญิงสุวิมล เนินแสง', '26.1', '118', '', 'ท้วม']);
+  R.push(['', 'กรกฎาคม', '1/2569', 'ป.1/1', '17930', '1', 'เด็กหญิงสุวิมล เนินแสง', '26.3', '117', '', 'ท้วม']);  // ส่วนสูงลด
+  R.push(['', 'กรกฎาคม', '1/2569', 'ป.1/2', '18001', '1', 'เด็กชายห้องสอง ทดสอบ', '25', '24', '', 'อ้วน']);       // พิมพ์ผิด
+  const nurse = e.call('getWhFlags', { token: e.tok('nurse') });
+  assert.deepStrictEqual(nurse.items.map(x => [x.room, x.label, x.f.map(f => f.t).join('+')]), [['ป.1/1', 'กรกฎาคม 2569', 'hdrop'], ['ป.1/2', 'กรกฎาคม 2569', 'typo+bmi+near']]);
+  assert.strictEqual(e.call('getWhFlags', { token: e.tok('nurse'), rooms: ['ป.1/2'] }).items.length, 1);
+  assert.strictEqual(e.call('getWhFlags', { token: e.tok('nurse'), sex: 'F' }).items.length, 1);
+  assert.deepStrictEqual(e.call('getWhFlags', { token: e.tok('home') }).items.map(x => x.room), ['ป.1/1']); // ครูประจำชั้นได้เฉพาะห้องตัวเอง
+  assert.strictEqual(e.call('getWhFlags', { token: e.tok('grade') }).status, 'error');
+});
+
 console.log(`\ntest_wh: ผ่านทั้งหมด ${passed} ข้อ`);
