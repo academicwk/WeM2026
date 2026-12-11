@@ -26,7 +26,16 @@ function fresh() {
   ]);
   const dr = record.getDataRange.bind(record);
   record.getDataRange = () => Object.assign(dr(), { getDisplayValues: () => dr().getValues().map(r => r.map(String)) });
-  const env = load({ Users: users, Record: record });
+  const student = makeSheet('Student', [
+    ['', 'Room', 'SNO', 'SID', 'Pre', 'Name', 'Surname'],
+    ['', 'ป.1/1', '1', '17930', 'เด็กหญิง', 'สุวิมล', 'เนินแสง'],
+    ['', 'ป.1/1', '2', '17945', 'เด็กชาย', 'ธีราธร', 'นาคประสิทธิ์'],
+    ['', 'ป.1/1', '3', '17999', 'เด็กหญิง', 'ยังไม่ชั่ง', 'ทดสอบ'],
+    ['', 'ป.1/2', '1', '18001', 'เด็กชาย', 'ห้องสอง', 'ทดสอบ'],
+    ['', 'ป.6/3', '1', '19001', 'เด็กชาย', 'ห้องใหม่', 'ทดสอบ'],
+    ['', '', '', '', '', '', '']
+  ]);
+  const env = load({ Users: users, Record: record, Student: student });
   env.call = (action, data = {}) => JSON.parse(JSON.stringify(env.api.processAction(action, Object.assign({}, data))));
   env.sheets = { Users: users, Record: record };
   env.api.setupSecurity();
@@ -41,7 +50,7 @@ t('แดชบอร์ด: ทุกคนเห็นจำนวนรวม
   const r = e.call('getWhDashboard', { token: e.tok('grade') });
   assert.strictEqual(r.status, 'success');
   assert.deepStrictEqual(r.months.map(m => m.label), ['มิถุนายน 2569', 'พฤศจิกายน 2569', 'มกราคม 2570']);
-  assert.deepStrictEqual(r.rooms, ['อ.2/1', 'ป.1/1', 'ป.1/2']);
+  assert.deepStrictEqual(r.rooms, ['อ.2/1', 'ป.1/1', 'ป.1/2', 'ป.6/3']);
   const jun = r.stats[256901];
   assert.deepStrictEqual(jun['ป.1/1'], { n: 2, c: [0, 1, 0, 1, 0, 0], w: 0, sw: 43.2, sh: 233, dk: 0, dw: 0, dh: 0, f: [0, 0, 0, 0], fs: 0 });
   assert.deepStrictEqual(jun['อ.2/1'], { n: 1, c: [0, 0, 0, 0, 0, 0], w: 1, sw: 0, sh: 0, dk: 0, dw: 0, dh: 0, f: [0, 0, 0, 0], fs: 0 });
@@ -67,7 +76,7 @@ t('งานอนามัย / รอง ผอ. / admin เห็นทุก
   ['nurse', 'vice', 'peerasin'].forEach(u => {
     const tk = e.tok(u);
     const d = e.call('getWhDashboard', { token: tk });
-    assert.strictEqual(d.canAll, true, u); assert.deepStrictEqual(d.myRooms, ['อ.2/1', 'ป.1/1', 'ป.1/2'], u);
+    assert.strictEqual(d.canAll, true, u); assert.deepStrictEqual(d.myRooms, ['อ.2/1', 'ป.1/1', 'ป.1/2', 'ป.6/3'], u);
     assert.strictEqual(e.call('getWhRoom', { token: tk, room: 'ป.1/2' }).students.length, 1, u);
   });
   assert.strictEqual(e.call('getWhRoom', { token: e.tok('grade'), room: 'ป.1/1' }).status, 'error');
@@ -101,6 +110,16 @@ t('แจ้งเตือนความผิดปกติ: พิมพ์
   assert.deepStrictEqual(d.flags, ['typo', 'hdrop', 'wjump', 'hjump']);
   assert.deepStrictEqual([d.stats[256902]['ป.2/1'].f, d.stats[256902]['ป.2/1'].fs], [[1, 0, 1, 1], 2]);
   assert.strictEqual(d.stats[256902]['ป.2/1'].c[2], 2); // ค่าพิมพ์ผิดยังนับตามผลเดิม (ผู้ดูแลระบบเลือก)
+});
+
+t('จำนวนนักเรียนทั้งหมดจากชีต Student ของ WeM + รายชื่อห้องสำหรับการ์ดยังไม่ได้ชั่ง', () => {
+  const e = fresh();
+  const d = e.call('getWhDashboard', { token: e.tok('grade') });
+  assert.deepStrictEqual(d.roster, { 'ป.1/1': 3, 'ป.1/2': 1, 'ป.6/3': 1 });
+  assert.ok(d.rooms.includes('ป.6/3')); // ห้องที่ยังไม่มีข้อมูลน้ำหนักเลยก็อยู่ในรายการ
+  const r = e.call('getWhRoom', { token: e.tok('home'), room: 'ป.1/1' });
+  assert.strictEqual(r.latest, 256908); // มกราคม ปีการศึกษา 2569
+  assert.deepStrictEqual(r.roster.map(x => [x.sno, x.name]), [[1, 'เด็กหญิงสุวิมล เนินแสง'], [2, 'เด็กชายธีราธร นาคประสิทธิ์'], [3, 'เด็กหญิงยังไม่ชั่ง ทดสอบ']]);
 });
 
 console.log(`\ntest_wh: ผ่านทั้งหมด ${passed} ข้อ`);
