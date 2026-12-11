@@ -158,6 +158,21 @@ call('saveQaYear', { token: Q, year: 2569, status: 'ปิด' });
 assert.strictEqual(call('saveQaSubjects', { token: Q, year: 2569, rows: subj }).status, 'error');
 call('saveQaYear', { token: A, year: 2569, status: 'เปิด' });
 assert.strictEqual(call('saveQaSubjects', { token: Q, year: 2580, rows: subj }).status, 'error');
+// ห้องที่เรียน (คอลัมน์ 9): ชีตเดิม 8 คอลัมน์ → เติมหัว / ว่าง = ทุกห้อง / ห้องต้องอยู่ในชั้น
+const sh = env.ctx.SpreadsheetApp.openById().getSheetByName('QA_Subjects');
+sh.rows.forEach(r => { r.length = 8; });
+assert.ok(/ห้อง/.test(call('saveQaSubjects', { token: Q, year: 2570, rows: [Object.assign({}, subj[0], { rooms: ['ป.5/1'] })] }).message));
+const subjR = subj.map(x => Object.assign({}, x)); subjR[1].rooms = ['ป.4/2', 'ป.4/1'];
+r = call('saveQaSubjects', { token: Q, year: 2570, rows: subjR });
+assert.strictEqual(r.updated, 1); assert.strictEqual(subjSheet()[0][8], 'ห้อง');
+assert.strictEqual(subjSheet().find(x => x[2] === 'ส14102')[8], 'ป.4/1, ป.4/2');
+gs = call('getQaSubjects', { token: Q, year: 2570, std: '1.5.5', withRooms: true });
+assert.deepStrictEqual(gs.data.find(x => x.code === 'ส14102').rooms, ['ป.4/1', 'ป.4/2']);
+assert.deepStrictEqual(gs.data.find(x => x.code === 'ส14101').rooms, []);
+assert.ok(Array.isArray(gs.rooms['ป.1']));
+assert.deepStrictEqual(call('getQaDesign', Object.assign({ token: S }, k2('1.5.5'))).data.subjects.find(x => x.code === 'ส14102').rooms, ['ป.4/1', 'ป.4/2']);
+// ส่งซ้ำเหมือนเดิม = ไม่แก้แถว
+assert.strictEqual(call('saveQaSubjects', { token: Q, year: 2570, rows: subjR }).updated, 0);
 console.log('test_qa: ผลสัมฤทธิ์รายวิชา ผ่าน');
 
 // ---------- รายชื่อสำหรับเครื่องมือ Excel ----------

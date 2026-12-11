@@ -40,7 +40,8 @@ const QA_HEADERS = {
   QA_Indicators: ['ปีการศึกษา', 'ระดับ', 'รหัส', 'ตัวชี้วัด', 'ผู้รับผิดชอบ', 'สถานะ', 'ผู้แก้ไขล่าสุด', 'วันที่แก้ไข', 'ประเภท'],
   QA_Designs: ['ปีการศึกษา', 'ระดับ', 'รหัส', 'ข้อมูลแบบออกแบบ (JSON)', 'สถานะ', 'ผู้บันทึก', 'วันที่บันทึก', 'วันที่ส่ง'],
   // โครงสร้างรายวิชาสำหรับมาตรฐานฯ ประเภทผลสัมฤทธิ์ — ไม่ลบแถว วิชาที่นำออกใช้สถานะ "ยกเลิก"
-  QA_Subjects: ['ปีการศึกษา', 'ชั้น', 'รหัสวิชา', 'ชื่อวิชา', 'มาตรฐาน', 'สถานะ', 'ผู้แก้ไขล่าสุด', 'วันที่แก้ไข']
+  // ห้อง (คอลัมน์ 9): ว่าง = ทุกห้องของชั้น / "ป.1/1, ป.1/2" = เฉพาะห้องที่ระบุ
+  QA_Subjects: ['ปีการศึกษา', 'ชั้น', 'รหัสวิชา', 'ชื่อวิชา', 'มาตรฐาน', 'สถานะ', 'ผู้แก้ไขล่าสุด', 'วันที่แก้ไข', 'ห้อง']
 };
 // ชื่อมาตรฐานตามระดับ (ใช้แสดงหัวข้อกลุ่ม)
 const QA_STANDARDS = {
@@ -339,14 +340,35 @@ function handleUploadQaFile(data, ss, session) {
 function qaSubjects_(ss, year, std) {
   return qaRows_(ss, 'QA_Subjects')
     .filter(r => qaSame_(r[0], year) && String(r[5]) !== 'ยกเลิก' && (!std || qaSame_(r[4], std)))
-    .map(r => ({ grade: String(r[1]).trim(), code: String(r[2]).trim(), name: String(r[3]).trim(), std: String(r[4]).trim() }))
+    .map(r => ({ grade: String(r[1]).trim(), code: String(r[2]).trim(), name: String(r[3]).trim(), std: String(r[4]).trim(), rooms: qaRoomList_(r[8]) }))
     .sort((a, b) => QA_SUBJECT_GRADES.indexOf(a.grade) - QA_SUBJECT_GRADES.indexOf(b.grade) || (a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
+}
+
+// "ป.1/1, ป.1/2" → ['ป.1/1', 'ป.1/2'] (ว่าง = [] = ทุกห้อง)
+const qaRoomKey_ = r => String(r).replace(/\d+/g, n => ('00' + n).slice(-3));
+function qaRoomList_(v) {
+  return String(v || '').split(/[,\s]+/).map(x => x.trim()).filter(Boolean)
+    .sort((a, b) => qaRoomKey_(a) < qaRoomKey_(b) ? -1 : qaRoomKey_(a) > qaRoomKey_(b) ? 1 : 0);
+}
+// ห้องเรียนของแต่ละชั้น ป.1–ป.6 จากชีต Student (อ่านคอลัมน์ Room อย่างเดียว)
+function qaGradeRooms_(ss) {
+  const out = {};
+  QA_SUBJECT_GRADES.forEach(g => { out[g] = []; });
+  const sheet = ss.getSheetByName('Student');
+  if (!sheet) return out;
+  readByHeaders_(sheet.getDataRange().getValues(), { room: 'Room' }).rows.forEach(r => {
+    const room = String(r.room).trim(), g = room.split('/')[0];
+    if (out[g] && room.indexOf('/') !== -1 && out[g].indexOf(room) === -1) out[g].push(room);
+  });
+  Object.keys(out).forEach(g => out[g] = qaRoomList_(out[g].join(',')));
+  return out;
 }
 
 function handleGetQaSubjects(data, ss, session) {
   const year = parseInt(data.year, 10);
   const st = qaYearStatus_(ss, year);
   return { status: 'success', data: qaSubjects_(ss, year, String(data.std || '').trim()), grades: QA_SUBJECT_GRADES,
+    rooms: data.withRooms ? qaGradeRooms_(ss) : undefined,
     canEdit: hasRole_(session, 'qa') && !!st && st !== QA_STATUS.CLOSED };
 }
 
@@ -365,15 +387,19 @@ function handleSaveQaSubjects(data, ss, session) {
     const r = rows[i] || {};
     const grade = String(r.grade || '').trim(), code = String(r.code || '').replace(/\s+/g, '').slice(0, 20);
     const name = String(r.name || '').trim().slice(0, 100), std = String(r.std || '').trim();
+    const rooms = qaRoomList_((Array.isArray(r.rooms) ? r.rooms : []).join(','));
     const at = `รายการที่ ${i + 1} (${grade} ${code})`;
     if (QA_SUBJECT_GRADES.indexOf(grade) === -1) return { status: 'error', message: at + ': ชั้นไม่ถูกต้อง' };
     if (!code) return { status: 'error', message: at + ': ไม่มีรหัสวิชา' };
     if (!/^\d+(\.\d+)+$/.test(std)) return { status: 'error', message: at + ': ยังไม่ได้เลือกมาตรฐานฯ' };
     if (seen[grade + '|' + code]) return { status: 'error', message: at + ': รหัสวิชาซ้ำในชั้นเดียวกัน' };
+    if (rooms.some(x => x.indexOf(grade + '/') !== 0)) return { status: 'error', message: at + ': ห้องไม่อยู่ในชั้น ' + grade };
     seen[grade + '|' + code] = true;
-    list.push({ grade, code, name, std });
+    list.push({ grade, code, name, std, rooms: rooms.join(', ') });
   }
   const sheet = qaSheet_(ss, 'QA_Subjects');
+  // ชีตที่สร้างก่อนมีคอลัมน์ห้อง → เติมหัวคอลัมน์ที่ 9
+  if (sheet.getLastColumn() < QA_HEADERS.QA_Subjects.length) sheet.getRange(1, 9, 1, 1).setValues([['ห้อง']]);
   const all = sheet.getDataRange().getValues();
   const now = qaNow_();
   let added = 0, updated = 0, cancelled = 0;
@@ -381,11 +407,11 @@ function handleSaveQaSubjects(data, ss, session) {
   for (let i = 1; i < all.length; i++) if (qaSame_(all[i][0], year)) index[String(all[i][1]).trim() + '|' + String(all[i][2]).trim()] = i;
   list.forEach(x => {
     const i = index[x.grade + '|' + x.code];
-    const row = [year, x.grade, x.code, x.name, x.std, 'ใช้', session.name, now];
+    const row = [year, x.grade, x.code, x.name, x.std, 'ใช้', session.name, now, x.rooms];
     if (i === undefined) { sheet.appendRow(row); added++; return; }
     const old = all[i];
     // แก้เฉพาะแถวที่เปลี่ยนจริง
-    if (String(old[3]) !== x.name || String(old[4]) !== x.std || String(old[5]) === 'ยกเลิก') {
+    if (String(old[3]) !== x.name || String(old[4]) !== x.std || String(old[5]) === 'ยกเลิก' || String(old[8] || '') !== x.rooms) {
       sheet.getRange(i + 1, 1, 1, row.length).setValues([row]);
       updated++;
     }

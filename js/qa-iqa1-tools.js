@@ -10,7 +10,8 @@
 // T-Score          : คำชี้แจง / แบบรวบรวมคะแนน
 // เชิงคุณภาพ        : แบบตรวจสอบรายการ 5 ขั้นตอน
 // ผลสัมฤทธิ์รายวิชา  : คำชี้แจง / สรุประดับสถานศึกษา / แผ่นรายชั้น (ห้อง × รายวิชา กรอกจำนวนนักเรียนตามระดับผลการเรียน)
-//   design.subjects = [{ grade, code, name }] จากโครงสร้างรายวิชา (route getQaDesign / getQaSubjects)
+//   design.subjects = [{ grade, code, name, rooms }] จากโครงสร้างรายวิชา (route getQaDesign / getQaSubjects)
+//   rooms ว่าง = ทุกห้องของชั้น / ระบุ = แถวเฉพาะห้องที่เรียน
 // ==========================================
 (function (root) {
   const SCHOOL = 'โรงเรียนเทศบาลวัดโขดทิมทาราม';
@@ -269,6 +270,7 @@
   // ระดับดีขึ้นไป = ผลการเรียน 3 ขึ้นไป (3, 3.5, 4) ร้อยละ = จำนวนผลการเรียน 3 ขึ้นไปทุกรายวิชา ÷ จำนวนผลการเรียนทั้งหมด × 100
   const ACH_GRADES = ['4', '3.5', '3', '2.5', '2', '1.5', '1', '0'];
   const ACH_GOOD = 3;                                   // 3 คอลัมน์แรก (4, 3.5, 3) = ระดับดีขึ้นไป
+  const subjLabel = x => x.code + ' ' + x.name + ((x.rooms || []).length ? ` (${x.rooms.join(', ')})` : '');
   const subjectsByGrade = subjects => {
     const out = [];
     (subjects || []).forEach(x => { let g = out.find(o => o.grade === x.grade); if (!g) out.push(g = { grade: x.grade, list: [] }); g.list.push(x); });
@@ -302,7 +304,10 @@
       const subRows = [];
       list.forEach(sub => {
         const start = rows.length;
-        roomsOf(grade).forEach(rm => {
+        // วิชาที่เรียนบางห้อง: เฉพาะห้องที่ระบุ (ห้องที่ไม่มีในรายชื่อได้แถวว่าง)
+        const sel = sub.rooms || [];
+        const subRooms = sel.length ? sel.map(r => roomsOf(grade).find(x => x.room === r) || { room: r, n: rooms[r] || '' }) : roomsOf(grade);
+        subRooms.forEach(rm => {
           const r = rows.length, rng = `${R(r, G0)}:${R(r, G1)}`, tot = R(r, TOT);
           rows.push([{ v: rm.room, s: 'center' }, { v: sub.code, s: 'center' }, { v: sub.name, s: 'text' }, { v: rm.n, s: 'input' }]
             .concat(ACH_GRADES.map(() => ({ v: '', s: 'input' })))
@@ -349,12 +354,12 @@
     s.push(['ชั้น', 'รายวิชา', 'ผลการเรียนทั้งหมด', 'ระดับ 3 ขึ้นไป', 'ร้อยละ 3 ขึ้นไป'].map(v => ({ v, s: 'head' })));
     gradeSheets.forEach(g => g.subRows.forEach(x => {
       const r = s.length;
-      s.push([{ v: g.grade, s: 'center' }, { v: `${x.sub.code} ${x.sub.name}`, s: 'text' }, { f: sref(g.name, x.row, TOT), s: 'calc' },
+      s.push([{ v: g.grade, s: 'center' }, { v: subjLabel(x.sub), s: 'text' }, { f: sref(g.name, x.row, TOT), s: 'calc' },
         { f: sref(g.name, x.row, GOOD), s: 'calc' }, { f: `IF(${R(r, 2)}=0,"",${R(r, 3)}/${R(r, 2)}*100)`, s: 'calc2' }]);
     }));
     const schoolSheet = { name: 'สรุประดับสถานศึกษา', widths: [24, 30, 18, 16, 16], rows: s, merges: ['A1:E1', 'A2:E2', 'A3:E3'], heights: { 1: 42 } };
     const info = infoSheet(ind, d, year, [
-      ['รายวิชาที่ใช้คำนวณ', byGrade.map(g => `${g.grade}: ${g.list.map(x => x.code + ' ' + x.name).join(', ')}`).join('\n')],
+      ['รายวิชาที่ใช้คำนวณ', byGrade.map(g => `${g.grade}: ${g.list.map(subjLabel).join(', ')}`).join('\n') + (byGrade.some(g => g.list.some(x => (x.rooms || []).length)) ? '\n(วงเล็บ = เรียนเฉพาะห้องที่ระบุ ไม่มีวงเล็บ = ทุกห้อง)' : '')],
       ['ระดับดีขึ้นไป', 'ผลการเรียน 3 ขึ้นไป (3, 3.5, 4) ใช้ผลการเรียนรายปี'],
       ['วิธีกรอก', 'แต่ละแผ่นรายชั้น กรอกจำนวนนักเรียนที่ได้ผลการเรียนแต่ละระดับ (4 ถึง 0) ของแต่ละห้องและรายวิชา ในช่องสีเหลืองอ่อน ช่องสีเขียวระบบคำนวณให้ (ห้ามแก้) ช่อง "ตรวจ" ขึ้น "ไม่ตรง" เมื่อยอดรวมไม่เท่าจำนวนนักเรียน'],
       ['วิธีคำนวณ', 'ร้อยละ = จำนวนผลการเรียนระดับ 3 ขึ้นไปของทุกรายวิชาในกลุ่มสาระ ÷ จำนวนผลการเรียนทั้งหมด × 100 รวมจากรายห้อง → รายวิชา → รายชั้น → ระดับสถานศึกษาโดยอัตโนมัติ']
@@ -397,7 +402,7 @@
     } else if (ind.type === 'achievement') {
       const byGrade = subjectsByGrade(o.subjects || d.subjects);
       detail = row('รายวิชาที่ใช้คำนวณ', byGrade.length ? `<table style="border-collapse:collapse;width:100%;margin-top:4px"><tr><th style="${th};width:56px">ชั้น</th><th style="${th}">รายวิชา</th></tr>` +
-          byGrade.map(g => `<tr><td style="${td};text-align:center">${e(g.grade)}</td><td style="${td}">${g.list.map(x => e(x.code + ' ' + x.name)).join(', ')}</td></tr>`).join('') + '</table>' : '-') +
+          byGrade.map(g => `<tr><td style="${td};text-align:center">${e(g.grade)}</td><td style="${td}">${g.list.map(x => e(subjLabel(x))).join(', ')}</td></tr>`).join('') + '</table>' : '-') +
         row('ระดับดีขึ้นไป', 'ผลการเรียน 3 ขึ้นไป (3, 3.5, 4) ผลการเรียนรายปี') +
         row('วิธีคำนวณ', 'จำนวนผลการเรียนระดับ 3 ขึ้นไปของทุกรายวิชาในกลุ่มสาระ ÷ จำนวนผลการเรียนทั้งหมด × 100');
     } else if (ind.type === 'score') {
