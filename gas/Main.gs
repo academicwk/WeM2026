@@ -109,6 +109,8 @@ function buildRoutes_() { return {
   getWhDashboard:       { auth: 'user',     fn: handleGetWhDashboard },
   getWhRoom:            { auth: 'user',     fn: handleGetWhRoom },
   getWhFlags:           { auth: 'user',     fn: handleGetWhFlags },
+  getChDashboard:       { auth: 'user',     fn: handleGetChDashboard },
+  getChRoom:            { auth: 'user',     fn: handleGetChRoom },
 
   // QA
   savePreQA:            { auth: 'user',     fn: handleSavePreQA,    self: { username: 'username', name: 'name' } },

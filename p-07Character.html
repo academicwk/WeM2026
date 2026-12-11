@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>รายงานผลการประเมินคุณลักษณะอันพึงประสงค์ | WeM</title>
+    <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="js/wem-api.js"></script>
+    <script src="js/wem-common.js"></script>
+    <script src="js/wem-xlsx.js"></script>
+</head>
+<body class="bg-slate-100 font-sans antialiased text-gray-800 flex h-screen overflow-hidden">
+
+    <div id="sidebar-container" class="h-full flex shrink-0"></div>
+
+    <main class="flex-1 flex flex-col h-full relative w-full">
+        <header class="h-20 bg-white shadow-sm flex items-center justify-between px-6 z-10 shrink-0 border-b border-gray-200">
+            <div class="flex items-center gap-4">
+                <button onclick="toggleSidebar()" class="md:hidden text-navy-900 focus:outline-none text-2xl shrink-0"><i class="fa-solid fa-bars"></i></button>
+                <div class="border-l-4 border-gold-500 pl-3 py-1">
+                    <h2 class="text-base sm:text-xl font-bold text-navy-900 leading-snug">รายงานผลการประเมินคุณลักษณะอันพึงประสงค์</h2>
+                    <p class="text-xs font-medium text-gray-500 mt-1.5">คุณลักษณะอันพึงประสงค์ 8 ประการ และอัตลักษณ์ของโรงเรียน รายเดือน (ชั้นประถม)</p>
+                </div>
+            </div>
+            <div class="hidden sm:flex items-center text-lg text-green-900 font-medium gap-2 shrink-0">
+                <img src="https://img2.pic.in.th/4d3a830f3eb506411.png" alt="Icon" class="h-12 w-auto object-contain">
+                <span id="current-date"></span>
+            </div>
+        </header>
+
+
+        <div class="flex-1 p-4 sm:p-6 overflow-y-auto bg-slate-50 relative">
+            <div class="max-w-5xl mx-auto pb-10">
+                <!-- แท็บหลัก (แสดงเมื่อผู้ใช้ดูรายคนได้) -->
+                <div id="ch-tabs" class="hidden mb-4 inline-flex rounded-xl bg-white border border-slate-200 p-1 gap-1"></div>
+
+                <!-- ภาพรวม: ทุกคนดูได้ ไม่มีชื่อนักเรียน -->
+                <section id="ch-dash">
+                    <div class="flex flex-col sm:flex-row gap-2 sm:items-center mb-3">
+                        <select id="ch-month" onchange="chRenderDash()" class="border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white outline-none focus:ring-2 focus:ring-navy-800 sm:w-52" aria-label="เดือน"></select>
+                        <select id="ch-scope" onchange="chRenderDash()" class="border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white outline-none focus:ring-2 focus:ring-navy-800 sm:w-48" aria-label="ขอบเขต"></select>
+                        <div id="ch-sex" class="inline-flex rounded-lg border border-slate-300 bg-white p-0.5 gap-0.5 self-start sm:self-auto" role="group" aria-label="เพศ"></div>
+                        <div class="flex-1"></div>
+                        <button onclick="chExportDash()" class="bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 py-2 px-4 rounded-lg font-semibold text-sm flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-file-excel text-emerald-600"></i> ส่งออก Excel
+                        </button>
+                    </div>
+                    <div id="ch-crumb" class="flex flex-wrap items-center gap-1 text-sm mb-3"></div>
+                    <div id="ch-dtabs" class="flex gap-2 mb-3 overflow-x-auto"></div>
+                    <div id="ch-dash-body"></div>
+                </section>
+
+                <!-- รายคน: ครูประจำชั้น / งานคุณลักษณะอันพึงประสงค์ / ผอ. / รอง ผอ. -->
+                <section id="ch-room" class="hidden">
+                    <div class="flex flex-col sm:flex-row gap-2 sm:items-center mb-3">
+                        <select id="ch-room-sel" onchange="chLoadRoom(this.value)" class="border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white outline-none focus:ring-2 focus:ring-navy-800 sm:w-40" aria-label="ห้อง"></select>
+                        <input id="ch-search" oninput="chRenderRoom()" type="search" placeholder="ค้นหาชื่อ หรือเลขที่" class="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white outline-none focus:ring-2 focus:ring-navy-800">
+                        <button onclick="chExportRoom()" class="bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 py-2 px-4 rounded-lg font-semibold text-sm flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-file-excel text-emerald-600"></i> ส่งออก Excel ห้องนี้
+                        </button>
+                    </div>
+                    <div id="ch-room-summary" class="flex flex-wrap gap-2 mb-3"></div>
+                    <div id="ch-room-list" class="grid grid-cols-1 lg:grid-cols-2 gap-3"></div>
+                </section>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // ==========================================
+        // รายงานผลการประเมินคุณลักษณะอันพึงประสงค์ — ข้อมูลจากไฟล์ "คุณลักษณะอันพึงประสงค์" (อ่านอย่างเดียว)
+        // ออกแบบแบบเดียวกับหน้าน้ำหนัก/ส่วนสูง (ไม่มีการตรวจข้อมูลผิดพลาด — ผู้ดูแลระบบกำหนด 11 ธ.ค. 2569)
+        // ภาพรวม: ทุกคน (จำนวนรวมรายห้อง ไม่มีชื่อ) แท็บ ผลสรุป (โดนัท) / รายคุณลักษณะ (แถบ + ข้อย่อย) / แนวโน้ม
+        //   ขอบเขต (scope): '' ทั้งโรงเรียน (ประถม), 'G:ป.1' ชั้น, 'R:ป.1/1' ห้อง
+        // รายคน: ครูประจำชั้นห้องตนเอง, งานคุณลักษณะอันพึงประสงค์·admin·ผอ.·รอง ผอ. ทุกห้อง
+        // ระดับเก็บเป็นเลขลำดับใน CH.levels (0 ดีเยี่ยม, 1 ดี, 2 ผ่าน, 3 ไม่ผ่าน, -1 ไม่มีข้อมูล)
+        // ==========================================
+        let currentUser = null;
+        const CH = { levels: [], groups: [], roster: {}, statsSex: { M: {}, F: {} }, rosterSex: { M: {}, F: {} }, sex: '', sexF: '', months: [], stats: {}, rooms: [], myRooms: [], canAll: false, roomData: null, filter: '', dtab: 'sum' };
+        const CH_STYLE = [
+            { color: '#16A34A', pill: 'bg-green-100 text-green-800' },   // ดีเยี่ยม
+            { color: '#2563EB', pill: 'bg-blue-100 text-blue-800' },     // ดี
+            { color: '#F59E0B', pill: 'bg-amber-100 text-amber-800' },   // ผ่าน
+            { color: '#DC2626', pill: 'bg-red-100 text-red-800' }        // ไม่ผ่าน
+        ];
+        const CH_NONE = { color: '#CBD5E1', pill: 'bg-slate-100 text-slate-600' };
+        const chSt = i => CH_STYLE[i] || CH_NONE;
+        const chLv = i => CH.levels[i] || 'ไม่มีข้อมูล';
+        // สีแยกเพศ (เหมือนหน้าน้ำหนัก/ส่วนสูง): ชาย ฟ้า / หญิง ชมพู
+        const CH_SEX = {
+            M: { label: 'ชาย', icon: 'fa-solid fa-child', tone: 'bg-sky-50 text-sky-600', bar: 'border-l-sky-400', on: 'bg-sky-500 text-white', chip: 'bg-sky-100 text-sky-800' },
+            F: { label: 'หญิง', icon: 'fa-solid fa-child-dress', tone: 'bg-pink-50 text-pink-600', bar: 'border-l-pink-400', on: 'bg-pink-500 text-white', chip: 'bg-pink-100 text-pink-800' }
+        };
+        const CH_SHORT = ['พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.', 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.'];
+        const chShort = key => CH_SHORT[key % 100] || '';
+        const chEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const chPct = (a, b) => b ? Math.round(a * 1000 / b) / 10 : 0;
+        const chR1 = v => Math.round(v * 10) / 10;
+        const chGrade = room => String(room).split('/')[0];
+        const chGName = (g, i) => i < 8 ? (i + 1) + '. ' + g.name : g.name;   // ชื่อคุณลักษณะพร้อมเลขข้อ
+        const chTot = c => c.reduce((a, b) => a + b, 0);
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            await loadSidebarComponent();
+            currentUser = initUserProfile();
+            if (!currentUser) return;
+            if (wemSession.hasRole('admin')) {
+                ['btn-settings', 'btn-user-settings'].forEach(id => { const b = document.getElementById(id); if (b) b.classList.replace('hidden', 'flex'); });
+            }
+            chLoad();
+        });
+
+        async function chLoad() {
+            const body = document.getElementById('ch-dash-body');
+            body.innerHTML = `<div class="text-center py-10"><i class="fa-solid fa-circle-notch fa-spin text-4xl text-navy-800"></i></div>`;
+            try {
+                const res = await wemApi({ action: 'getChDashboard' });
+                if (res.status !== 'success') { body.innerHTML = `<div class="text-center py-10 text-red-500">${chEsc(res.message || 'ไม่สามารถโหลดข้อมูลได้')}</div>`; return; }
+                Object.assign(CH, { levels: res.levels || [], groups: res.groups || [], roster: res.roster || {}, statsSex: res.statsSex || { M: {}, F: {} }, rosterSex: res.rosterSex || { M: {}, F: {} }, months: res.months || [], stats: res.stats || {}, rooms: res.rooms || [], myRooms: res.myRooms || [], canAll: !!res.canAll });
+                chFillFilters();
+                chRenderDash();
+                if (CH.myRooms.length) {
+                    const sel = document.getElementById('ch-room-sel');
+                    sel.innerHTML = CH.myRooms.map(r => `<option value="${chEsc(r)}">${chEsc(r)}</option>`).join('');
+                    if (CH.myRooms.length === 1) sel.classList.add('hidden');
+                    const tabs = document.getElementById('ch-tabs');
+                    tabs.innerHTML = `<button id="ch-tab-dash" onclick="chTab('dash')" class="px-4 py-2 rounded-lg text-sm font-semibold">ภาพรวม</button>
+                        <button id="ch-tab-room" onclick="chTab('room')" class="px-4 py-2 rounded-lg text-sm font-semibold">${CH.canAll ? 'นักเรียนรายคน' : 'นักเรียนห้อง ' + chEsc(CH.myRooms[0])}</button>`;
+                    tabs.classList.remove('hidden');
+                    chTab(CH.canAll ? 'dash' : 'room'); // ครูประจำชั้นเปิดห้องตัวเองก่อน
+                }
+            } catch (e) { body.innerHTML = `<div class="text-center py-10 text-red-500">การเชื่อมต่อผิดพลาด</div>`; }
+        }
+
+        function chTab(t) {
+            document.getElementById('ch-dash').classList.toggle('hidden', t !== 'dash');
+            document.getElementById('ch-room').classList.toggle('hidden', t !== 'room');
+            ['dash', 'room'].forEach(k => {
+                const b = document.getElementById('ch-tab-' + k);
+                if (b) b.className = 'px-4 py-2 rounded-lg text-sm font-semibold ' + (k === t ? 'bg-navy-900 text-white' : 'text-slate-600 hover:bg-slate-100');
+            });
+            if (t === 'room' && !CH.roomData) chLoadRoom(document.getElementById('ch-room-sel').value);
+        }
+
+        // ---------- ขอบเขต (ชั้นประถมอย่างเดียว) ----------
+        function chFillFilters() {
+            const m = document.getElementById('ch-month');
+            m.innerHTML = CH.months.slice().reverse().map(x => `<option value="${x.key}">${chEsc(x.label)}</option>`).join('') || '<option value="">ยังไม่มีข้อมูล</option>';
+            const grades = [...new Set(CH.rooms.map(chGrade))];
+            document.getElementById('ch-scope').innerHTML = '<option value="">ทั้งโรงเรียน (ประถม)</option>' +
+                '<optgroup label="ชั้น">' + grades.map(g => `<option value="G:${chEsc(g)}">ชั้น ${chEsc(g)}</option>`).join('') + '</optgroup>' +
+                '<optgroup label="ห้อง">' + CH.rooms.map(r => `<option value="R:${chEsc(r)}">ห้อง ${chEsc(r)}</option>`).join('') + '</optgroup>';
+        }
+        const chScopeLabel = sc => !sc ? 'ทั้งโรงเรียน' : (sc[0] === 'G' ? 'ชั้น ' : 'ห้อง ') + sc.slice(2);
+        function chRoomsIn(sc) {
+            if (!sc) return CH.rooms.slice();
+            const v = sc.slice(2);
+            return CH.rooms.filter(r => sc[0] === 'G' ? chGrade(r) === v : r === v);
+        }
+        function chChildren(sc) {
+            const rooms = chRoomsIn(sc);
+            if (sc && sc[0] === 'R') return [];
+            if (sc && sc[0] === 'G') return rooms.map(r => ({ sc: 'R:' + r, label: r }));
+            return [...new Set(rooms.map(chGrade))].map(g => ({ sc: 'G:' + g, label: g }));
+        }
+        function chParents(sc) {
+            const out = [{ sc: '', label: 'ทั้งโรงเรียน' }];
+            if (!sc) return out;
+            const v = sc.slice(2);
+            out.push({ sc: 'G:' + chGrade(v), label: 'ชั้น ' + chGrade(v) });
+            if (sc[0] === 'R') out.push({ sc, label: 'ห้อง ' + v });
+            return out;
+        }
+        function chGo(sc) { document.getElementById('ch-scope').value = sc; chRenderDash(); }
+        function chDTab(t) { CH.dtab = t; chRenderDash(); }
+        function chSetSex(s) { CH.sex = s; chRenderDash(); }
+
+        // รวมสถิติของหลายห้องในเดือนหนึ่ง → { n ประเมินแล้ว, o, p1, p2, g, q, total, miss }
+        const chStatsOf = sex => sex ? (CH.statsSex[sex] || {}) : CH.stats;
+        function chSum(key, rooms, sex = CH.sex) {
+            const z = () => CH.levels.map(() => 0);
+            const t = { n: 0, o: z(), p1: z(), p2: z(), g: CH.groups.map(z), q: CH.groups.flatMap(g => g.items.map(z)) };
+            const s = chStatsOf(sex)[key] || {};
+            const roster = sex ? (CH.rosterSex[sex] || {}) : CH.roster;
+            const add = (a, b) => (b || []).forEach((v, i) => { a[i] += v; });
+            rooms.forEach(r => { const x = s[r]; if (!x) return;
+                t.n += x.n; add(t.o, x.o); add(t.p1, x.p1); add(t.p2, x.p2);
+                (x.g || []).forEach((c, i) => add(t.g[i], c)); (x.q || []).forEach((c, i) => add(t.q[i], c)); });
+            t.total = rooms.reduce((a, r) => a + (roster[r] != null ? roster[r] : ((s[r] || {}).n || 0)), 0);
+            t.miss = Math.max(0, t.total - t.n);
+            return t;
+        }
+
+        // ---------- กราฟ (SVG) ----------
+        // โดนัท: counts = จำนวนแต่ละระดับ, ตรงกลาง = ร้อยละดีเยี่ยม
+        function chDonut(counts, size, center) {
+            const C = 2 * Math.PI * 15.9, n = chTot(counts);
+            let off = 0, segs = '';
+            if (n) counts.forEach((v, i) => { if (!v) return; const len = v / n * C;
+                segs += `<circle cx="21" cy="21" r="15.9" fill="none" stroke="${chSt(i).color}" stroke-width="6" stroke-dasharray="${len} ${C - len}" stroke-dashoffset="${-off}" transform="rotate(-90 21 21)"><title>${chLv(i)} ${v} คน (${chPct(v, n)}%)</title></circle>`; off += len; });
+            const ex = chPct(counts[0], n);
+            return `<svg width="${size}" height="${size}" viewBox="0 0 42 42" role="img" aria-label="ดีเยี่ยม ${ex}%"><circle cx="21" cy="21" r="15.9" fill="none" stroke="#E2E8F0" stroke-width="6"/>${segs}` +
+                (center ? `<text x="21" y="21.5" text-anchor="middle" font-size="7.5" font-weight="700" fill="#15803D">${n ? Math.round(ex) + '%' : '-'}</text><text x="21" y="27" text-anchor="middle" font-size="3.6" fill="#64748B">ดีเยี่ยม</text>` : '') + '</svg>';
+        }
+        // แถบสัดส่วน 100%
+        function chBar(counts, h = 'h-3') {
+            const n = chTot(counts);
+            if (!n) return `<div class="${h} rounded-full bg-slate-100"></div>`;
+            return `<div class="flex ${h} rounded-full overflow-hidden bg-slate-100">` + counts.map((v, i) => v ? `<span style="width:${v / n * 100}%;background:${chSt(i).color}" title="${chLv(i)} ${v} คน (${chPct(v, n)}%)"></span>` : '').join('') + '</div>';
+        }
+        const chLegend = () => `<div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">${CH.levels.map((l, i) => `<span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm" style="background:${chSt(i).color}"></span>${l}</span>`).join('')}</div>`;
+        // กราฟเส้นร้อยละ (แกน 0–100)
+        function chLine(labels, series, opt) {
+            const W = opt.w || 600, H = opt.h || 200, L = 24, R = 24, T = 26, B = 26, n = labels.length;
+            const x = i => n > 1 ? L + i * (W - L - R) / (n - 1) : W / 2;
+            const y = v => T + (H - T - B) * (1 - v / 100);
+            let g = `<line x1="${L}" y1="${H - B}" x2="${W - R}" y2="${H - B}" stroke="#E2E8F0"/>` + [25, 50, 75, 100].map(v => `<line x1="${L}" y1="${y(v)}" x2="${W - R}" y2="${y(v)}" stroke="#F1F5F9"/>`).join('');
+            labels.forEach((lb, i) => { g += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle" font-size="${opt.fs || 15}" fill="${i === opt.hi ? '#0f172a' : '#94A3B8'}" ${i === opt.hi ? 'font-weight="700"' : ''}>${lb}</text>`; });
+            series.forEach(s => {
+                const pts = s.values.map((v, i) => v == null ? null : [x(i), y(v)]);
+                g += `<polyline points="${pts.filter(Boolean).map(p => p.join(',')).join(' ')}" fill="none" stroke="${s.color}" stroke-width="3" stroke-linejoin="round" ${s.dash ? 'stroke-dasharray="7 5"' : ''}/>`;
+                pts.forEach((p, i) => { if (!p) return;
+                    g += `<circle cx="${p[0]}" cy="${p[1]}" r="5" fill="${s.color}" stroke="#fff" stroke-width="1.5"><title>${labels[i]} ${s.values[i]}%</title></circle>`;
+                    if (s.label !== false) g += `<text x="${p[0]}" y="${p[1] - 9}" text-anchor="middle" font-size="${opt.fs || 15}" font-weight="700" fill="${s.color}">${s.values[i]}</text>`; });
+            });
+            return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${chEsc(opt.label || 'กราฟเส้น')}">${g}</svg>`;
+        }
+
+        // ---------- ภาพรวม ----------
+        function chRenderDash() {
+            const body = document.getElementById('ch-dash-body');
+            const key = Number(document.getElementById('ch-month').value);
+            const sc = document.getElementById('ch-scope').value;
+            const crumbs = chParents(sc);
+            document.getElementById('ch-crumb').innerHTML = crumbs.map((c, i) => i === crumbs.length - 1
+                ? `<span class="font-bold text-navy-900">${chEsc(c.label)}</span>`
+                : `<button type="button" onclick="chGo('${chEsc(c.sc)}')" class="text-sky-700 hover:underline">${chEsc(c.label)}</button><i class="fa-solid fa-chevron-right text-[10px] text-slate-400 mx-1"></i>`).join('') +
+                (CH.sex ? ` <span class="ml-2 rounded-full px-2 py-0.5 text-xs font-semibold ${CH_SEX[CH.sex].chip}">เฉพาะ${CH_SEX[CH.sex].label}</span>` : '');
+            document.getElementById('ch-sex').innerHTML = [['', 'ทั้งหมด', 'bg-navy-900 text-white'], ['M', 'ชาย', CH_SEX.M.on], ['F', 'หญิง', CH_SEX.F.on]].map(([k, l, on]) =>
+                `<button type="button" onclick="chSetSex('${k}')" class="px-3 py-1.5 rounded-md text-sm font-semibold ${CH.sex === k ? on : 'text-slate-600 hover:bg-slate-100'}">${l}</button>`).join('');
+            const tabs = [['sum', 'ผลสรุป'], ['char', 'รายคุณลักษณะ'], ['trend', 'แนวโน้ม']];
+            document.getElementById('ch-dtabs').innerHTML = tabs.map(([k, l]) => `<button type="button" onclick="chDTab('${k}')" class="px-4 py-1.5 rounded-full text-sm font-semibold whitespace-nowrap border ${CH.dtab === k ? 'bg-navy-900 text-white border-navy-900' : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'}">${l}</button>`).join('');
+            if (!key) { body.innerHTML = `<div class="bg-white p-8 rounded-2xl border border-gray-200 text-center text-slate-500">ยังไม่มีข้อมูลการประเมิน</div>`; return; }
+            const rooms = chRoomsIn(sc), t = chSum(key, rooms), kids = chChildren(sc);
+            body.innerHTML = CH.dtab === 'sum' ? chSumHtml(key, rooms, t, kids) : CH.dtab === 'char' ? chCharHtml(key, rooms, t, kids) : chTrendHtml(key, rooms);
+        }
+
+        function chSumHtml(key, rooms, t, kids) {
+            const mi = CH.months.findIndex(m => m.key === key), prev = mi > 0 ? chSum(CH.months[mi - 1].key, rooms) : null;
+            const ex = s => chPct(s.o[0], chTot(s.o)), low = s => chPct(s.o[2] + s.o[3], chTot(s.o));
+            let delta = '';
+            if (prev && chTot(prev.o)) {
+                const d = chR1(ex(t) - ex(prev));
+                delta = `<span class="text-slate-400">· เทียบ ${chShort(CH.months[mi - 1].key)}</span>` + (d ? `<span class="${d > 0 ? 'text-green-700' : 'text-red-600'}">ดีเยี่ยม ${d > 0 ? '+' : ''}${d}</span>` : '<span class="text-slate-500">ดีเยี่ยม เท่าเดิม</span>');
+            }
+            const part = (title, c) => `<div><div class="flex justify-between text-sm mb-1"><span class="text-slate-700">${title}</span><span class="text-xs text-slate-500">ดีเยี่ยม <b class="text-green-700">${chPct(c[0], chTot(c))}%</b></span></div>${chBar(c)}</div>`;
+            let h = `<div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 mb-4">
+                <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 mb-3"><p class="font-bold text-navy-900">ผลการประเมินโดยรวม</p>
+                <p class="text-xs text-slate-500 whitespace-nowrap">ประเมินแล้ว <b class="text-navy-900">${t.n.toLocaleString()}</b> / ${t.total.toLocaleString()} คน${t.miss ? ` · <span class="text-amber-700">ยังไม่ประเมิน ${t.miss}</span>` : ''}</p></div>
+                <div class="flex flex-col sm:flex-row items-center gap-5">
+                    <div class="shrink-0">${chDonut(t.o, 180, true)}</div>
+                    <div class="w-full grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5">` + CH.levels.map((l, i) => `
+                        <div class="flex items-center gap-2 text-sm py-0.5"><span class="w-3 h-3 rounded-sm shrink-0" style="background:${chSt(i).color}"></span>
+                        <span class="text-slate-700 whitespace-nowrap">${l}</span><span class="ml-auto font-semibold text-navy-900">${chPct(t.o[i], chTot(t.o))}%</span><span class="text-xs text-slate-400 w-14 text-right">${t.o[i]} คน</span></div>`).join('') +
+                `</div></div>
+                <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">${part('คุณลักษณะอันพึงประสงค์ 8 ประการ', t.p1)}${part('อัตลักษณ์ของโรงเรียน', t.p2)}</div>
+                <div class="mt-4 pt-3 border-t border-slate-100 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                    <span class="text-slate-500">ระดับผ่าน/ไม่ผ่าน <b class="text-amber-600">${low(t)}%</b></span>
+                    ${!CH.sex ? ['M', 'F'].map(x => { const q = chSum(key, rooms, x); return chTot(q.o) ? `<span class="rounded-full px-2 py-0.5 font-semibold ${CH_SEX[x].chip}">ดีเยี่ยม${CH_SEX[x].label} ${ex(q)}%</span>` : ''; }).join('') : ''}
+                    ${delta}
+                    <span class="text-slate-400">· ร้อยละคิดจากผู้ที่ประเมินแล้ว · จำนวนนักเรียนทั้งหมดจากฐานข้อมูล WeM</span>
+                </div></div>`;
+            if (kids.length) h += `<div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5"><p class="font-bold text-navy-900 mb-3">เปรียบเทียบ${kids[0].sc[0] === 'R' ? 'รายห้อง' : 'รายชั้น'} <span class="text-xs font-normal text-slate-400">ร้อยละดีเยี่ยม · กดเพื่อดูรายละเอียด</span></p>
+                <div class="grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-9 gap-2">` + kids.map(k => { const s = chSum(key, chRoomsIn(k.sc));
+                    return `<button type="button" onclick="chGo('${chEsc(k.sc)}')" class="flex flex-col items-center rounded-xl py-2 hover:bg-slate-50">${chDonut(s.o, 64, false)}
+                        <span class="text-sm font-bold text-navy-900 -mt-1">${chEsc(k.label)}</span><span class="text-xs ${s.n ? 'text-green-700' : 'text-amber-700'}">${s.n ? ex(s) + '%' : 'ยังไม่ประเมิน'}</span>${s.n && s.miss ? `<span class="text-[10px] text-amber-700">ขาด ${s.miss}</span>` : ''}</button>`; }).join('') + `</div></div>`;
+            return h;
+        }
+
+        // รายคุณลักษณะ: แถบผลของแต่ละคุณลักษณะ (ผลรายคน) + กดดูข้อย่อย (จำนวนผลรายข้อ)
+        function chCharHtml(key, rooms, t, kids) {
+            let qi = 0;
+            let h = `<div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 mb-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3"><p class="font-bold text-navy-900">รายคุณลักษณะ <span class="text-xs font-normal text-slate-400">${chShort(key)} · ประเมินแล้ว ${t.n.toLocaleString()} คน · กดเพื่อดูข้อย่อย</span></p>${chLegend()}</div>
+                <div class="flex flex-col gap-1">` + CH.groups.map((g, gi) => {
+                    const c = t.g[gi], items = g.items.map(it => ({ it, c: t.q[qi++] }));
+                    return `<details class="group rounded-lg ${gi === 8 ? 'mt-2 pt-2 border-t border-slate-100' : ''}"><summary class="list-none cursor-pointer rounded-lg px-2 py-1.5 hover:bg-slate-50">
+                        <div class="flex items-center justify-between gap-2 text-sm mb-1"><span class="font-semibold text-navy-900"><i class="fa-solid fa-chevron-right text-[10px] text-slate-400 mr-1.5 transition-transform group-open:rotate-90"></i>${chEsc(chGName(g, gi))}</span>
+                        <span class="text-xs text-slate-500 whitespace-nowrap">ดีเยี่ยม <b class="text-green-700">${chPct(c[0], chTot(c))}%</b>${c[2] + c[3] ? ` · ผ่าน/ไม่ผ่าน <b class="text-amber-600">${c[2] + c[3]}</b>` : ''}</span></div>${chBar(c)}</summary>
+                        <div class="pl-6 pr-2 pb-2 pt-1 flex flex-col gap-1.5">` + items.map(({ it, c }) => `<div class="flex items-center gap-2 text-xs"><span class="w-24 sm:w-40 shrink-0 text-slate-600 truncate" title="${chEsc(it.label)}">${chEsc(it.label)}</span><div class="flex-1">${chBar(c, 'h-2')}</div><span class="w-14 text-right text-slate-500">${chPct(c[0], chTot(c))}%</span></div>`).join('') +
+                        `</div></details>`; }).join('') + `</div>
+                <p class="text-xs text-slate-400 mt-2">ผลของแต่ละคุณลักษณะ = ระดับที่นักเรียนได้มากที่สุดในข้อย่อยของคุณลักษณะนั้น (เสมอกันใช้ระดับที่ต่ำกว่า) · ข้อย่อยนับจากผลรายข้อ</p></div>`;
+            if (kids.length) {
+                const rows = kids.map(k => ({ k, s: chSum(key, chRoomsIn(k.sc)) }));
+                const cell = c => { const n = chTot(c); if (!n) return '<td class="px-2 py-1.5 text-center text-slate-300">-</td>'; const p = chPct(c[0], n);
+                    return `<td class="px-2 py-1.5 text-center font-semibold" style="background:rgba(22,163,74,${(p / 100 * 0.45).toFixed(2)})">${Math.round(p)}</td>`; };
+                h += `<div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5"><p class="font-bold text-navy-900 mb-3">เปรียบเทียบ${kids[0].sc[0] === 'R' ? 'รายห้อง' : 'รายชั้น'} <span class="text-xs font-normal text-slate-400">ร้อยละดีเยี่ยมของแต่ละคุณลักษณะ · กดเพื่อดูรายละเอียด</span></p>
+                    <div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-xs text-slate-500"><th class="px-2 py-1 text-left font-semibold">${kids[0].sc[0] === 'R' ? 'ห้อง' : 'ชั้น'}</th>${CH.groups.map((g, i) => `<th class="px-2 py-1 font-semibold" title="${chEsc(g.name)}">${i < 8 ? i + 1 : 'อัตลักษณ์'}</th>`).join('')}<th class="px-2 py-1 font-semibold">โดยรวม</th></tr></thead><tbody>` +
+                    rows.map(({ k, s }) => `<tr class="border-t border-slate-100 cursor-pointer hover:bg-slate-50" onclick="chGo('${chEsc(k.sc)}')"><td class="px-2 py-1.5 font-bold text-navy-900 whitespace-nowrap">${chEsc(k.label)}</td>${s.g.map(cell).join('')}${cell(s.o)}</tr>`).join('') +
+                    `</tbody></table></div><p class="text-xs text-slate-400 mt-2">${CH.groups.slice(0, 8).map((g, i) => `${i + 1} ${chEsc(g.name)}`).join(' · ')}</p></div>`;
+            }
+            return h;
+        }
+
+        function chTrendHtml(key, rooms) {
+            const per = CH.months.map(m => ({ m, s: chSum(m.key, rooms) }));
+            const labels = CH.months.map(m => chShort(m.key)), hi = CH.months.findIndex(m => m.key === key);
+            const pv = c => chTot(c) ? chR1(chPct(c[0], chTot(c))) : null;
+            const small = window.innerWidth < 640;
+            let h = `<div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 mb-4">
+                <p class="font-bold text-navy-900">ร้อยละดีเยี่ยมรายเดือน <span class="text-xs font-normal text-slate-400">ผลการประเมินโดยรวม</span></p>
+                ${chLine(labels, [{ values: per.map(x => pv(x.s.o)), color: CH_STYLE[0].color }], { hi, w: small ? 400 : 900, h: small ? 210 : 220, label: 'ร้อยละดีเยี่ยมรายเดือน' })}
+                <div class="mt-3 flex flex-col gap-1.5">` + per.map(x => `<div class="flex items-center gap-3 text-sm"><span class="w-12 ${x.m.key === key ? 'font-bold text-navy-900' : 'text-slate-500'}">${chShort(x.m.key)}</span><div class="flex-1">${chBar(x.s.o)}</div><span class="w-20 text-right text-xs text-slate-500">${x.s.n} / ${x.s.total} คน</span></div>`).join('') +
+                `</div><div class="mt-2">${chLegend()}</div></div>`;
+            h += `<div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5"><p class="font-bold text-navy-900 mb-3">ร้อยละดีเยี่ยมรายคุณลักษณะ แต่ละเดือน</p>
+                <div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-xs text-slate-500"><th class="px-2 py-1 text-left font-semibold">คุณลักษณะ</th>${labels.map(l => `<th class="px-2 py-1 font-semibold">${l}</th>`).join('')}</tr></thead><tbody>` +
+                CH.groups.map((g, gi) => `<tr class="border-t border-slate-100"><td class="px-2 py-1.5 text-slate-700 whitespace-nowrap">${chEsc(chGName(g, gi))}</td>${per.map(x => { const v = pv(x.s.g[gi]); return `<td class="px-2 py-1.5 text-center font-semibold" ${v == null ? '' : `style="background:rgba(22,163,74,${(v / 100 * 0.45).toFixed(2)})"`}>${v == null ? '-' : Math.round(v)}</td>`; }).join('')}</tr>`).join('') +
+                `<tr class="border-t-2 border-slate-200"><td class="px-2 py-1.5 font-bold text-navy-900">โดยรวม</td>${per.map(x => { const v = pv(x.s.o); return `<td class="px-2 py-1.5 text-center font-bold">${v == null ? '-' : Math.round(v)}</td>`; }).join('')}</tr></tbody></table></div></div>`;
+            return h;
+        }
+
+        // ---------- รายคน ----------
+        async function chLoadRoom(room) {
+            if (!room) return;
+            CH.filter = ''; CH.sexF = '';
+            const list = document.getElementById('ch-room-list');
+            document.getElementById('ch-room-summary').innerHTML = '';
+            list.innerHTML = `<div class="text-center py-10 lg:col-span-2"><i class="fa-solid fa-circle-notch fa-spin text-4xl text-navy-800"></i></div>`;
+            try {
+                const res = await wemApi({ action: 'getChRoom', room });
+                if (res.status !== 'success') { list.innerHTML = `<div class="text-center py-10 text-red-500 lg:col-span-2">${chEsc(res.message || 'ไม่สามารถโหลดข้อมูลได้')}</div>`; return; }
+                // รวมรายชื่อจาก WeM: คนที่ยังไม่มีผลในไฟล์เลยเป็นการ์ด "ยังไม่ประเมิน"
+                const have = {}; res.students.forEach(s => { have[s.sid] = true; });
+                (res.roster || []).forEach(r => { if (!have[r.sid]) res.students.push({ sid: r.sid, sno: r.sno, name: r.name, sex: r.sex, records: [] }); });
+                res.students.sort((a, b) => (a.sno - b.sno) || a.name.localeCompare(b.name, 'th'));
+                CH.roomData = res;
+                chRenderRoom();
+            } catch (e) { list.innerHTML = `<div class="text-center py-10 text-red-500 lg:col-span-2">การเชื่อมต่อผิดพลาด</div>`; }
+        }
+        const chLast = s => s.records[s.records.length - 1] || null;
+        const chMissing = (s, key) => !s.records.some(r => r.key === key);
+        function chSetFilter(r) { CH.filter = CH.filter === r ? '' : r; chRenderRoom(); }
+        function chSetSexF(s) { CH.sexF = CH.sexF === s ? '' : s; chRenderRoom(); }
+
+        function chRenderRoom() {
+            const d = CH.roomData; if (!d) return;
+            const list = document.getElementById('ch-room-list');
+            const lastKey = d.latest || (d.months.length ? d.months[d.months.length - 1].key : 0);
+            const lastLabel = ((CH.months.find(m => m.key === lastKey) || d.months.find(m => m.key === lastKey)) || {}).label || '';
+            const nAll = (d.roster && d.roster.length) || d.students.length;
+            const nMiss = d.students.filter(s => chMissing(s, lastKey)).length;
+            const cnt = {}; d.students.forEach(s => { const l = chLast(s); if (l && l.key === lastKey) cnt[l.o] = (cnt[l.o] || 0) + 1; });
+            const nSex = k => d.students.filter(s => s.sex === k).length;
+            const ring = on => on ? 'ring-2 ring-offset-1 ring-slate-400' : '';
+            document.getElementById('ch-room-summary').innerHTML = `<span class="text-xs text-slate-500 self-center mr-1">${chEsc(d.room)} · ${chEsc(lastLabel)} · ${nAll} คน</span>` +
+                ['M', 'F'].filter(k => nSex(k)).map(k => `<button type="button" onclick="chSetSexF('${k}')" class="rounded-full px-3 py-1 text-xs font-semibold ${CH.sexF === k ? CH_SEX[k].on : CH_SEX[k].chip} ${CH.sexF && CH.sexF !== k ? 'opacity-40' : ''}"><i class="${CH_SEX[k].icon} mr-1"></i>${CH_SEX[k].label} ${nSex(k)}</button>`).join('') +
+                '<span class="w-px bg-slate-200 mx-1 self-stretch"></span>' +
+                (nMiss ? `<button type="button" onclick="chSetFilter('miss')" class="rounded-full px-3 py-1 text-xs font-semibold bg-slate-600 text-white ${CH.filter !== '' && CH.filter !== 'miss' ? 'opacity-40' : ''} ${ring(CH.filter === 'miss')}">ยังไม่ประเมิน ${chShort(lastKey)} ${nMiss}</button>` : '') +
+                CH.levels.map((l, i) => cnt[i] ? `<button type="button" onclick="chSetFilter(${i})" class="rounded-full px-3 py-1 text-xs font-semibold ${chSt(i).pill} ${CH.filter !== '' && CH.filter !== i ? 'opacity-40' : ''} ${ring(CH.filter === i)}">${l} ${cnt[i]}</button>` : '').join('');
+
+            const q = document.getElementById('ch-search').value.trim();
+            const shown = d.students.filter(s => (!q || s.name.includes(q) || String(s.sno) === q) && (!CH.sexF || s.sex === CH.sexF) &&
+                (CH.filter === '' || (CH.filter === 'miss' ? chMissing(s, lastKey) : (!chMissing(s, lastKey) && chLast(s).o === CH.filter))));
+            list.innerHTML = '';
+            if (!shown.length) { list.innerHTML = `<div class="bg-white p-8 rounded-2xl border border-gray-200 text-center text-slate-500 lg:col-span-2">ไม่พบนักเรียนที่ตรงกับเงื่อนไข</div>`; return; }
+            shown.forEach(s => {
+                if (!s.records.length) {
+                    list.appendChild(chSexCard(wemRowCard({
+                        className: 'border-dashed bg-slate-50/60', icon: 'fa-solid fa-star', iconTone: 'slate',
+                        title: `${s.sno ? s.sno + '. ' : ''}${chEsc(s.name)}`, meta: 'ยังไม่มีผลการประเมิน',
+                        status: { text: 'ยังไม่ประเมิน', className: 'bg-slate-200 text-slate-700' }
+                    }), s.sex));
+                    return;
+                }
+                const l = chLast(s);
+                const by = {}; s.records.forEach(r => { by[r.key] = r; });
+                const pill = (i, extra = '') => `<span class="rounded px-1.5 py-0.5 font-semibold ${chSt(i).pill} ${extra}">${chEsc(chLv(i))}</span>`;
+                const groups = CH.groups.map((g, gi) => `<div class="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2 py-1 ${gi === 8 ? 'sm:col-span-2' : ''}"><span class="text-slate-600 truncate" title="${chEsc(g.name)}">${chEsc(chGName(g, gi))}</span>${pill(l.g[gi], 'shrink-0')}</div>`).join('');
+                let qi = 0;
+                const items = CH.groups.map((g, gi) => `<div class="mb-1.5"><p class="font-semibold text-slate-700 mb-0.5">${chEsc(chGName(g, gi))}</p><div class="flex flex-wrap gap-1">` +
+                    g.items.map(it => `<span class="inline-flex items-center gap-1 rounded border border-slate-200 px-1.5 py-0.5"><span class="text-slate-500">${chEsc(it.label)}</span>${pill(l.q[qi++])}</span>`).join('') + '</div></div>').join('');
+                const hist = d.months.map(m => by[m.key] ? `<span class="rounded-full px-2 py-0.5 ${chSt(by[m.key].o).pill}">${chShort(m.key)} ${chEsc(chLv(by[m.key].o))}</span>` : `<span class="rounded-full px-2 py-0.5 bg-slate-100 text-slate-400">${chShort(m.key)} -</span>`).join('');
+                const card = wemRowCard({
+                    icon: 'fa-solid fa-star', iconTone: l.o === 0 ? 'emerald' : l.o === 1 ? 'blue' : 'amber',
+                    title: `${s.sno ? s.sno + '. ' : ''}${chEsc(s.name)}`,
+                    meta: `${chShort(l.key)} · คุณลักษณะ 8 ประการ ${chEsc(chLv(l.p1))} · อัตลักษณ์ ${chEsc(chLv(l.p2))}` + (chMissing(s, lastKey) ? ` <span class="text-amber-700 font-semibold">(ยังไม่ประเมิน ${chShort(lastKey)})</span>` : ''),
+                    status: { text: chLv(l.o), className: chSt(l.o).pill },
+                    extra: `<div class="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-1 text-xs">${groups}</div>
+                        <details class="mt-2 text-xs"><summary class="cursor-pointer text-sky-700 font-semibold">ดูข้อย่อย (${chShort(l.key)})</summary><div class="mt-1.5">${items}</div></details>
+                        <div class="mt-2 pt-2 border-t border-slate-100 flex flex-wrap items-center gap-1 text-[11px]"><span class="text-slate-500 mr-1">ผลโดยรวมย้อนหลัง</span>${hist}</div>`
+                });
+                list.appendChild(chSexCard(card, s.sex));
+            });
+        }
+        // สีเพศ: วงไอคอน + แถบซ้ายการ์ด (ชาย ฟ้า / หญิง ชมพู)
+        function chSexCard(card, sex) {
+            const x = CH_SEX[sex]; if (!x) return card;
+            card.classList.add('border-l-4', x.bar);
+            const ic = card.querySelector('.w-11.h-11.rounded-full');
+            if (ic) { ic.className = 'w-11 h-11 rounded-full flex items-center justify-center text-lg shrink-0 ' + x.tone; ic.innerHTML = `<i class="${x.icon}" aria-hidden="true"></i>`; ic.title = x.label; }
+            return card;
+        }
+
+        // ---------- ส่งออก Excel ----------
+        async function chExportDash() {
+            const key = Number(document.getElementById('ch-month').value); if (!key) return;
+            const sc = document.getElementById('ch-scope').value;
+            const label = (CH.months.find(m => m.key === key) || {}).label || '';
+            const rooms = chRoomsIn(sc), L = CH.levels;
+            const sexLabel = CH.sex ? ' (เฉพาะ' + CH_SEX[CH.sex].label + ')' : '';
+            const head = ['ชั้น / ห้อง', 'นักเรียน (WeM)', 'ประเมินแล้ว', 'ยังไม่ประเมิน'].concat(L.flatMap(l => [l + ' (คน)', '%']), CH.groups.map((g, i) => (i < 8 ? (i + 1) + '. ' : '') + g.name + ' (% ดีเยี่ยม)')).map(v => ({ v, s: 'head' }));
+            const line = (name, s, total) => { const st = total ? 'total' : 'num', st2 = total ? 'total2' : 'calc2', n = chTot(s.o);
+                return [{ v: name, s: total ? 'total' : 'text' }, { v: s.total, s: st }, { v: s.n, s: st }, { v: s.miss, s: st }]
+                    .concat(s.o.flatMap(v => [{ v, s: st }, { v: chPct(v, n), s: st2 }]), s.g.map(c => ({ v: chPct(c[0], chTot(c)), s: st2 }))); };
+            const rows = [[{ v: 'ผลการประเมินคุณลักษณะอันพึงประสงค์ ' + label + ' — ' + chScopeLabel(sc) + sexLabel, s: 'title' }], [{ v: 'ผลโดยรวมตามไฟล์ (overall_result) · ผลแต่ละคุณลักษณะ = ระดับที่ได้มากที่สุดในข้อย่อย (เสมอกันใช้ระดับที่ต่ำกว่า) · จำนวนนักเรียนจากฐานข้อมูล WeM · ร้อยละคิดจากผู้ที่ประเมินแล้ว', s: 'note' }], head];
+            [...new Set(rooms.map(chGrade))].forEach(g => {
+                const rs = rooms.filter(r => chGrade(r) === g);
+                rs.forEach(r => rows.push(line(r, chSum(key, [r]))));
+                if (rs.length > 1) rows.push(line('รวมชั้น ' + g, chSum(key, rs), true));
+            });
+            if (rooms.length > 1) rows.push(line('รวม ' + chScopeLabel(sc), chSum(key, rooms), true));
+            const t = chSum(key, rooms);
+            const items = [[{ v: 'ผลรายข้อย่อย ' + label + ' — ' + chScopeLabel(sc) + sexLabel, s: 'title' }], ['คุณลักษณะ', 'ข้อ'].concat(L.flatMap(l => [l + ' (คน)', '%'])).map(v => ({ v, s: 'head' }))];
+            let qi = 0;
+            CH.groups.forEach((g, gi) => {
+                g.items.forEach(it => { const c = t.q[qi++], n = chTot(c); items.push([{ v: chGName(g, gi), s: 'text' }, { v: it.label, s: 'text' }].concat(c.flatMap(v => [{ v, s: 'num' }, { v: chPct(v, n), s: 'calc2' }]))); });
+                const c = t.g[gi], n = chTot(c);
+                items.push([{ v: 'สรุป ' + chGName(g, gi), s: 'total' }, { v: '', s: 'total' }].concat(c.flatMap(v => [{ v, s: 'total' }, { v: chPct(v, n), s: 'total2' }])));
+            });
+            const trend = [[{ v: 'แนวโน้มรายเดือน — ' + chScopeLabel(sc) + sexLabel, s: 'title' }], ['เดือน', 'นักเรียน (WeM)', 'ประเมินแล้ว'].concat(L.map(l => l + ' %'), CH.groups.map((g, i) => (i < 8 ? (i + 1) + '. ' : '') + g.name + ' (% ดีเยี่ยม)')).map(v => ({ v, s: 'head' }))]
+                .concat(CH.months.map(m => { const s = chSum(m.key, rooms), n = chTot(s.o); return [{ v: m.label, s: 'text' }, s.total, s.n].concat(s.o.map(v => ({ v: chPct(v, n), s: 'calc2' })), s.g.map(c => ({ v: chPct(c[0], chTot(c)), s: 'calc2' }))); }));
+            try {
+                await wemXlsxDownload([
+                    { name: 'สรุป ' + label, widths: [16, 11, 10, 10].concat(L.flatMap(() => [10, 7]), CH.groups.map(() => 13)), rows, freeze: 3, landscape: true },
+                    { name: 'รายข้อย่อย', widths: [30, 14].concat(L.flatMap(() => [10, 7])), rows: items, freeze: 2, landscape: true },
+                    { name: 'แนวโน้มรายเดือน', widths: [20, 11, 10].concat(L.map(() => 10), CH.groups.map(() => 13)), rows: trend, freeze: 2, landscape: true }
+                ], `คุณลักษณะอันพึงประสงค์_สรุป_${label}_${chScopeLabel(sc).replace('/', '-')}${CH.sex ? '_' + CH_SEX[CH.sex].label : ''}`);
+            } catch (e) { Swal.fire('ผิดพลาด', 'สร้างไฟล์ Excel ไม่สำเร็จ', 'error'); }
+        }
+
+        async function chExportRoom() {
+            const d = CH.roomData; if (!d) return;
+            const hist = [[{ v: 'ผลการประเมินคุณลักษณะอันพึงประสงค์ ห้อง ' + d.room + ' (ผลโดยรวมย้อนหลัง)', s: 'title' }],
+                ['เลขที่', 'เลขประจำตัว', 'ชื่อ - สกุล'].concat(d.months.map(m => m.label)).map(v => ({ v, s: 'head' }))]
+                .concat(d.students.map(s => { const by = {}; s.records.forEach(r => { by[r.key] = r; });
+                    return [{ v: s.sno, s: 'num' }, { v: s.sid, s: 'center' }, { v: s.name, s: 'text' }].concat(d.months.map(m => ({ v: by[m.key] ? chLv(by[m.key].o) : '', s: 'center' }))); }));
+            const sheets = [{ name: 'ผลโดยรวมย้อนหลัง', widths: [7, 11, 28].concat(d.months.map(() => 14)), rows: hist, freeze: 2, landscape: true }];
+            const itemCols = CH.groups.flatMap((g, gi) => g.items.map(it => it.label));
+            d.months.slice().reverse().forEach(m => {
+                const head = ['เลขที่', 'เลขประจำตัว', 'ชื่อ - สกุล'].concat(itemCols, CH.groups.map((g, i) => i < 8 ? 'คุณลักษณะ ' + (i + 1) : 'อัตลักษณ์'), ['สรุป 8 ประการ', 'สรุปอัตลักษณ์', 'ผลโดยรวม']).map(v => ({ v, s: 'head' }));
+                const rows = [[{ v: 'ผลการประเมินคุณลักษณะอันพึงประสงค์ ห้อง ' + d.room + ' ' + m.label, s: 'title' }], head];
+                d.students.forEach(s => { const r = s.records.find(x => x.key === m.key); if (!r) return;
+                    rows.push([{ v: s.sno, s: 'num' }, { v: s.sid, s: 'center' }, { v: s.name, s: 'text' }].concat(r.q.map(v => ({ v: chLv(v), s: 'center' })), r.g.map(v => ({ v: chLv(v), s: 'center' })), [r.p1, r.p2, r.o].map(v => ({ v: chLv(v), s: 'center' })))); });
+                sheets.push({ name: CH_SHORT[m.key % 100] + ' ' + String(m.label).split(' ').pop(), widths: [7, 11, 28].concat(itemCols.map(() => 8), CH.groups.map(() => 11), [12, 12, 11]), rows, freeze: 2, landscape: true });
+            });
+            try { await wemXlsxDownload(sheets, `คุณลักษณะอันพึงประสงค์_${d.room.replace('/', '-')}`); }
+            catch (e) { Swal.fire('ผิดพลาด', 'สร้างไฟล์ Excel ไม่สำเร็จ', 'error'); }
+        }
+    </script>
+</body>
+</html>
