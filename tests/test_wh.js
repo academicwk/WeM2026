@@ -127,4 +127,15 @@ t('จำนวนนักเรียนทั้งหมดจากชี�
   assert.deepStrictEqual(r.roster.map(x => [x.sno, x.name]), [[1, 'เด็กหญิงสุวิมล เนินแสง'], [2, 'เด็กชายธีราธร นาคประสิทธิ์'], [3, 'เด็กหญิงยังไม่ชั่ง ทดสอบ']]);
 });
 
+t('แยกเพศจากคำนำหน้า: statsSex / rosterSex / sex ในรายคน', () => {
+  const e = fresh();
+  const d = e.call('getWhDashboard', { token: e.tok('grade') });
+  assert.deepStrictEqual(d.statsSex.F[256901]['ป.1/1'].c, [0, 0, 0, 1, 0, 0]);   // สุวิมล ท้วม
+  assert.deepStrictEqual(d.statsSex.M[256901]['ป.1/1'].c, [0, 1, 0, 0, 0, 0]);   // ธีราธร ค่อนข้างผอม
+  assert.deepStrictEqual(d.rosterSex, { M: { 'ป.1/1': 1, 'ป.1/2': 1, 'ป.6/3': 1 }, F: { 'ป.1/1': 2 } });
+  const r = e.call('getWhRoom', { token: e.tok('home'), room: 'ป.1/1' });
+  assert.deepStrictEqual(r.students.map(s => s.sex), ['F', 'M']);
+  assert.deepStrictEqual(r.roster.map(s => s.sex), ['F', 'M', 'F']);
+});
+
 console.log(`\ntest_wh: ผ่านทั้งหมด ${passed} ข้อ`);

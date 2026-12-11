@@ -14,6 +14,14 @@ const WH_WAIT = 'รอข้อมูล';
 const WH_MONTHS = ['พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม', 'มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน'];
 const WH_ROOM_RE = /^(อ|ป)\.\d+\/\d+$/;
 
+// เพศจากคำนำหน้า: M = ชาย, F = หญิง, '' = ไม่ทราบ (ผู้ดูแลระบบให้แยกสี/สถิติตามเพศ 11 ธ.ค. 2569)
+function whSex_(text) {
+  const s = String(text || '').trim();
+  if (/^(เด็กชาย|ด\.ช\.|นาย)/.test(s)) return 'M';
+  if (/^(เด็กหญิง|ด\.ญ\.|นางสาว|นาง)/.test(s)) return 'F';
+  return '';
+}
+
 function whNum_(v) { const n = Number(v); return isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null; }
 
 // อ่านทุกแถว → [{ key, label, room, sid, sno, name, weight, height, bmi, result }]
@@ -41,7 +49,7 @@ function whRows_() {
     if (!weight || !height || WH_RESULTS.indexOf(result) < 0) result = WH_WAIT;
     byKey[sid + '|' + (year * 100 + mi)] = {
       key: year * 100 + mi, label: WH_MONTHS[mi] + ' ' + (mi >= 8 ? year + 1 : year),
-      room, sid, sno: Number(r.sno) || 0, name: String(r.name || '').trim(),
+      room, sid, sno: Number(r.sno) || 0, name: String(r.name || '').trim(), sex: whSex_(r.name),
       weight, height, bmi: result === WH_WAIT ? null : whNum_(r.bmi), result
     };
   });
@@ -87,7 +95,8 @@ function whRoster_(ss) {
   const t = readByHeaders_(sheet.getDataRange().getValues(), { room: 'Room', sno: 'SNO', sid: 'SID', pre: 'Pre', name: 'Name', surname: 'Surname' });
   return t.rows.map(r => ({
     room: String(r.room || '').replace(/\s+/g, '').trim(), sid: String(r.sid || '').trim(), sno: Number(r.sno) || 0,
-    name: (String(r.pre || '').trim() + String(r.name || '').trim() + ' ' + String(r.surname || '').trim()).trim()
+    name: (String(r.pre || '').trim() + String(r.name || '').trim() + ' ' + String(r.surname || '').trim()).trim(),
+    sex: whSex_(r.pre)
   })).filter(r => r.room);
 }
 
@@ -111,37 +120,48 @@ function whAccess_(ss, session) {
   return { all: false, rooms: WH_ROOM_RE.test(room) ? [room] : [] }; // "ป.4" (ระดับชั้น) / "-" = เห็นเฉพาะแดชบอร์ด
 }
 
-// แดชบอร์ด: stats[key][room] = { n: จำนวนนักเรียน, c: [จำนวนแต่ละระดับตาม WH_RESULTS], w: รอข้อมูล,
+// รวมสถิติรายเดือน/รายห้อง — stats[key][room] = { n: จำนวนนักเรียน, c: [จำนวนแต่ละระดับตาม WH_RESULTS], w: รอข้อมูล,
 //   sw / sh: ผลรวมน้ำหนัก / ส่วนสูงของผู้ที่ชั่งแล้ว (เฉลี่ย = sw / (n - w)),
-//   dk / dw / dh: จำนวนนักเรียน และผลรวมน้ำหนัก / ส่วนสูงที่เพิ่มขึ้นจากเดือนแรกของปีการศึกษา (คนเดียวกัน) }
-function handleGetWhDashboard(data, ss, session) {
-  const rows = whRows_();
-  const stats = {}, rooms = {}, first = {};
-  rows.slice().sort((a, b) => a.key - b.key).forEach(r => {
-    const fk = r.sid + '|' + Math.floor(r.key / 100);
-    if (r.weight && r.height && !first[fk]) first[fk] = r;
-  });
+//   dk / dw / dh: จำนวนนักเรียน และผลรวมน้ำหนัก / ส่วนสูงที่เพิ่มขึ้นจากเดือนแรกของปีการศึกษา (คนเดียวกัน),
+//   f: จำนวนแต่ละประเภทความผิดปกติ (ตาม WH_FLAGS), fs: จำนวนนักเรียนที่มีอย่างน้อย 1 รายการ }
+function whAgg_(rows, first) {
+  const stats = {};
   rows.forEach(r => {
-    rooms[r.room] = true;
     const s = ((stats[r.key] = stats[r.key] || {})[r.room] = stats[r.key][r.room] || { n: 0, c: WH_RESULTS.map(() => 0), w: 0, sw: 0, sh: 0, dk: 0, dw: 0, dh: 0, f: WH_FLAGS.map(() => 0), fs: 0 });
     s.n++;
-    // f = จำนวนแต่ละประเภทความผิดปกติ (ตาม WH_FLAGS), fs = จำนวนนักเรียนที่มีอย่างน้อย 1 รายการ
     (r.f || []).forEach(x => { s.f[WH_FLAGS.indexOf(x.t)]++; });
     if ((r.f || []).length) s.fs++;
     const i = WH_RESULTS.indexOf(r.result);
-    if (i >= 0) s.c[i]++; else s.w++;
-    if (i >= 0) { s.sw += r.weight; s.sh += r.height; }
+    if (i >= 0) { s.c[i]++; s.sw += r.weight; s.sh += r.height; } else s.w++;
     const f = first[r.sid + '|' + Math.floor(r.key / 100)];
     if (i >= 0 && f && f.key < r.key) { s.dk++; s.dw += r.weight - f.weight; s.dh += r.height - f.height; }
   });
   Object.keys(stats).forEach(k => Object.keys(stats[k]).forEach(room => {
     const s = stats[k][room]; ['sw', 'sh', 'dw', 'dh'].forEach(f => { s[f] = Math.round(s[f] * 100) / 100; });
   }));
+  return stats;
+}
+
+// แดชบอร์ด: stats (ทุกคน) + statsSex (แยกเพศ) + roster / rosterSex (จำนวนนักเรียนจากชีต Student) — ไม่มีชื่อนักเรียน
+function handleGetWhDashboard(data, ss, session) {
+  const rows = whRows_();
+  const rooms = {}, first = {};
+  rows.slice().sort((a, b) => a.key - b.key).forEach(r => {
+    const fk = r.sid + '|' + Math.floor(r.key / 100);
+    if (r.weight && r.height && !first[fk]) first[fk] = r;
+  });
+  rows.forEach(r => { rooms[r.room] = true; });
+  const stats = whAgg_(rows, first);
+  // แยกเพศ: statsSex.M / statsSex.F รูปแบบเดียวกับ stats
+  const statsSex = { M: whAgg_(rows.filter(r => r.sex === 'M'), first), F: whAgg_(rows.filter(r => r.sex === 'F'), first) };
   const access = whAccess_(ss, session);
-  const roster = {};
-  whRoster_(ss).forEach(r => { roster[r.room] = (roster[r.room] || 0) + 1; rooms[r.room] = true; });
+  const roster = {}, rosterSex = { M: {}, F: {} };
+  whRoster_(ss).forEach(r => {
+    roster[r.room] = (roster[r.room] || 0) + 1; rooms[r.room] = true;
+    if (rosterSex[r.sex]) rosterSex[r.sex][r.room] = (rosterSex[r.sex][r.room] || 0) + 1;
+  });
   return {
-    status: 'success', results: WH_RESULTS, flags: WH_FLAGS, months: whMonths_(rows), stats, roster,
+    status: 'success', results: WH_RESULTS, flags: WH_FLAGS, months: whMonths_(rows), stats, roster, statsSex, rosterSex,
     rooms: Object.keys(rooms).sort(whRoomSort_),
     myRooms: access.all ? Object.keys(rooms).sort(whRoomSort_) : access.rooms.filter(r => rooms[r]),
     canAll: access.all
@@ -158,7 +178,7 @@ function handleGetWhRoom(data, ss, session) {
   const rows = all.filter(r => r.room === room);
   const bySid = {};
   rows.forEach(r => {
-    const s = bySid[r.sid] = bySid[r.sid] || { sid: r.sid, sno: r.sno, name: r.name, last: 0, records: [] };
+    const s = bySid[r.sid] = bySid[r.sid] || { sid: r.sid, sno: r.sno, name: r.name, sex: r.sex, last: 0, records: [] };
     if (r.key >= s.last) { s.last = r.key; s.sno = r.sno || s.sno; s.name = r.name || s.name; }
     s.records.push({ key: r.key, weight: r.weight, height: r.height, bmi: r.bmi, result: r.result, f: r.f || [] });
   });
@@ -166,7 +186,7 @@ function handleGetWhRoom(data, ss, session) {
   students.forEach(s => { s.records.sort((a, b) => a.key - b.key); delete s.last; });
   students.sort((a, b) => (a.sno - b.sno) || a.name.localeCompare(b.name, 'th'));
   // นักเรียนตามชีต Student ของห้องนี้ (ใช้แสดงผู้ที่ยังไม่ได้ชั่ง)
-  const roster = whRoster_(ss).filter(r => r.room === room).map(r => ({ sid: r.sid, sno: r.sno, name: r.name }));
+  const roster = whRoster_(ss).filter(r => r.room === room).map(r => ({ sid: r.sid, sno: r.sno, name: r.name, sex: r.sex }));
   return { status: 'success', room, results: WH_RESULTS, months: whMonths_(rows), latest, students, roster };
 }
 
