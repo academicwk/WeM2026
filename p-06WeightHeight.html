@@ -254,15 +254,16 @@
         // กล่องแจ้งเตือนความผิดปกติของเดือน/ขอบเขตที่เลือก (ไม่มีชื่อนักเรียน)
         function whAlertHtml(key, rooms, t) {
             if (!t.fs) return `<div class="mb-4 rounded-xl border border-green-200 bg-green-50 px-4 py-2.5 text-sm text-green-800"><i class="fa-solid fa-circle-check mr-1"></i> ${whShort(key)}: ไม่พบข้อมูลผิดปกติ</div>`;
-            const top = rooms.map(r => ({ r, n: ((WH.stats[key] || {})[r] || {}).fs || 0 })).filter(x => x.n).sort((a, b) => b.n - a.n).slice(0, 6);
+            const top = rooms.map(r => ({ r, n: ((WH.stats[key] || {})[r] || {}).fs || 0 })).filter(x => x.n); // ทุกห้องที่พบ เรียงตามชั้น/ห้อง (ผู้ดูแลระบบกำหนด)
             const chips = WH.flags.map((k, i) => t.f[i] ? `<span class="rounded-full px-2.5 py-0.5 text-xs font-semibold ${WH_FLAG[k].red ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800'}">${WH_FLAG[k].label} ${t.f[i]}</span>` : '').join('');
             const roomLink = x => WH.myRooms.indexOf(x.r) >= 0
-                ? `<button type="button" onclick="whOpenRoomAlerts('${whEsc(x.r)}')" class="text-sky-700 hover:underline font-semibold">${whEsc(x.r)}</button> <span class="text-slate-400">(${x.n})</span>`
-                : `<span class="font-semibold text-slate-700">${whEsc(x.r)}</span> <span class="text-slate-400">(${x.n})</span>`;
+                ? `<button type="button" onclick="whOpenRoomAlerts('${whEsc(x.r)}')" class="rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-sky-800 hover:bg-sky-100 font-semibold">${whEsc(x.r)} <span class="font-normal text-sky-600">${x.n}</span></button>`
+                : `<span class="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-semibold text-slate-700">${whEsc(x.r)} <span class="font-normal text-slate-500">${x.n}</span></span>`;
             return `<div class="mb-4 bg-white rounded-xl border border-red-200 border-l-4 border-l-red-500 px-4 py-3">
                 <p class="font-bold text-red-800 text-sm"><i class="fa-solid fa-triangle-exclamation mr-1"></i> ข้อมูลที่ควรตรวจสอบ · ${whEsc((WH.months.find(m => m.key === key) || {}).label || '')} · ${t.fs} คน</p>
                 <div class="flex flex-wrap gap-1.5 my-2">${chips}</div>
-                ${rooms.length > 1 ? `<p class="text-xs text-slate-500">พบมาก: ${top.map(roomLink).join(' · ')}${WH.myRooms.length ? ' — กดชื่อห้องเพื่อดูรายคน' : ''}</p>` : ''}
+                ${rooms.length > 1 ? `<p class="text-xs text-slate-500 mb-1">ห้องที่พบ ${top.length} ห้อง (จำนวนคน)${WH.myRooms.length ? ' — กดชื่อห้องเพื่อดูรายคน' : ''}</p>
+                    <div class="flex flex-wrap gap-1.5 text-xs">${top.map(roomLink).join('')}</div>` : ''}
                 <p class="text-[11px] text-slate-400 mt-1">เทียบกับครั้งก่อนที่ชั่ง/วัดได้ของเด็กคนเดียวกัน · ค่าที่น่าจะพิมพ์ผิดยังนับรวมในกราฟ · แก้ข้อมูลที่ไฟล์ "03 น้ำหนักส่วนสูง"</p></div>`;
         }
         async function whOpenRoomAlerts(room) {
