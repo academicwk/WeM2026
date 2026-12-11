@@ -52,9 +52,9 @@ t('แดชบอร์ด: ทุกคนเห็นจำนวนรวม
   assert.deepStrictEqual(r.months.map(m => m.label), ['มิถุนายน 2569', 'พฤศจิกายน 2569', 'มกราคม 2570']);
   assert.deepStrictEqual(r.rooms, ['อ.2/1', 'ป.1/1', 'ป.1/2', 'ป.6/3']);
   const jun = r.stats[256901];
-  assert.deepStrictEqual(jun['ป.1/1'], { n: 2, c: [0, 1, 0, 1, 0, 0], w: 0, sw: 43.2, sh: 233, dk: 0, dw: 0, dh: 0, f: [0, 0, 0], fs: 0 });
-  assert.deepStrictEqual(jun['อ.2/1'], { n: 1, c: [0, 0, 0, 0, 0, 0], w: 1, sw: 0, sh: 0, dk: 0, dw: 0, dh: 0, f: [0, 0, 0], fs: 0 });
-  assert.deepStrictEqual(r.stats[256906]['ป.1/1'], { n: 2, c: [0, 0, 1, 1, 0, 0], w: 0, sw: 44.8, sh: 237, dk: 2, dw: 1.6, dh: 4, f: [0, 0, 0], fs: 0 }); // แถวซ้ำนับครั้งเดียว, เพิ่มขึ้นจาก มิ.ย. (0.9+0.7 กก., 2+2 ซม.)
+  assert.deepStrictEqual(jun['ป.1/1'], { n: 2, c: [0, 1, 0, 1, 0, 0], w: 0, sw: 43.2, sh: 233, dk: 0, dw: 0, dh: 0, f: [0, 0, 0, 0], fs: 0 });
+  assert.deepStrictEqual(jun['อ.2/1'], { n: 1, c: [0, 0, 0, 0, 0, 0], w: 1, sw: 0, sh: 0, dk: 0, dw: 0, dh: 0, f: [0, 0, 0, 0], fs: 0 });
+  assert.deepStrictEqual(r.stats[256906]['ป.1/1'], { n: 2, c: [0, 0, 1, 1, 0, 0], w: 0, sw: 44.8, sh: 237, dk: 2, dw: 1.6, dh: 4, f: [0, 0, 0, 0], fs: 0 }); // แถวซ้ำนับครั้งเดียว, เพิ่มขึ้นจาก มิ.ย. (0.9+0.7 กก., 2+2 ซม.)
   assert.ok(!JSON.stringify(r).includes('สุวิมล'));
   assert.deepStrictEqual(r.myRooms, []); assert.strictEqual(r.canAll, false); // Room "ป.1" = เห็นเฉพาะแดชบอร์ด
 });
@@ -105,15 +105,15 @@ t('แจ้งเตือนความผิดปกติ: พิมพ์
   row('กรกฎาคม', '1/2569', 'D', 20, 40);
   const r = e.call('getWhRoom', { token: e.tok('nurse'), room: 'ป.2/1' });
   const a = r.students.find(s => s.sid === 'A').records.map(x => x.f.map(f => f.t));
-  assert.deepStrictEqual(a, [[], ['typo'], ['hdrop']]);
+  assert.deepStrictEqual(a, [[], ['typo', 'bmi'], ['hdrop']]);
   const hd = r.students.find(s => s.sid === 'A').records[2].f[0];
   assert.deepStrictEqual([hd.d, hd.pk, hd.pv], [-0.5, 256901, 120]);
   assert.deepStrictEqual(r.students.find(s => s.sid === 'B').records[1].f.map(f => f.t), []); // เอาเกณฑ์น้ำหนักเปลี่ยน/สูงเพิ่มออกแล้ว
-  assert.deepStrictEqual(r.students.find(s => s.sid === 'C').records.map(x => x.f.map(f => f.t)), [['typo', 'near'], ['typo', 'near'], []]);
-  assert.deepStrictEqual(r.students.find(s => s.sid === 'D').records.map(x => x.f.map(f => f.t)), [['typo', 'near'], ['typo']]); // ต่างกัน 20 พอดีไม่ใช่ near (แต่ BMI ยังผิดปกติ)
+  assert.deepStrictEqual(r.students.find(s => s.sid === 'C').records.map(x => x.f.map(f => f.t)), [['typo', 'bmi', 'near'], ['bmi', 'near'], []]);
+  assert.deepStrictEqual(r.students.find(s => s.sid === 'D').records.map(x => x.f.map(f => f.t)), [['bmi', 'near'], ['bmi']]); // ต่างกัน 20 พอดีไม่ใช่ near (แต่ BMI ยังผิดปกติ)
   const d = e.call('getWhDashboard', { token: e.tok('grade') });
-  assert.deepStrictEqual(d.flags, ['typo', 'near', 'hdrop']);
-  assert.deepStrictEqual([d.stats[256902]['ป.2/1'].f, d.stats[256902]['ป.2/1'].fs], [[3, 1, 0], 3]);
+  assert.deepStrictEqual(d.flags, ['typo', 'bmi', 'near', 'hdrop']);
+  assert.deepStrictEqual([d.stats[256902]['ป.2/1'].f, d.stats[256902]['ป.2/1'].fs], [[1, 3, 1, 0], 3]);
   assert.strictEqual(d.stats[256902]['ป.2/1'].c[2], 4); // ค่าพิมพ์ผิดยังนับตามผลเดิม (ผู้ดูแลระบบเลือก)
 });
 

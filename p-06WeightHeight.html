@@ -93,9 +93,10 @@
             M: { label: 'ชาย', icon: 'fa-solid fa-child', tone: 'bg-sky-50 text-sky-600', bar: 'border-l-sky-400', on: 'bg-sky-500 text-white', chip: 'bg-sky-100 text-sky-800' },
             F: { label: 'หญิง', icon: 'fa-solid fa-child-dress', tone: 'bg-pink-50 text-pink-600', bar: 'border-l-pink-400', on: 'bg-pink-500 text-white', chip: 'bg-pink-100 text-pink-800' }
         };
-        // ความผิดปกติ (หลังบ้าน whFlag_): แดง = typo, near, hdrop
+        // ความผิดปกติ (หลังบ้าน whFlag_): แดง = typo, bmi, near, hdrop
         const WH_FLAG = {
-            typo:  { label: 'ค่าผิดปกติ (น่าจะพิมพ์ผิด)', red: true },
+            typo:  { label: 'น้ำหนักมากกว่าส่วนสูง (น่าจะพิมพ์ผิด)', red: true },
+            bmi:   { label: 'BMI ผิดปกติ', red: true },
             near:  { label: 'น้ำหนักกับส่วนสูงใกล้เคียงกัน', red: true },
             hdrop: { label: 'ส่วนสูงลดลง', red: true }
         };
@@ -405,15 +406,15 @@
                 const msgs = s.records.flatMap(r => (r.f || []).filter(x => WH_FLAG[x.t]).map(x => ({ red: WH_FLAG[x.t].red, text: whFlagText(r, x) })));
                 const meta = l.result === 'รอข้อมูล' ? `${whShort(l.key)} · ยังไม่มีผล` : `${whShort(l.key)} · ${l.weight} กก. · ${l.height} ซม. · BMI ${l.bmi ?? '-'}`;
                 let diff = '';
-                // ส่วนต่างจากเดือนแรก ไม่ใช้ค่าที่น่าจะพิมพ์ผิด (typo / near)
-                const ok = s.records.filter(r => r.weight && !(r.f || []).some(x => x.t === 'typo' || x.t === 'near'));
+                // ส่วนต่างจากเดือนแรก ไม่ใช้ค่าที่น่าจะพิมพ์ผิด (typo / bmi / near)
+                const ok = s.records.filter(r => r.weight && !(r.f || []).some(x => x.t === 'typo' || x.t === 'bmi' || x.t === 'near'));
                 const f0 = ok[0], l0 = ok[ok.length - 1];
                 if (f0 && l0 && f0.key !== l0.key) {
                     const dw = whR1(l0.weight - f0.weight), dh = whR1(l0.height - f0.height);
                     diff = `${dw >= 0 ? '+' : ''}${dw} กก. / ${dh >= 0 ? '+' : ''}${dh} ซม. (${whShort(f0.key)} → ${whShort(l0.key)})`;
                 }
                 const chart = wv.filter(v => v != null).length >= 2
-                    ? whLine(labels, [{ values: wv, color: WH_W, unit: 'กก.', dots, minSpan: 2, rings: ring(['typo', 'near']) }, { values: hv, color: WH_H, unit: 'ซม.', dash: true, minSpan: 4, rings: ring(['typo', 'near', 'hdrop']) }], { w: 420, h: 150, fs: 13, r: 4.5, sw: 2.5, stack: true, label: 'แนวโน้มน้ำหนักและส่วนสูง' })
+                    ? whLine(labels, [{ values: wv, color: WH_W, unit: 'กก.', dots, minSpan: 2, rings: ring(['typo', 'bmi', 'near']) }, { values: hv, color: WH_H, unit: 'ซม.', dash: true, minSpan: 4, rings: ring(['typo', 'bmi', 'near', 'hdrop']) }], { w: 420, h: 150, fs: 13, r: 4.5, sw: 2.5, stack: true, label: 'แนวโน้มน้ำหนักและส่วนสูง' })
                     : '<p class="text-xs text-slate-400 py-2">ต้องมีข้อมูลอย่างน้อย 2 เดือนจึงแสดงเส้นแนวโน้ม</p>';
                 const card = wemRowCard({
                     icon: 'fa-solid fa-child-reaching', iconTone: l.result === 'สมส่วน' ? 'emerald' : (l.result === 'รอข้อมูล' ? 'slate' : 'amber'),
@@ -443,7 +444,8 @@
         // ข้อความอธิบายความผิดปกติ 1 รายการ
         function whFlagText(r, x) {
             const m = whShort(r.key), pm = x.pk ? whShort(x.pk) : '';
-            if (x.t === 'typo') return `${m}: น้ำหนัก ${r.weight} กก. / ส่วนสูง ${r.height} ซม. ผิดปกติ (BMI ${x.d}) น่าจะพิมพ์ผิด`;
+            if (x.t === 'typo') return `${m}: น้ำหนัก ${r.weight} กก. มากกว่าหรือเท่ากับส่วนสูง ${r.height} ซม. น่าจะพิมพ์ผิด`;
+            if (x.t === 'bmi') return `${m}: BMI ${x.d} ${x.d < 10 ? 'ต่ำ' : 'สูง'}ผิดปกติ (${r.weight} กก. / ${r.height} ซม.)`;
             if (x.t === 'near') return `${m}: น้ำหนัก ${r.weight} กก. ใกล้เคียงส่วนสูง ${r.height} ซม. (ต่างกัน ${x.d}) น่าจะพิมพ์ผิด`;
             if (x.t === 'hdrop') return `${m}: ส่วนสูงลดลง ${Math.abs(x.d)} ซม. จาก ${pm} (${x.pv} → ${r.height})`;
             return '';
