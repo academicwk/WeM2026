@@ -42,9 +42,9 @@ t('แดชบอร์ด: ทุกคนเห็นจำนวนรวม
   assert.deepStrictEqual(r.months.map(m => m.label), ['มิถุนายน 2569', 'พฤศจิกายน 2569', 'มกราคม 2570']);
   assert.deepStrictEqual(r.rooms, ['อ.2/1', 'ป.1/1', 'ป.1/2']);
   const jun = r.stats[256901];
-  assert.deepStrictEqual(jun['ป.1/1'], { n: 2, c: [0, 1, 0, 1, 0, 0], w: 0 });
-  assert.deepStrictEqual(jun['อ.2/1'], { n: 1, c: [0, 0, 0, 0, 0, 0], w: 1 });
-  assert.deepStrictEqual(r.stats[256906]['ป.1/1'], { n: 2, c: [0, 0, 1, 1, 0, 0], w: 0 }); // แถวซ้ำนับครั้งเดียว
+  assert.deepStrictEqual(jun['ป.1/1'], { n: 2, c: [0, 1, 0, 1, 0, 0], w: 0, sw: 43.2, sh: 233, dk: 0, dw: 0, dh: 0 });
+  assert.deepStrictEqual(jun['อ.2/1'], { n: 1, c: [0, 0, 0, 0, 0, 0], w: 1, sw: 0, sh: 0, dk: 0, dw: 0, dh: 0 });
+  assert.deepStrictEqual(r.stats[256906]['ป.1/1'], { n: 2, c: [0, 0, 1, 1, 0, 0], w: 0, sw: 44.8, sh: 237, dk: 2, dw: 1.6, dh: 4 }); // แถวซ้ำนับครั้งเดียว, เพิ่มขึ้นจาก มิ.ย. (0.9+0.7 กก., 2+2 ซม.)
   assert.ok(!JSON.stringify(r).includes('สุวิมล'));
   assert.deepStrictEqual(r.myRooms, []); assert.strictEqual(r.canAll, false); // Room "ป.1" = เห็นเฉพาะแดชบอร์ด
 });
