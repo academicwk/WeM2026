@@ -259,23 +259,54 @@
             document.getElementById('wh-dtabs').innerHTML = tabs.map(([k, l]) => `<button type="button" onclick="whDTab('${k}')" class="px-4 py-1.5 rounded-full text-sm font-semibold whitespace-nowrap border ${WH.dtab === k ? 'bg-navy-900 text-white border-navy-900' : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'}">${l}</button>`).join('');
             if (!key) { body.innerHTML = `<div class="bg-white p-8 rounded-2xl border border-gray-200 text-center text-slate-500">ยังไม่มีข้อมูลน้ำหนัก/ส่วนสูง</div>`; return; }
             const rooms = whRoomsIn(sc), t = whSum(key, rooms), kids = whChildren(sc);
-            body.innerHTML = whAlertHtml(key, rooms, t) + (WH.dtab === 'nutri' ? whNutriHtml(key, rooms, t, kids) : whMeasureHtml(key, rooms, t, kids, WH.dtab));
+            body.innerHTML = whAlertHtml(rooms) + (WH.dtab === 'nutri' ? whNutriHtml(key, rooms, t, kids) : whMeasureHtml(key, rooms, t, kids, WH.dtab));
         }
 
-        // กล่องแจ้งเตือนความผิดปกติของเดือน/ขอบเขตที่เลือก (ไม่มีชื่อนักเรียน)
-        function whAlertHtml(key, rooms, t) {
-            if (!t.fs) return `<div class="mb-4 rounded-xl border border-green-200 bg-green-50 px-4 py-2.5 text-sm text-green-800"><i class="fa-solid fa-circle-check mr-1"></i> ${whShort(key)}: ไม่พบข้อมูลผิดปกติ</div>`;
-            const top = rooms.map(r => ({ r, n: ((whStatsOf(WH.sex)[key] || {})[r] || {}).fs || 0 })).filter(x => x.n); // ทุกห้องที่พบ เรียงตามชั้น/ห้อง (ผู้ดูแลระบบกำหนด)
-            const chips = WH.flags.map((k, i) => t.f[i] ? `<span class="rounded-full px-2.5 py-0.5 text-xs font-semibold ${WH_FLAG[k].red ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800'}">${WH_FLAG[k].label} ${t.f[i]}</span>` : '').join('');
+        // กล่องแจ้งเตือน "ข้อมูลที่ต้องแก้ไข" รวมทุกเดือน ตามขอบเขต/เพศที่เลือก (ไม่มีชื่อนักเรียน)
+        // นับเป็น "รายการ" = 1 คนใน 1 เดือน (ผู้ดูแลระบบขอ 11 ธ.ค. 2569)
+        function whAlertHtml(rooms) {
+            const per = WH.months.map(m => ({ m, s: whSum(m.key, rooms) }));
+            const total = per.reduce((a, x) => a + x.s.fs, 0);
+            if (!total) return `<div class="mb-4 rounded-xl border border-green-200 bg-green-50 px-4 py-2.5 text-sm text-green-800"><i class="fa-solid fa-circle-check mr-1"></i> ไม่พบข้อมูลผิดปกติในทุกเดือน</div>`;
+            const byType = WH.flags.map((k, i) => per.reduce((a, x) => a + x.s.f[i], 0));
+            const st = whStatsOf(WH.sex);
+            const top = rooms.map(r => ({ r, n: WH.months.reduce((a, m) => a + (((st[m.key] || {})[r] || {}).fs || 0), 0) })).filter(x => x.n);
+            const chips = WH.flags.map((k, i) => byType[i] ? `<span class="rounded-full px-2.5 py-0.5 text-xs font-semibold bg-red-100 text-red-800">${(WH_FLAG[k] || { label: k }).label} ${byType[i]}</span>` : '').join('');
+            const months = per.filter(x => x.s.fs).map(x => `<span class="whitespace-nowrap"><b class="text-slate-700">${whShort(x.m.key)}</b> ${x.s.fs}</span>`).join('<span class="text-slate-300">·</span>');
             const roomLink = x => WH.myRooms.indexOf(x.r) >= 0
                 ? `<button type="button" onclick="whOpenRoomAlerts('${whEsc(x.r)}')" class="rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-sky-800 hover:bg-sky-100 font-semibold">${whEsc(x.r)} <span class="font-normal text-sky-600">${x.n}</span></button>`
                 : `<span class="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-semibold text-slate-700">${whEsc(x.r)} <span class="font-normal text-slate-500">${x.n}</span></span>`;
+            const canExport = WH.canAll || rooms.some(r => WH.myRooms.indexOf(r) >= 0);
             return `<div class="mb-4 bg-white rounded-xl border border-red-200 border-l-4 border-l-red-500 px-4 py-3">
-                <p class="font-bold text-red-800 text-sm"><i class="fa-solid fa-triangle-exclamation mr-1"></i> ข้อมูลที่ควรตรวจสอบ · ${whEsc((WH.months.find(m => m.key === key) || {}).label || '')} · ${t.fs} คน</p>
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                    <p class="font-bold text-red-800 text-sm"><i class="fa-solid fa-triangle-exclamation mr-1"></i> ข้อมูลที่ต้องแก้ไข (ทุกเดือน) · ${total} รายการ</p>
+                    ${canExport ? `<button type="button" onclick="whExportFlags()" class="rounded-lg border border-red-300 bg-white px-3 py-1 text-xs font-semibold text-red-700 hover:bg-red-50"><i class="fa-solid fa-file-excel mr-1"></i> ส่งออกรายการที่ต้องแก้ไข (Excel)</button>` : ''}
+                </div>
                 <div class="flex flex-wrap gap-1.5 my-2">${chips}</div>
-                ${rooms.length > 1 ? `<p class="text-xs text-slate-500 mb-1">ห้องที่พบ ${top.length} ห้อง (จำนวนคน)${WH.myRooms.length ? ' — กดชื่อห้องเพื่อดูรายคน' : ''}</p>
-                    <div class="flex flex-wrap gap-1.5 text-xs">${top.map(roomLink).join('')}</div>` : ''}
-</div>`;
+                <p class="text-xs text-slate-500 mb-1.5 flex flex-wrap gap-x-2 gap-y-0.5">แยกเดือน: ${months}</p>
+                ${rooms.length > 1 ? `<p class="text-xs text-slate-500 mb-1">ห้องที่พบ ${top.length} ห้อง (จำนวนรายการ)${WH.myRooms.length ? ' — กดชื่อห้องเพื่อดูรายคน' : ''}</p>
+                    <div class="flex flex-wrap gap-1.5 text-xs">${top.map(roomLink).join('')}</div>` : ''}</div>`;
+        }
+
+        // ส่งออกรายการที่ต้องแก้ไขทุกเดือน พร้อมชื่อ (เฉพาะห้องที่ดูรายคนได้)
+        async function whExportFlags() {
+            const sc = document.getElementById('wh-scope').value;
+            const rooms = whRoomsIn(sc).filter(r => WH.canAll || WH.myRooms.indexOf(r) >= 0);
+            showLoading('กำลังเตรียมรายการ...');
+            try {
+                const res = await wemApi({ action: 'getWhFlags', rooms, sex: WH.sex });
+                if (res.status !== 'success') { Swal.fire('ผิดพลาด', res.message || 'โหลดรายการไม่สำเร็จ', 'error'); return; }
+                const title = 'ข้อมูลน้ำหนัก/ส่วนสูงที่ต้องแก้ไข (ทุกเดือน) — ' + whScopeLabel(sc) + (WH.sex ? ' (เฉพาะ' + WH_SEX[WH.sex].label + ')' : '');
+                const rows = [[{ v: title, s: 'title' }], [{ v: 'แก้ไขที่ไฟล์ "03 น้ำหนักส่วนสูง" ชีต Record', s: 'note' }],
+                    ['ห้อง', 'เลขที่', 'เลขประจำตัว', 'ชื่อ - สกุล', 'เดือน', 'น้ำหนัก (กก.)', 'ส่วนสูง (ซม.)', 'ประเภท', 'รายละเอียด'].map(v => ({ v, s: 'head' }))];
+                res.items.forEach(it => it.f.filter(x => WH_FLAG[x.t]).forEach(x => rows.push([
+                    { v: it.room, s: 'center' }, { v: it.sno, s: 'num' }, { v: it.sid, s: 'center' }, { v: it.name, s: 'text' }, { v: it.label, s: 'text' },
+                    { v: it.weight ?? '', s: 'num' }, { v: it.height ?? '', s: 'num' }, { v: WH_FLAG[x.t].label, s: 'text' }, { v: whFlagText(it, x), s: 'text' }])));
+                if (rows.length === 3) rows.push([{ v: 'ไม่พบข้อมูลผิดปกติ', s: 'note' }]);
+                Swal.close();
+                await wemXlsxDownload([{ name: 'ข้อมูลที่ต้องแก้ไข', widths: [9, 7, 11, 28, 16, 11, 11, 30, 60], rows, freeze: 3, landscape: true }],
+                    `น้ำหนักส่วนสูง_ข้อมูลที่ต้องแก้ไข_${whScopeLabel(sc).replace('/', '-')}${WH.sex ? '_' + WH_SEX[WH.sex].label : ''}`);
+            } catch (e) { Swal.fire('ผิดพลาด', 'สร้างไฟล์ Excel ไม่สำเร็จ', 'error'); }
         }
         async function whOpenRoomAlerts(room) {
             document.getElementById('wh-room-sel').value = room;
