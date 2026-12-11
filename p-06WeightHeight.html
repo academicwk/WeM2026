@@ -42,6 +42,7 @@
                     <div class="flex flex-col sm:flex-row gap-2 sm:items-center mb-3">
                         <select id="wh-month" onchange="whRenderDash()" class="border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white outline-none focus:ring-2 focus:ring-navy-800 sm:w-52" aria-label="เดือน"></select>
                         <select id="wh-scope" onchange="whRenderDash()" class="border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white outline-none focus:ring-2 focus:ring-navy-800 sm:w-48" aria-label="ขอบเขต"></select>
+                        <div id="wh-sex" class="inline-flex rounded-lg border border-slate-300 bg-white p-0.5 gap-0.5 self-start sm:self-auto" role="group" aria-label="เพศ"></div>
                         <div class="flex-1"></div>
                         <button onclick="whExportDash()" class="bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 py-2 px-4 rounded-lg font-semibold text-sm flex items-center justify-center gap-2">
                             <i class="fa-solid fa-file-excel text-emerald-600"></i> ส่งออก Excel
@@ -76,7 +77,7 @@
         // รายคน: ครูประจำชั้นห้องตนเอง, งานอนามัย·admin·ผอ.·รอง ผอ. ทุกห้อง — การ์ดมีเส้นแนวโน้มน้ำหนัก/ส่วนสูง
         // ==========================================
         let currentUser = null;
-        const WH = { results: [], flags: [], roster: {}, months: [], stats: {}, rooms: [], myRooms: [], canAll: false, roomData: null, filter: '', dtab: 'nutri' };
+        const WH = { results: [], flags: [], roster: {}, statsSex: { M: {}, F: {} }, rosterSex: { M: {}, F: {} }, sex: '', sexF: '', months: [], stats: {}, rooms: [], myRooms: [], canAll: false, roomData: null, filter: '', dtab: 'nutri' };
         const WH_STYLE = {
             'ผอม':        { color: '#DC2626', pill: 'bg-red-100 text-red-800' },
             'ค่อนข้างผอม': { color: '#F59E0B', pill: 'bg-amber-100 text-amber-800' },
@@ -87,6 +88,11 @@
             'รอข้อมูล':    { color: '#CBD5E1', pill: 'bg-slate-100 text-slate-600' }
         };
         const WH_W = '#0284C7', WH_H = '#D97706';   // สีเส้นน้ำหนัก / ส่วนสูง
+        // สีแยกเพศ (ผู้ดูแลระบบกำหนด): ชาย ฟ้า / หญิง ชมพู — เพศจากคำนำหน้าชื่อ (หลังบ้าน whSex_)
+        const WH_SEX = {
+            M: { label: 'ชาย', icon: 'fa-solid fa-child', tone: 'bg-sky-50 text-sky-600', bar: 'border-l-sky-400', on: 'bg-sky-500 text-white', chip: 'bg-sky-100 text-sky-800' },
+            F: { label: 'หญิง', icon: 'fa-solid fa-child-dress', tone: 'bg-pink-50 text-pink-600', bar: 'border-l-pink-400', on: 'bg-pink-500 text-white', chip: 'bg-pink-100 text-pink-800' }
+        };
         // ความผิดปกติ (หลังบ้าน whFlag_): แดง = typo, near, hdrop
         const WH_FLAG = {
             typo:  { label: 'ค่าผิดปกติ (น่าจะพิมพ์ผิด)', red: true },
@@ -117,7 +123,7 @@
             try {
                 const res = await wemApi({ action: 'getWhDashboard' });
                 if (res.status !== 'success') { body.innerHTML = `<div class="text-center py-10 text-red-500">${whEsc(res.message || 'ไม่สามารถโหลดข้อมูลได้')}</div>`; return; }
-                Object.assign(WH, { results: res.results || [], flags: res.flags || [], roster: res.roster || {}, months: res.months || [], stats: res.stats || {}, rooms: res.rooms || [], myRooms: res.myRooms || [], canAll: !!res.canAll });
+                Object.assign(WH, { results: res.results || [], flags: res.flags || [], roster: res.roster || {}, statsSex: res.statsSex || { M: {}, F: {} }, rosterSex: res.rosterSex || { M: {}, F: {} }, months: res.months || [], stats: res.stats || {}, rooms: res.rooms || [], myRooms: res.myRooms || [], canAll: !!res.canAll });
                 whFillFilters();
                 whRenderDash();
                 if (WH.myRooms.length) {
@@ -178,17 +184,20 @@
         }
         function whGo(sc) { document.getElementById('wh-scope').value = sc; whRenderDash(); }
         function whDTab(t) { WH.dtab = t; whRenderDash(); }
+        function whSetSex(s) { WH.sex = s; whRenderDash(); }
 
         // รวมสถิติของหลายห้องในเดือนหนึ่ง
-        function whSum(key, rooms) {
+        const whStatsOf = sex => sex ? (WH.statsSex[sex] || {}) : WH.stats;
+        function whSum(key, rooms, sex = WH.sex) {
             const t = { n: 0, c: WH.results.map(() => 0), w: 0, sw: 0, sh: 0, dk: 0, dw: 0, dh: 0, f: WH.flags.map(() => 0), fs: 0 };
-            const s = WH.stats[key] || {};
+            const s = whStatsOf(sex)[key] || {};
+            const roster = sex ? (WH.rosterSex[sex] || {}) : WH.roster;
             rooms.forEach(r => { const x = s[r]; if (!x) return;
                 ['n', 'w', 'sw', 'sh', 'dk', 'dw', 'dh', 'fs'].forEach(f => { t[f] += x[f] || 0; }); x.c.forEach((v, i) => { t.c[i] += v; });
                 (x.f || []).forEach((v, i) => { t.f[i] += v; }); });
             t.m = t.n - t.w;
             // จำนวนนักเรียนทั้งหมดจากชีต Student ของ WeM (ห้องที่ไม่มีใน WeM ใช้จำนวนในไฟล์แทน)
-            t.total = rooms.reduce((a, r) => a + (WH.roster[r] != null ? WH.roster[r] : ((s[r] || {}).n || 0)), 0);
+            t.total = rooms.reduce((a, r) => a + (roster[r] != null ? roster[r] : ((s[r] || {}).n || 0)), 0); // ห้องที่ไม่มีใน WeM (หรือไม่มีเพศนี้) ใช้จำนวนในไฟล์
             t.miss = Math.max(0, t.total - t.m);
             t.aw = t.m ? t.sw / t.m : null; t.ah = t.m ? t.sh / t.m : null;      // ค่าเฉลี่ย
             t.gw = t.dk ? t.dw / t.dk : null; t.gh = t.dk ? t.dh / t.dk : null;  // เพิ่มขึ้นเฉลี่ยจากเดือนแรก
@@ -241,7 +250,10 @@
             const crumbs = whParents(sc);
             document.getElementById('wh-crumb').innerHTML = crumbs.map((c, i) => i === crumbs.length - 1
                 ? `<span class="font-bold text-navy-900">${whEsc(c.label)}</span>`
-                : `<button type="button" onclick="whGo('${whEsc(c.sc)}')" class="text-sky-700 hover:underline">${whEsc(c.label)}</button><i class="fa-solid fa-chevron-right text-[10px] text-slate-400 mx-1"></i>`).join('');
+                : `<button type="button" onclick="whGo('${whEsc(c.sc)}')" class="text-sky-700 hover:underline">${whEsc(c.label)}</button><i class="fa-solid fa-chevron-right text-[10px] text-slate-400 mx-1"></i>`).join('') +
+                (WH.sex ? ` <span class="ml-2 rounded-full px-2 py-0.5 text-xs font-semibold ${WH_SEX[WH.sex].chip}">เฉพาะ${WH_SEX[WH.sex].label}</span>` : '');
+            document.getElementById('wh-sex').innerHTML = [['', 'ทั้งหมด', 'bg-navy-900 text-white'], ['M', 'ชาย', WH_SEX.M.on], ['F', 'หญิง', WH_SEX.F.on]].map(([k, l, on]) =>
+                `<button type="button" onclick="whSetSex('${k}')" class="px-3 py-1.5 rounded-md text-sm font-semibold ${WH.sex === k ? on : 'text-slate-600 hover:bg-slate-100'}">${l}</button>`).join('');
             const tabs = [['nutri', 'ภาวะโภชนาการ'], ['w', 'น้ำหนัก'], ['h', 'ส่วนสูง']];
             document.getElementById('wh-dtabs').innerHTML = tabs.map(([k, l]) => `<button type="button" onclick="whDTab('${k}')" class="px-4 py-1.5 rounded-full text-sm font-semibold whitespace-nowrap border ${WH.dtab === k ? 'bg-navy-900 text-white border-navy-900' : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'}">${l}</button>`).join('');
             if (!key) { body.innerHTML = `<div class="bg-white p-8 rounded-2xl border border-gray-200 text-center text-slate-500">ยังไม่มีข้อมูลน้ำหนัก/ส่วนสูง</div>`; return; }
@@ -252,7 +264,7 @@
         // กล่องแจ้งเตือนความผิดปกติของเดือน/ขอบเขตที่เลือก (ไม่มีชื่อนักเรียน)
         function whAlertHtml(key, rooms, t) {
             if (!t.fs) return `<div class="mb-4 rounded-xl border border-green-200 bg-green-50 px-4 py-2.5 text-sm text-green-800"><i class="fa-solid fa-circle-check mr-1"></i> ${whShort(key)}: ไม่พบข้อมูลผิดปกติ</div>`;
-            const top = rooms.map(r => ({ r, n: ((WH.stats[key] || {})[r] || {}).fs || 0 })).filter(x => x.n); // ทุกห้องที่พบ เรียงตามชั้น/ห้อง (ผู้ดูแลระบบกำหนด)
+            const top = rooms.map(r => ({ r, n: ((whStatsOf(WH.sex)[key] || {})[r] || {}).fs || 0 })).filter(x => x.n); // ทุกห้องที่พบ เรียงตามชั้น/ห้อง (ผู้ดูแลระบบกำหนด)
             const chips = WH.flags.map((k, i) => t.f[i] ? `<span class="rounded-full px-2.5 py-0.5 text-xs font-semibold ${WH_FLAG[k].red ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800'}">${WH_FLAG[k].label} ${t.f[i]}</span>` : '').join('');
             const roomLink = x => WH.myRooms.indexOf(x.r) >= 0
                 ? `<button type="button" onclick="whOpenRoomAlerts('${whEsc(x.r)}')" class="rounded-md border border-sky-200 bg-sky-50 px-2 py-0.5 text-sky-800 hover:bg-sky-100 font-semibold">${whEsc(x.r)} <span class="font-normal text-sky-600">${x.n}</span></button>`
@@ -289,6 +301,7 @@
                 `</div></div>
                 <div class="mt-4 pt-3 border-t border-slate-100 flex flex-wrap gap-x-4 gap-y-1 text-xs">
                     <span class="text-slate-500">ต่ำกว่าเกณฑ์ <b class="text-amber-600">${a.under}%</b></span><span class="text-slate-500">เกินเกณฑ์ <b class="text-pink-700">${a.over}%</b></span>
+                    ${!WH.sex ? ['M', 'F'].map(x => { const q = whSum(key, rooms, x); return q.m ? `<span class="rounded-full px-2 py-0.5 font-semibold ${WH_SEX[x].chip}">สมส่วน${WH_SEX[x].label} ${whPct(q.c[ix('สมส่วน')], q.m)}%</span>` : ''; }).join('') : ''}
                     ${prev ? `<span class="text-slate-400">· เทียบ ${whShort(WH.months[mi - 1].key)}</span>${delta('ok', 'สมส่วน', true)}${delta('under', 'ต่ำกว่าเกณฑ์', false)}${delta('over', 'เกินเกณฑ์', false)}` : ''}
                     <span class="text-slate-400">· ร้อยละคิดจากผู้ที่ชั่งแล้ว · จำนวนนักเรียนทั้งหมดจากฐานข้อมูล WeM</span>
                 </div></div>`;
@@ -332,7 +345,7 @@
         // ---------- รายคน ----------
         async function whLoadRoom(room) {
             if (!room) return;
-            WH.filter = '';
+            WH.filter = ''; WH.sexF = '';
             const list = document.getElementById('wh-room-list');
             document.getElementById('wh-room-summary').innerHTML = '';
             list.innerHTML = `<div class="text-center py-10 lg:col-span-2"><i class="fa-solid fa-circle-notch fa-spin text-4xl text-navy-800"></i></div>`;
@@ -341,7 +354,7 @@
                 if (res.status !== 'success') { list.innerHTML = `<div class="text-center py-10 text-red-500 lg:col-span-2">${whEsc(res.message || 'ไม่สามารถโหลดข้อมูลได้')}</div>`; return; }
                 // รวมรายชื่อจาก WeM: คนที่ยังไม่มีข้อมูลในไฟล์เลยเป็นการ์ด "ยังไม่ได้ชั่ง"
                 const have = {}; res.students.forEach(s => { have[s.sid] = true; });
-                (res.roster || []).forEach(r => { if (!have[r.sid]) res.students.push({ sid: r.sid, sno: r.sno, name: r.name, records: [] }); });
+                (res.roster || []).forEach(r => { if (!have[r.sid]) res.students.push({ sid: r.sid, sno: r.sno, name: r.name, sex: r.sex, records: [] }); });
                 res.students.sort((a, b) => (a.sno - b.sno) || a.name.localeCompare(b.name, 'th'));
                 WH.roomData = res;
                 whRenderRoom();
@@ -350,6 +363,7 @@
         const whLast = s => s.records[s.records.length - 1] || { key: 0, result: 'ยังไม่ได้ชั่ง', f: [] };
         const whMissing = (s, key) => !s.records.some(r => r.key === key && r.weight);
         function whSetFilter(r) { WH.filter = WH.filter === r ? '' : r; whRenderRoom(); }
+        function whSetSexF(s) { WH.sexF = WH.sexF === s ? '' : s; whRenderRoom(); }
 
         function whRenderRoom() {
             const d = WH.roomData; if (!d) return;
@@ -360,23 +374,26 @@
             const nMiss = d.students.filter(s => whMissing(s, lastKey)).length;
             const cnt = {}; d.students.forEach(s => { const l = whLast(s); if (l.key === lastKey && l.weight) cnt[l.result] = (cnt[l.result] || 0) + 1; });
             const nFlag = d.students.filter(whHasFlag).length;
+            const nSex = k => d.students.filter(s => s.sex === k).length;
             document.getElementById('wh-room-summary').innerHTML = `<span class="text-xs text-slate-500 self-center mr-1">${whEsc(d.room)} · ${whEsc(lastLabel)} · ${nAll} คน</span>` +
+                ['M', 'F'].filter(k => nSex(k)).map(k => `<button type="button" onclick="whSetSexF('${k}')" class="rounded-full px-3 py-1 text-xs font-semibold ${WH.sexF === k ? WH_SEX[k].on : WH_SEX[k].chip} ${WH.sexF && WH.sexF !== k ? 'opacity-40' : ''}"><i class="${WH_SEX[k].icon} mr-1"></i>${WH_SEX[k].label} ${nSex(k)}</button>`).join('') +
+                '<span class="w-px bg-slate-200 mx-1 self-stretch"></span>' +
                 (nMiss ? `<button type="button" onclick="whSetFilter('miss')" class="rounded-full px-3 py-1 text-xs font-semibold bg-slate-600 text-white ${WH.filter && WH.filter !== 'miss' ? 'opacity-40' : ''} ${WH.filter === 'miss' ? 'ring-2 ring-offset-1 ring-slate-400' : ''}">ยังไม่ชั่ง ${whShort(lastKey)} ${nMiss}</button>` : '') +
                 (nFlag ? `<button type="button" onclick="whSetFilter('flag')" class="rounded-full px-3 py-1 text-xs font-semibold bg-red-600 text-white ${WH.filter && WH.filter !== 'flag' ? 'opacity-40' : ''} ${WH.filter === 'flag' ? 'ring-2 ring-offset-1 ring-red-300' : ''}"><i class="fa-solid fa-triangle-exclamation mr-1"></i>ควรตรวจสอบ ${nFlag}</button>` : '') +
                 WH.results.concat(['รอข้อมูล']).filter(r => cnt[r]).map(r => `<button type="button" onclick="whSetFilter('${r}')" class="rounded-full px-3 py-1 text-xs font-semibold ${WH_STYLE[r].pill} ${WH.filter && WH.filter !== r ? 'opacity-40' : ''} ${WH.filter === r ? 'ring-2 ring-offset-1 ring-slate-400' : ''}">${r} ${cnt[r]}</button>`).join('');
 
             const q = document.getElementById('wh-search').value.trim();
-            const shown = d.students.filter(s => (!q || s.name.includes(q) || String(s.sno) === q) && (!WH.filter || (WH.filter === 'flag' ? whHasFlag(s) : WH.filter === 'miss' ? whMissing(s, lastKey) : (!whMissing(s, lastKey) && whLast(s).result === WH.filter))));
+            const shown = d.students.filter(s => (!q || s.name.includes(q) || String(s.sno) === q) && (!WH.sexF || s.sex === WH.sexF) && (!WH.filter || (WH.filter === 'flag' ? whHasFlag(s) : WH.filter === 'miss' ? whMissing(s, lastKey) : (!whMissing(s, lastKey) && whLast(s).result === WH.filter))));
             list.innerHTML = '';
             if (!shown.length) { list.innerHTML = `<div class="bg-white p-8 rounded-2xl border border-gray-200 text-center text-slate-500 lg:col-span-2">ไม่พบนักเรียนที่ตรงกับเงื่อนไข</div>`; return; }
             const labels = d.months.map(m => whShort(m.key));
             shown.forEach(s => {
                 if (!s.records.length) {   // มีใน WeM แต่ยังไม่มีข้อมูลน้ำหนัก/ส่วนสูงเลย
-                    list.appendChild(wemRowCard({
+                    list.appendChild(whSexCard(wemRowCard({
                         className: 'border-dashed bg-slate-50/60', icon: 'fa-solid fa-child-reaching', iconTone: 'slate',
                         title: `${s.sno ? s.sno + '. ' : ''}${whEsc(s.name)}`, meta: 'ยังไม่มีข้อมูลน้ำหนัก/ส่วนสูง',
                         status: { text: 'ยังไม่ได้ชั่ง', className: 'bg-slate-200 text-slate-700' }
-                    }));
+                    }), s.sex));
                     return;
                 }
                 const l = whLast(s), first = s.records.find(r => r.weight);
@@ -411,10 +428,18 @@
                             ${diff ? `<span class="ml-auto font-semibold text-navy-900">${diff}</span>` : ''}</div></div>`
                 });
                 if (msgs.length) card.classList.add(msgs.some(m => m.red) ? 'border-red-300' : 'border-amber-300');
-                list.appendChild(card);
+                list.appendChild(whSexCard(card, s.sex));
             });
         }
         const whHasFlag = s => s.records.some(r => (r.f || []).length);
+        // สีเพศ: วงไอคอน + แถบซ้ายการ์ด (ชาย ฟ้า / หญิง ชมพู)
+        function whSexCard(card, sex) {
+            const x = WH_SEX[sex]; if (!x) return card;
+            card.classList.add('border-l-4', x.bar);
+            const ic = card.querySelector('.w-11.h-11.rounded-full');
+            if (ic) { ic.className = 'w-11 h-11 rounded-full flex items-center justify-center text-lg shrink-0 ' + x.tone; ic.innerHTML = `<i class="${x.icon}" aria-hidden="true"></i>`; ic.title = x.label; }
+            return card;
+        }
         // ข้อความอธิบายความผิดปกติ 1 รายการ
         function whFlagText(r, x) {
             const m = whShort(r.key), pm = x.pk ? whShort(x.pk) : '';
@@ -436,20 +461,21 @@
                 .concat(s.c.flatMap(v => [{ v, s: total ? 'total' : 'num' }, { v: whPct(v, s.m), s: total ? 'total2' : 'calc2' }]))
                 .concat([s.aw, s.ah, s.gw, s.gh].map(v => ({ v: n2(v), s: total ? 'total2' : 'calc2' })))
                 .concat([s.fs].concat(s.f).map(v => ({ v, s: total ? 'total' : 'num' })));
-            const rows = [[{ v: 'น้ำหนัก/ส่วนสูงของนักเรียน ' + label + ' — ' + whScopeLabel(sc), s: 'title' }], [{ v: 'ภาวะโภชนาการ = น้ำหนักตามเกณฑ์ส่วนสูง · จำนวนนักเรียนจากฐานข้อมูล WeM · ร้อยละและค่าเฉลี่ยคิดจากผู้ที่ชั่งแล้ว · เพิ่มขึ้น = เทียบเดือนแรกของปีการศึกษา (คนเดียวกัน)', s: 'note' }], head];
+            const sexLabel = WH.sex ? ' (เฉพาะ' + WH_SEX[WH.sex].label + ')' : '';
+            const rows = [[{ v: 'น้ำหนัก/ส่วนสูงของนักเรียน ' + label + ' — ' + whScopeLabel(sc) + sexLabel, s: 'title' }], [{ v: 'ภาวะโภชนาการ = น้ำหนักตามเกณฑ์ส่วนสูง · จำนวนนักเรียนจากฐานข้อมูล WeM · ร้อยละและค่าเฉลี่ยคิดจากผู้ที่ชั่งแล้ว · เพิ่มขึ้น = เทียบเดือนแรกของปีการศึกษา (คนเดียวกัน)', s: 'note' }], head];
             [...new Set(rooms.map(whGrade))].forEach(g => {
                 const rs = rooms.filter(r => whGrade(r) === g);
                 rs.forEach(r => rows.push(line(r, whSum(key, [r]))));
                 if (rs.length > 1) rows.push(line('รวมชั้น ' + g, whSum(key, rs), true));
             });
             if (rooms.length > 1) rows.push(line('รวม ' + whScopeLabel(sc), whSum(key, rooms), true));
-            const trend = [[{ v: 'แนวโน้มรายเดือน — ' + whScopeLabel(sc), s: 'title' }], ['เดือน', 'นักเรียน (WeM)', 'ชั่งแล้ว'].concat(R.map(r => r + ' %'), ['น้ำหนักเฉลี่ย', 'ส่วนสูงเฉลี่ย']).map(v => ({ v, s: 'head' }))]
+            const trend = [[{ v: 'แนวโน้มรายเดือน — ' + whScopeLabel(sc) + sexLabel, s: 'title' }], ['เดือน', 'นักเรียน (WeM)', 'ชั่งแล้ว'].concat(R.map(r => r + ' %'), ['น้ำหนักเฉลี่ย', 'ส่วนสูงเฉลี่ย']).map(v => ({ v, s: 'head' }))]
                 .concat(WH.months.map(m => { const s = whSum(m.key, rooms); return [{ v: m.label, s: 'text' }, s.total, s.m].concat(s.c.map(v => ({ v: whPct(v, s.m), s: 'calc2' })), [{ v: n2(s.aw), s: 'calc2' }, { v: n2(s.ah), s: 'calc2' }]); }));
             try {
                 await wemXlsxDownload([
                     { name: 'สรุป ' + label, widths: [16, 11, 9, 9].concat(R.flatMap(() => [10, 7]), [12, 12, 12, 12, 11], WH.flags.map(() => 13)), rows, freeze: 3, landscape: true },
                     { name: 'แนวโน้มรายเดือน', widths: [20, 9, 9].concat(R.map(() => 11), [12, 12]), rows: trend, freeze: 2, landscape: true }
-                ], `น้ำหนักส่วนสูง_สรุป_${label}_${whScopeLabel(sc).replace('/', '-')}`);
+                ], `น้ำหนักส่วนสูง_สรุป_${label}_${whScopeLabel(sc).replace('/', '-')}${WH.sex ? '_' + WH_SEX[WH.sex].label : ''}`);
             } catch (e) { Swal.fire('ผิดพลาด', 'สร้างไฟล์ Excel ไม่สำเร็จ', 'error'); }
         }
 
