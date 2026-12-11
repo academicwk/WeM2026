@@ -53,8 +53,10 @@ function whRows_() {
 // ตรวจความผิดปกติ (ผู้ดูแลระบบกำหนด 11 ธ.ค. 2569) เทียบกับครั้งก่อนที่ชั่ง/วัดได้ของเด็กคนเดียวกัน
 // r.f = [{ t, d, pk, pv }] t: typo (น้ำหนัก ≥ ส่วนสูง หรือ BMI < 10 / > 45 — น่าจะพิมพ์ผิด, แดง)
 //   hdrop (ส่วนสูงลดลงทุกกรณี, แดง) / wjump (น้ำหนักเปลี่ยน ≥ 4 กก., เหลือง) / hjump (ส่วนสูงเพิ่ม ≥ 6 ซม., เหลือง)
-//   d = ส่วนต่าง, pk / pv = เดือนและค่าครั้งก่อน — ค่าที่น่าจะพิมพ์ผิดไม่ใช้เป็นฐานเทียบครั้งถัดไป
-const WH_FLAGS = ['typo', 'hdrop', 'wjump', 'hjump'];
+//   near (|ส่วนสูง − น้ำหนัก| < 20 — ผู้ดูแลระบบเพิ่ม 11 ธ.ค. 2569, แดง)
+//   d = ส่วนต่าง, pk / pv = เดือนและค่าครั้งก่อน — ค่าที่น่าจะพิมพ์ผิด (typo / near) ไม่ใช้เป็นฐานเทียบครั้งถัดไป
+const WH_FLAGS = ['typo', 'near', 'hdrop', 'wjump', 'hjump'];
+const WH_NEAR = 20;
 function whFlag_(rows) {
   const bySid = {};
   rows.forEach(r => { (bySid[r.sid] = bySid[r.sid] || []).push(r); });
@@ -64,7 +66,10 @@ function whFlag_(rows) {
       r.f = [];
       if (!r.weight || !r.height) return;
       const bmi = r.weight / Math.pow(r.height / 100, 2);
-      if (r.weight >= r.height || bmi < 10 || bmi > 45) { r.f.push({ t: 'typo', d: Math.round(bmi * 10) / 10 }); return; }
+      if (r.weight >= r.height || bmi < 10 || bmi > 45) r.f.push({ t: 'typo', d: Math.round(bmi * 10) / 10 });
+      const gap = Math.round(Math.abs(r.height - r.weight) * 10) / 10;
+      if (gap < WH_NEAR) r.f.push({ t: 'near', d: gap });
+      if (r.f.length) return;
       if (prev) {
         const dh = Math.round((r.height - prev.height) * 10) / 10, dw = Math.round((r.weight - prev.weight) * 10) / 10;
         if (dh < 0) r.f.push({ t: 'hdrop', d: dh, pk: prev.key, pv: prev.height });
