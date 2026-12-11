@@ -565,7 +565,8 @@
         const QA1_TYPES = {
             percent: { label: 'ร้อยละ', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
             score: { label: 'T-Score', cls: 'bg-teal-50 text-teal-700 border-teal-200' },
-            quality: { label: 'เชิงคุณภาพ', cls: 'bg-violet-50 text-violet-700 border-violet-200' }
+            quality: { label: 'เชิงคุณภาพ', cls: 'bg-violet-50 text-violet-700 border-violet-200' },
+            achievement: { label: 'ผลสัมฤทธิ์', cls: 'bg-amber-50 text-amber-800 border-amber-200' }
         };
         const qa1TypeBadge = t => QA1_TYPES[t] ? `<span class="inline-block align-middle rounded border px-1.5 py-px text-[11px] font-semibold ${QA1_TYPES[t].cls}">${QA1_TYPES[t].label}</span>` : '';
         // ตารางเทียบระดับของเชิงคุณภาพ: จำนวนข้อที่ทำได้ → ระดับ (index = จำนวนข้อ 0–5)
@@ -637,6 +638,7 @@
                 </div>
                 ${QA1.canManage ? `<div class="flex flex-wrap gap-2">
                     ${QA1.canEditIndicators ? wemButton({ label: 'วางจาก Excel', icon: 'fa-solid fa-file-import', onclick: 'qa1PasteForm()' }) : ''}
+                    ${wemButton({ label: 'โครงสร้างรายวิชา', icon: 'fa-solid fa-book', title: 'รายวิชาของแต่ละชั้น สำหรับมาตรฐานฯ ประเภทผลสัมฤทธิ์', onclick: 'qa1SubjectsForm()' })}
                     ${wemButton({ label: 'ตั้งค่าปี', icon: 'fa-solid fa-gear', onclick: 'qa1YearForm()' })}
                 </div>` : ''}
             </div>`;
@@ -857,6 +859,127 @@
             qa1LoadYear();
         }
 
+        // ---------- โครงสร้างรายวิชา (มาตรฐานฯ ประเภทผลสัมฤทธิ์) — qa ตั้งครั้งเดียวต่อปี ใช้ร่วมทุกข้อ ----------
+        // เดามาตรฐานฯ จากอักษรนำหน้ารหัสวิชา โดยหาคำในข้อความมาตรฐานฯ ประเภทผลสัมฤทธิ์ของปีนั้น
+        const QA1_SUBJ_KEYS = { 'ท': ['ภาษาไทย'], 'ค': ['คณิตศาสตร์'], 'ว': ['(วิทยาศาสตร์)', 'วิทยาศาสตร์'], 'ส': ['สังคมศึกษา'], 'พ': ['สุขศึกษา'],
+            'ศ': ['ศิลปะ'], 'ง': ['การงาน'], 'อ': ['ภาษาอังกฤษ'], 'จ': ['ภาษาจีน'] };
+        let QA1S = null;
+        const qa1AchList = () => QA1.list.filter(i => i.type === 'achievement' && i.level === 'ขั้นพื้นฐาน' && !i.hidden);
+        const qa1AchShort = i => (qa1Text(i).match(/กลุ่มสาระการเรียนรู้\s*(.+?)\s*อยู่ใน/) || [null, qa1Text(i)])[1];
+        function qa1GuessStd(code, name) {
+            const list = qa1AchList(), c = String(code || '').trim().charAt(0);
+            const find = keys => { for (const k of keys) { const i = list.find(x => qa1Text(x).indexOf(k) !== -1); if (i) return i.code; } return ''; };
+            if (c === 'ว' && /วิทยาการคำนวณ|เทคโนโลยี|ดิจิทัล|คอมพิวเตอร์/.test(name || '')) return find(['(เทคโนโลยี', 'เทคโนโลยี']);
+            return QA1_SUBJ_KEYS[c] ? find(QA1_SUBJ_KEYS[c]) : '';
+        }
+        const qa1NormGrade = t => { const m = String(t || '').match(/(?:ป\.?|ประถมศึกษาปีที่)\s*([1-6])/); return m ? 'ป.' + m[1] : ''; };
+        async function qa1SubjectsForm() {
+            showLoading('กำลังโหลดโครงสร้างรายวิชา...');
+            const res = await wemApi({ action: 'getQaSubjects', year: QA1.year });
+            if (res.status !== 'success') return Swal.fire('เปิดไม่ได้', res.message, 'error');
+            QA1S = { rows: res.data.map(x => Object.assign({}, x)), grades: res.grades, grade: res.grades[0], can: res.canEdit, paste: false };
+            if (!qa1AchList().length) QA1S.warn = 'ปีนี้ยังไม่มีมาตรฐานฯ ประเภท "ผลสัมฤทธิ์" — ตั้งประเภทได้ที่ปุ่มแก้ไขของแต่ละมาตรฐานฯ';
+            const out = await Swal.fire({
+                title: `โครงสร้างรายวิชา ปีการศึกษา ${QA1.year}`, width: 900,
+                html: '<div id="qa1s-box" class="text-left text-sm"></div>',
+                didOpen: qa1SubjectsRender,
+                showConfirmButton: QA1S.can, confirmButtonText: 'บันทึก', confirmButtonColor: '#0f172a',
+                showCancelButton: true, cancelButtonText: QA1S.can ? 'ยกเลิก' : 'ปิด', allowOutsideClick: !QA1S.can,
+                customClass: { title: 'qa1-swal-title', confirmButton: 'qa1-swal-btn', cancelButton: 'qa1-swal-btn' },
+                preConfirm: async () => {
+                    const rows = QA1S.rows.filter(x => (x.code || '').trim() || (x.name || '').trim());
+                    const bad = rows.find(x => !(x.code || '').trim() || !x.std);
+                    if (bad) { QA1S.grade = bad.grade; qa1SubjectsRender(); Swal.showValidationMessage(`${bad.grade}: ${bad.code || bad.name} ${!(bad.code || '').trim() ? 'ยังไม่มีรหัสวิชา' : 'ยังไม่ได้เลือกมาตรฐานฯ'}`); return false; }
+                    const r = await wemApi({ action: 'saveQaSubjects', year: QA1.year, rows });
+                    if (r.status !== 'success') { Swal.showValidationMessage(r.message); return false; }
+                    return r;
+                }
+            });
+            if (out.isConfirmed) alertSuccess(out.value.message, 2000);
+        }
+        function qa1SubjectsRender() {
+            const box = document.getElementById('qa1s-box');
+            if (!box) return;
+            const S = QA1S, dis = S.can ? '' : 'disabled', list = qa1AchList();
+            const rows = S.rows.map((x, k) => ({ x, k })).filter(o => o.x.grade === S.grade);
+            const opt = cur => `<option value="">— เลือกมาตรฐานฯ —</option>` + list.map(i => `<option value="${qa1Esc(i.code)}" ${i.code === cur ? 'selected' : ''}>${qa1Esc(i.code + ' ' + qa1AchShort(i))}</option>`).join('')
+                + (cur && !list.some(i => i.code === cur) ? `<option value="${qa1Esc(cur)}" selected>${qa1Esc(cur)}</option>` : '');
+            const nGrades = S.grades.filter(g => S.rows.some(x => x.grade === g)).length;
+            box.innerHTML = `${S.warn ? `<p class="mb-2 text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2 text-xs">${qa1Esc(S.warn)}</p>` : ''}
+                <p class="text-xs text-slate-500 mb-2">ใช้กับมาตรฐานฯ ประเภทผลสัมฤทธิ์ (${list.map(i => i.code).join(', ') || '-'}) ทุกข้อในปีนี้</p>
+                <div class="flex flex-wrap gap-1.5 mb-3">${S.grades.map(g => { const n = S.rows.filter(x => x.grade === g).length;
+                    return `<button type="button" onclick="QA1S.grade='${g}'; qa1SubjectsRender()" class="rounded-full px-3 py-1 text-sm font-semibold ${g === S.grade ? 'bg-navy-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">${g}${n ? ' (' + n + ')' : ''}</button>`; }).join('')}</div>
+                ${S.can ? `<div class="flex flex-wrap gap-2 mb-3">
+                    <button type="button" onclick="QA1S.paste = !QA1S.paste; qa1SubjectsRender()" class="px-3 py-1.5 rounded-lg border border-slate-300 text-[13px] font-semibold hover:bg-slate-50"><i class="fa-solid fa-paste"></i> วางจาก Excel</button>
+                    <button type="button" onclick="qa1SubjectsCopyPrev()" class="px-3 py-1.5 rounded-lg border border-slate-300 text-[13px] font-semibold hover:bg-slate-50"><i class="fa-solid fa-copy"></i> คัดลอกจากปี ${QA1.year - 1}</button>
+                    <button type="button" onclick="QA1S.rows.push({ grade: QA1S.grade, code: '', name: '', std: '' }); qa1SubjectsRender()" class="px-3 py-1.5 rounded-lg border border-slate-300 text-[13px] font-semibold hover:bg-slate-50"><i class="fa-solid fa-plus"></i> เพิ่มรายวิชา</button>
+                </div>` : ''}
+                ${S.paste ? `<div class="border border-blue-200 bg-blue-50/40 rounded-xl p-3 mb-3">
+                    <p class="text-xs text-slate-600 mb-1">คัดลอกจาก Excel 3 คอลัมน์: <b>ชั้น | รหัสวิชา | ชื่อวิชา</b> (หรือ 2 คอลัมน์ รหัสวิชา | ชื่อวิชา = ใส่ชั้น ${S.grade}) รหัสวิชาที่มีอยู่แล้วในชั้นนั้นจะแก้ชื่อตามที่วาง</p>
+                    <textarea id="qa1s-paste" rows="5" class="w-full border rounded-lg p-2 font-mono text-xs bg-white" placeholder="ป.4	ส14101	สังคมศึกษา 4"></textarea>
+                    <div class="flex items-center gap-2 mt-1"><button type="button" onclick="qa1SubjectsPaste()" class="px-3 py-1.5 rounded-lg bg-navy-900 text-white text-[13px] font-semibold">เพิ่มเข้าตาราง</button><span id="qa1s-paste-st" class="text-xs"></span></div>
+                </div>` : ''}
+                <div class="max-h-[46vh] overflow-y-auto border border-slate-200 rounded-lg">
+                <table class="w-full text-sm table-fixed"><thead class="bg-slate-100 sticky top-0 z-10"><tr class="text-left text-xs text-slate-600">
+                    <th class="p-2 w-[20%]">รหัสวิชา</th><th class="p-2">ชื่อวิชา</th><th class="p-2 w-[38%]">มาตรฐานฯ</th><th class="p-2 w-10"></th></tr></thead><tbody>
+                ${rows.map(({ x, k }) => `<tr class="border-t border-slate-100">
+                    <td class="p-1"><input ${dis} value="${qa1Esc(x.code)}" oninput="QA1S.rows[${k}].code = this.value" onchange="qa1SubjectsAuto(${k})" class="w-full border rounded-lg px-2 py-1.5"></td>
+                    <td class="p-1"><input ${dis} value="${qa1Esc(x.name)}" oninput="QA1S.rows[${k}].name = this.value" onchange="qa1SubjectsAuto(${k})" class="w-full border rounded-lg px-2 py-1.5"></td>
+                    <td class="p-1"><select ${dis} id="qa1s-std-${k}" onchange="QA1S.rows[${k}].std = this.value; QA1S.rows[${k}].manual = true" class="w-full border rounded-lg px-2 py-1.5 text-xs ${x.std ? '' : 'border-amber-400'}">${opt(x.std)}</select></td>
+                    <td class="p-1 text-center">${S.can ? `<button type="button" onclick="QA1S.rows.splice(${k}, 1); qa1SubjectsRender()" class="w-8 h-8 rounded-lg text-red-500 hover:bg-red-50" aria-label="นำรายวิชาออก"><i class="fa-solid fa-xmark"></i></button>` : ''}</td>
+                </tr>`).join('') || `<tr><td colspan="4" class="p-4 text-center text-slate-500">ยังไม่มีรายวิชาของชั้น ${S.grade}${S.can ? ' — วางจาก Excel, คัดลอกจากปีก่อน หรือเพิ่มรายวิชา' : ''}</td></tr>`}
+                </tbody></table></div>
+                <p class="text-xs text-slate-500 mt-2">ทั้งหมด ${S.rows.length} รายวิชา ใน ${nGrades} ชั้น · ระบบเลือกมาตรฐานฯ จากอักษรนำหน้ารหัสวิชาให้ แก้ได้ · วิชาที่นำออกจะถูกบันทึกเป็น "ยกเลิก" ไม่ลบแถวในชีต</p>`;
+        }
+        // เดามาตรฐานฯ เมื่อพิมพ์รหัส/ชื่อ (ถ้ายังไม่ได้เลือกเอง)
+        function qa1SubjectsAuto(k) {
+            const x = QA1S.rows[k];
+            if (x.manual) return;
+            const g = qa1GuessStd(x.code, x.name);
+            if (g && g !== x.std) { x.std = g; const el = document.getElementById('qa1s-std-' + k); if (el) { el.value = g; el.classList.remove('border-amber-400'); } }
+        }
+        function qa1SubjectsMerge(list) {
+            let added = 0, updated = 0;
+            list.forEach(n => {
+                const old = QA1S.rows.find(x => x.grade === n.grade && x.code.replace(/\s+/g, '') === n.code.replace(/\s+/g, ''));
+                if (old) { if (n.name) old.name = n.name; if (n.std) old.std = n.std; updated++; }
+                else { QA1S.rows.push(n); added++; }
+            });
+            return { added, updated };
+        }
+        function qa1SubjectsPaste() {
+            const st = document.getElementById('qa1s-paste-st');
+            const text = document.getElementById('qa1s-paste').value;
+            const bad = [], list = [];
+            text.split(/\r?\n/).map(l => l.split('\t').map(c => c.trim())).filter(c => c.some(Boolean)).forEach((c, n) => {
+                const g = qa1NormGrade(c[0]);
+                const [grade, code, name] = g ? [g, c[1] || '', c[2] || ''] : [QA1S.grade, c[0] || '', c[1] || ''];
+                if (!code) { bad.push(n + 1); return; }
+                const std = /^\d+(\.\d+)+$/.test(c[3] || '') ? c[3] : qa1GuessStd(code, name);
+                list.push({ grade, code: code.replace(/\s+/g, ''), name, std });
+            });
+            if (!list.length) { st.innerHTML = '<span class="text-red-600">ไม่พบรายวิชาที่วาง</span>'; return; }
+            const r = qa1SubjectsMerge(list);
+            QA1S.paste = false;
+            if (!list.some(x => x.grade === QA1S.grade)) QA1S.grade = list[0].grade;
+            qa1SubjectsRender();
+            Swal.resetValidationMessage && Swal.resetValidationMessage();
+            const msg = `เพิ่ม ${r.added} แก้ ${r.updated} รายวิชา${bad.length ? ` · ข้ามแถวที่ไม่มีรหัสวิชา: ${bad.join(', ')}` : ''} (ยังไม่บันทึก กด "บันทึก" เพื่อบันทึก)`;
+            const box = document.getElementById('qa1s-box');
+            if (box) box.insertAdjacentHTML('afterbegin', `<p class="mb-2 text-green-800 bg-green-50 border border-green-200 rounded-lg p-2 text-xs">${qa1Esc(msg)}</p>`);
+        }
+        async function qa1SubjectsCopyPrev() {
+            const res = await wemApi({ action: 'getQaSubjects', year: QA1.year - 1 });
+            const box = document.getElementById('qa1s-box');
+            const note = (cls, m) => box && box.insertAdjacentHTML('afterbegin', `<p class="mb-2 ${cls} border rounded-lg p-2 text-xs">${qa1Esc(m)}</p>`);
+            if (res.status !== 'success') return note('text-red-700 bg-red-50 border-red-200', res.message);
+            if (!res.data.length) return note('text-amber-800 bg-amber-50 border-amber-200', `ปีการศึกษา ${QA1.year - 1} ยังไม่มีโครงสร้างรายวิชา`);
+            // มาตรฐานฯ ปีก่อนอาจเลขต่างกัน → เดาใหม่จากรหัสวิชา ถ้าเดาไม่ได้ใช้เลขเดิม
+            const r = qa1SubjectsMerge(res.data.map(x => ({ grade: x.grade, code: x.code, name: x.name, std: qa1GuessStd(x.code, x.name) || x.std })));
+            qa1SubjectsRender();
+            note('text-green-800 bg-green-50 border-green-200', `คัดลอกจากปี ${QA1.year - 1}: เพิ่ม ${r.added} แก้ ${r.updated} รายวิชา (ยังไม่บันทึก)`);
+        }
+
         // ---------- ฟอร์มออกแบบการเก็บข้อมูล ----------
         let qa1Tools = [];
         function qa1ToolRows(canEdit) {
@@ -935,7 +1058,7 @@
             const std = qa1Std(qa1Ind.code);
             if (std === 3) return 'ครู';
             const who = qa1Ind.level === 'ปฐมวัย' ? 'เด็ก' : 'ผู้เรียน';
-            return qa1Ind.type === 'percent' && qa1P.grades.length ? who + ' ชั้น ' + qa1P.grades.join(', ') : who;
+            return (qa1Ind.type === 'percent' || qa1Ind.type === 'achievement') && qa1P.grades.length ? who + ' ชั้น ' + qa1P.grades.join(', ') : who;
         }
         function qa1TargetLock() {
             const el = document.getElementById('qa1-target-lock');
@@ -978,7 +1101,7 @@
                 if (res.data.logo) QA1.logo = res.data.logo;
                 const html = qa1ReportHtml({
                     ind: { level: d.level, code: d.code, text: d.text, owner: d.owner, type: d.type, target: d.target },
-                    design: d.design || {}, year: QA1.year, logo: QA1.logo, standardName: (QA1.standards[d.level] || {})[qa1Std(d.code)],
+                    design: d.design || {}, subjects: d.subjects, year: QA1.year, logo: QA1.logo, standardName: (QA1.standards[d.level] || {})[qa1Std(d.code)],
                     status: d.designStatus, savedAt: d.savedAt, submittedAt: d.submittedAt
                 });
                 const host = document.createElement('div');
@@ -1023,10 +1146,12 @@
                 if (design.mode === 'score' && design.cols.some(c => !(Number(c.max) > 0))) return err('ใส่คะแนนเต็มให้ครบทุกหัวข้อก่อน');
             }
             if (ind.type === 'quality' && !(design.items || []).some(x => (x.action || '').trim())) return err('กรอกเกณฑ์การดำเนินงานก่อน');
+            if (ind.type === 'achievement' && !qa1P.subjects.length) return err('ยังไม่มีโครงสร้างรายวิชาของมาตรฐานฯ นี้');
             st.innerHTML = `<span class="wem-dots wem-dots-sm"><span></span><span></span><span></span></span>`;
             try {
                 let roster = [];
-                if (ind.type === 'percent') {
+                if (ind.type === 'achievement') design.subjects = qa1P.subjects;
+                if (ind.type === 'percent' || ind.type === 'achievement') {
                     const r = await wemApi({ action: 'getQaRoster', kind: design.subject, level: ind.level, grades: design.grades });
                     if (r.status !== 'success') return err(r.message);
                     roster = r.data;
@@ -1053,10 +1178,21 @@
                 subject: qa1Std(d.code) === 3 ? 'teacher' : 'student',   // มาตรฐานที่ 3 = ครู, อื่น ๆ = ผู้เรียน/เด็ก
                 grades: (g.grades && g.grades.length) ? g.grades.slice() : (gm ? ['ป.' + gm[1]] : QA1_GRADES[d.level].slice()),
                 mode: g.mode || 'score', scale: g.scale || 4, pass: g.pass || '',
-                cols: (g.cols && g.cols.length) ? g.cols.map(c => Object.assign({}, c)) : [{ name: '', max: '' }]
+                cols: (g.cols && g.cols.length) ? g.cols.map(c => Object.assign({}, c)) : [{ name: '', max: '' }],
+                subjects: d.subjects || []
             };
+            // ผลสัมฤทธิ์: ชั้นเป้าหมายมาจากโครงสร้างรายวิชา
+            if (d.type === 'achievement') qa1P.grades = QA1_GRADES['ขั้นพื้นฐาน'].filter(gr => qa1P.subjects.some(x => x.grade === gr));
             qa1Ind = { level: d.level, code: d.code, text: d.text, owner: d.owner, type: d.type, target: d.target };
-            const type = d.type, isQ = type === 'quality', isS = type === 'score';
+            const type = d.type, isQ = type === 'quality', isS = type === 'score', isA = type === 'achievement';
+            const achBox = isA ? `<div class="sm:col-span-2 border border-amber-200 bg-amber-50/40 rounded-xl p-3">
+                    <p class="font-bold text-navy-900 mb-2">รายวิชาที่ใช้คำนวณ <span class="font-normal text-slate-500">(จากโครงสร้างรายวิชาของปีการศึกษา ${qa1Esc(QA1.year)})</span></p>
+                    ${qa1P.subjects.length ? `<div class="space-y-1">${qa1SubjectsByGrade(qa1P.subjects).map(gr => `<div class="grid grid-cols-[48px_minmax(0,1fr)] gap-2"><b class="text-amber-800">${qa1Esc(gr.grade)}</b><span>${gr.list.map(x => qa1Esc(x.code + ' ' + x.name)).join(', ')}</span></div>`).join('')}</div>`
+                        : `<p class="text-amber-800"><i class="fa-solid fa-triangle-exclamation mr-1"></i>ยังไม่มีรายวิชาของมาตรฐานฯ นี้ ${QA1.canManage ? 'ตั้งได้ที่ปุ่ม "โครงสร้างรายวิชา" ด้านบนของหน้า' : 'แจ้งผู้ดูแลงานประกันคุณภาพให้ตั้งโครงสร้างรายวิชา'} (บันทึกร่างได้ แต่ยังส่งไม่ได้)</p>`}
+                    <div class="grid grid-cols-1 sm:grid-cols-[138px_minmax(0,1fr)] gap-x-3 gap-y-2 mt-3">
+                        <span class="font-bold text-navy-900">ระดับดีขึ้นไป</span><span><i class="fa-solid fa-lock text-slate-400 mr-1"></i>ผลการเรียน 3 ขึ้นไป (3, 3.5, 4) ผลการเรียนรายปี</span>
+                        <span class="font-bold text-navy-900">วิธีคำนวณ</span><span class="text-slate-600"><i class="fa-solid fa-lock text-slate-400 mr-1"></i>จำนวนผลการเรียนระดับ 3 ขึ้นไปของทุกรายวิชาในกลุ่มสาระ ÷ จำนวนผลการเรียนทั้งหมด × 100 (เทียบค่าเป้าหมาย ${qa1Esc(d.target || '-')})</span>
+                    </div></div>` : '';
             const items = QA1_PDCA.map((x, k) => {
                 const v = (g.items || [])[k];
                 return { action: (v && v.action) || '', evidence: (v && v.evidence) || '' };
@@ -1085,10 +1221,11 @@
                         <input id="qa1-mo" ${dis} value="${qa1Esc(g.methodOther)}" placeholder="อื่น ๆ ระบุ" class="border rounded-lg px-3 py-2 mt-2 w-full"></div>
                     ${isS ? lbl('แหล่งข้อมูลผลคะแนน', 1) + input('qa1-source', g.source, 'เช่น รายงานผลการประเมิน NT ของ สพฐ. / รายงาน O-NET ของ สทศ.') : ''}
                     ${type === 'percent' ? '<div id="qa1-pbox" class="sm:col-span-2"></div>' : ''}
+                    ${achBox}
                     ${lbl('เครื่องมือ', 0)}<div>
                         <button type="button" id="qa1-dl" onclick="qa1DownloadTool()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-green-600 bg-green-50 text-green-800 text-[13px] font-semibold hover:bg-green-100"><i class="fa-solid fa-file-excel"></i> ดาวน์โหลดเครื่องมือ (Excel)</button>
                         <span id="qa1-dl-st" class="text-xs ml-2"></span>
-                        <p class="text-xs text-slate-500 mt-1">${isQ ? 'ระบบสร้างแบบตรวจสอบรายการ 5 ขั้นตอนจากเกณฑ์การดำเนินงานด้านบน' : isS ? 'ระบบสร้างแบบรวบรวมคะแนน T-Score' : 'ระบบสร้างแบบเก็บข้อมูลจากหัวข้อการประเมินด้านบน พร้อมรายชื่อ และสูตรสรุปผลให้อัตโนมัติ'} · ไม่ต้องแนบเครื่องมือเอง</p>
+                        <p class="text-xs text-slate-500 mt-1">${isA ? 'ระบบสร้างแบบรวบรวมผลสัมฤทธิ์รายวิชา (รายห้อง × รายวิชา ทุกชั้น) พร้อมสูตรสรุปรายชั้นและระดับสถานศึกษา' : isQ ? 'ระบบสร้างแบบตรวจสอบรายการ 5 ขั้นตอนจากเกณฑ์การดำเนินงานด้านบน' : isS ? 'ระบบสร้างแบบรวบรวมคะแนน T-Score' : 'ระบบสร้างแบบเก็บข้อมูลจากหัวข้อการประเมินด้านบน พร้อมรายชื่อ และสูตรสรุปผลให้อัตโนมัติ'} · ไม่ต้องแนบเครื่องมือเอง</p>
                         <p class="text-xs font-semibold text-slate-600 mt-3 mb-1">ไฟล์แนบเพิ่มเติม (ถ้ามี)</p>
                         <div id="qa1-tools"></div>${can ? `<button type="button" onclick="qa1Tools.push({name:'',url:''}); qa1ToolRows(true)" class="text-xs font-semibold text-blue-700 hover:underline"><i class="fa-solid fa-plus"></i> เพิ่มไฟล์แนบ</button>` : ''}</div>
                     ${lbl('ช่วงเวลาเก็บ', 1)}<div><input id="qa1-period" ${dis} list="qa1-periods" value="${qa1Esc(g.period)}" placeholder="เลือกหรือพิมพ์ เช่น ภาคเรียนที่ 2 (ก.พ. 2570)" class="border rounded-lg px-3 py-2 w-full"><datalist id="qa1-periods">${QA1_PERIODS.map(p => `<option value="${p}">`).join('')}</datalist></div>

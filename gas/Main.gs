@@ -121,6 +121,8 @@ function buildRoutes_() { return {
   saveQaDesign:         { auth: 'user',     fn: handleSaveQaDesign },
   uploadQaFile:         { auth: 'user',     fn: handleUploadQaFile },
   getQaRoster:          { auth: 'user',     fn: handleGetQaRoster },
+  getQaSubjects:        { auth: 'user',     fn: handleGetQaSubjects },
+  saveQaSubjects:       { auth: 'qa',       fn: handleSaveQaSubjects },
   getQaSections:        { auth: 'user',     fn: handleGetQaSections },
   saveQaSection:        { auth: 'qa',       fn: handleSaveQaSection },
   getQaSars:            { auth: 'user',     fn: handleGetQaSars },

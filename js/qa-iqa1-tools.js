@@ -9,6 +9,8 @@
 // ร้อยละ + ครู      : คำชี้แจง / สรุประดับสถานศึกษา (ตามกลุ่มสาระ) / แบบประเมินครู
 // T-Score          : คำชี้แจง / แบบรวบรวมคะแนน
 // เชิงคุณภาพ        : แบบตรวจสอบรายการ 5 ขั้นตอน
+// ผลสัมฤทธิ์รายวิชา  : คำชี้แจง / สรุประดับสถานศึกษา / แผ่นรายชั้น (ห้อง × รายวิชา กรอกจำนวนนักเรียนตามระดับผลการเรียน)
+//   design.subjects = [{ grade, code, name }] จากโครงสร้างรายวิชา (route getQaDesign / getQaSubjects)
 // ==========================================
 (function (root) {
   const SCHOOL = 'โรงเรียนเทศบาลวัดโขดทิมทาราม';
@@ -263,10 +265,108 @@
     return [{ name: 'แบบตรวจสอบรายการ', widths: [6, 50, 16, 16, 34, 18], rows, merges: ['A1:F1', 'A2:F2', 'A3:F3', `B${noteRow + 1}:F${noteRow + 1}`], heights, landscape: true }];
   }
 
+  // ---------- ผลสัมฤทธิ์รายวิชา ----------
+  // ระดับดีขึ้นไป = ผลการเรียน 3 ขึ้นไป (3, 3.5, 4) ร้อยละ = จำนวนผลการเรียน 3 ขึ้นไปทุกรายวิชา ÷ จำนวนผลการเรียนทั้งหมด × 100
+  const ACH_GRADES = ['4', '3.5', '3', '2.5', '2', '1.5', '1', '0'];
+  const ACH_GOOD = 3;                                   // 3 คอลัมน์แรก (4, 3.5, 3) = ระดับดีขึ้นไป
+  const subjectsByGrade = subjects => {
+    const out = [];
+    (subjects || []).forEach(x => { let g = out.find(o => o.grade === x.grade); if (!g) out.push(g = { grade: x.grade, list: [] }); g.list.push(x); });
+    return out;
+  };
+  function achievementSheets(ind, d, roster, year) {
+    const target = num(ind.target);
+    const byGrade = subjectsByGrade(d.subjects);
+    // ห้องและจำนวนนักเรียนจากรายชื่อ (ชั้นที่ไม่มีรายชื่อ → ห้อง /1 ว่าง)
+    const roomKey = r => r.replace(/\d+/g, n => ('00' + n).slice(-3));
+    const rooms = {};
+    (roster || []).forEach(p => { rooms[p.room] = (rooms[p.room] || 0) + 1; });
+    const roomsOf = g => {
+      const list = Object.keys(rooms).filter(r => r.split('/')[0] === g).sort((a, b) => roomKey(a) < roomKey(b) ? -1 : 1);
+      return list.length ? list.map(r => ({ room: r, n: rooms[r] })) : [{ room: g + '/1', n: '' }];
+    };
+    // คอลัมน์แผ่นรายชั้น: 0 ห้อง, 1 รหัสวิชา, 2 ชื่อวิชา, 3 นักเรียน, 4–11 ระดับผลการเรียน, 12 รวม, 13 3 ขึ้นไป, 14 ร้อยละ, 15 ตรวจ
+    const G0 = 4, G1 = G0 + ACH_GRADES.length - 1, TOT = G1 + 1, GOOD = TOT + 1, PCT = GOOD + 1, CHK = PCT + 1;
+    const gradeSheets = byGrade.map(({ grade, list }) => {
+      const rows = [
+        [{ v: `แบบรวบรวมผลสัมฤทธิ์ทางการเรียน ชั้น ${grade}`, s: 'title' }],
+        [{ v: `${ind.code} ${textOf(ind)} · ปีการศึกษา ${year} · ${SCHOOL}`, s: 'note' }],
+        [{ v: 'กรอกจำนวนนักเรียนตามระดับผลการเรียนรายวิชา (ผลการเรียนรายปี) ในช่องสีเหลืองอ่อน · ระดับดีขึ้นไป = ผลการเรียน 3 ขึ้นไป · ช่อง "ตรวจ" เทียบยอดรวมกับจำนวนนักเรียน', s: 'note' }],
+        ['ห้อง', 'รหัสวิชา', 'ชื่อวิชา', 'นักเรียน (คน)'].map(v => ({ v, s: 'head' }))
+          .concat([{ v: 'จำนวนนักเรียนตามระดับผลการเรียน', s: 'head' }], ACH_GRADES.slice(1).map(() => ({ v: '', s: 'head' })))
+          .concat(['รวม', 'ระดับ 3 ขึ้นไป', 'ร้อยละ 3 ขึ้นไป', 'ตรวจ'].map(v => ({ v, s: 'head' }))),
+        [0, 1, 2, 3].map(() => ({ v: '', s: 'head' })).concat(ACH_GRADES.map(v => ({ v, s: 'head' }))).concat([0, 1, 2, 3].map(() => ({ v: '', s: 'head' })))
+      ];
+      const merges = [0, 1, 2].map(r => `A${r + 1}:${C(CHK)}${r + 1}`)
+        .concat([0, 1, 2, 3, TOT, GOOD, PCT, CHK].map(c => `${C(c)}4:${C(c)}5`), [`${C(G0)}4:${C(G1)}4`]);
+      const subRows = [];
+      list.forEach(sub => {
+        const start = rows.length;
+        roomsOf(grade).forEach(rm => {
+          const r = rows.length, rng = `${R(r, G0)}:${R(r, G1)}`, tot = R(r, TOT);
+          rows.push([{ v: rm.room, s: 'center' }, { v: sub.code, s: 'center' }, { v: sub.name, s: 'text' }, { v: rm.n, s: 'input' }]
+            .concat(ACH_GRADES.map(() => ({ v: '', s: 'input' })))
+            .concat([{ f: `IF(COUNT(${rng})=0,"",SUM(${rng}))`, s: 'calc' },
+              { f: `IF(${tot}="","",SUM(${R(r, G0)}:${R(r, G0 + ACH_GOOD - 1)}))`, s: 'calc' },
+              { f: `IF(OR(${tot}="",${tot}=0),"",${R(r, GOOD)}/${tot}*100)`, s: 'calc2' },
+              { f: `IF(OR(${tot}="",${R(r, 3)}=""),"",IF(${tot}=${R(r, 3)},"ครบ","ไม่ตรง"))`, s: 'calc', str: true }]));
+        });
+        const end = rows.length - 1, r = rows.length;
+        const sum = c => ({ f: `SUM(${R(start, c)}:${R(end, c)})`, s: 'total' });
+        rows.push([{ v: 'รวม', s: 'total' }, { v: sub.code, s: 'total' }, { v: sub.name, s: 'total' }, sum(3)]
+          .concat(ACH_GRADES.map((x, k) => sum(G0 + k)))
+          .concat([sum(TOT), sum(GOOD), { f: `IF(${R(r, TOT)}=0,"",${R(r, GOOD)}/${R(r, TOT)}*100)`, s: 'total2' }, { v: '', s: 'total' }]));
+        subRows.push({ sub, row: r });
+      });
+      rows.push([]);
+      const gr = rows.length;
+      const sumSubs = c => ({ f: subRows.map(x => R(x.row, c)).join('+'), s: 'total' });
+      rows.push([{ v: `รวมชั้น ${grade}`, s: 'total' }, { v: `${list.length} รายวิชา`, s: 'total' }, { v: '', s: 'total' }, { v: '', s: 'total' }]
+        .concat(ACH_GRADES.map((x, k) => sumSubs(G0 + k)))
+        .concat([sumSubs(TOT), sumSubs(GOOD), { f: `IF(${R(gr, TOT)}=0,"",${R(gr, GOOD)}/${R(gr, TOT)}*100)`, s: 'total2' }, { v: '', s: 'total' }]));
+      merges.push(`${C(1)}${gr + 1}:${C(3)}${gr + 1}`);
+      rows.push([]);
+      const sig = []; sig[2] = { v: 'ลงชื่อ ......................................................... ผู้รวบรวมข้อมูล', s: 'normal' }; rows.push(sig);
+      return { name: grade, grade, totalRow: gr, subRows, rows, merges, freeze: 5, landscape: true, heights: { 1: 42, 2: 42 },
+        widths: [9, 10, 24, 9].concat(ACH_GRADES.map(() => 6.5)).concat([8, 9, 10, 8]) };
+    });
+    // สรุประดับสถานศึกษา: รายชั้น + รายละเอียดรายวิชา
+    const s = [[{ v: 'สรุปผลระดับสถานศึกษา', s: 'title' }], [{ v: `${ind.code} ${textOf(ind)}`, s: 'note' }],
+      [{ v: `ปีการศึกษา ${year} · ${SCHOOL} · ผู้รับผิดชอบ ${ind.owner}`, s: 'note' }],
+      ['ชั้น', 'จำนวนรายวิชา', 'ผลการเรียนทั้งหมด', 'ระดับ 3 ขึ้นไป', 'ร้อยละ 3 ขึ้นไป'].map(v => ({ v, s: 'head' }))];
+    const sStart = s.length;
+    gradeSheets.forEach(g => {
+      const r = s.length;
+      s.push([{ v: g.grade, s: 'center' }, { v: g.subRows.length, s: 'center' }, { f: sref(g.name, g.totalRow, TOT), s: 'calc' },
+        { f: sref(g.name, g.totalRow, GOOD), s: 'calc' }, { f: `IF(${R(r, 2)}=0,"",${R(r, 3)}/${R(r, 2)}*100)`, s: 'calc2' }]);
+    });
+    const sEnd = s.length - 1, tr = s.length;
+    s.push([{ v: 'รวมทั้งสถานศึกษา', s: 'total' }, { f: `SUM(${R(sStart, 1)}:${R(sEnd, 1)})`, s: 'total' }, { f: `SUM(${R(sStart, 2)}:${R(sEnd, 2)})`, s: 'total' },
+      { f: `SUM(${R(sStart, 3)}:${R(sEnd, 3)})`, s: 'total' }, { f: `IF(${R(tr, 2)}=0,"",${R(tr, 3)}/${R(tr, 2)}*100)`, s: 'total2' }]);
+    summaryTail(s, R(tr, 4), target, 5);
+    s.push([]);
+    s.push([{ v: 'รายละเอียดรายวิชา', s: 'bold' }]);
+    s.push(['ชั้น', 'รายวิชา', 'ผลการเรียนทั้งหมด', 'ระดับ 3 ขึ้นไป', 'ร้อยละ 3 ขึ้นไป'].map(v => ({ v, s: 'head' })));
+    gradeSheets.forEach(g => g.subRows.forEach(x => {
+      const r = s.length;
+      s.push([{ v: g.grade, s: 'center' }, { v: `${x.sub.code} ${x.sub.name}`, s: 'text' }, { f: sref(g.name, x.row, TOT), s: 'calc' },
+        { f: sref(g.name, x.row, GOOD), s: 'calc' }, { f: `IF(${R(r, 2)}=0,"",${R(r, 3)}/${R(r, 2)}*100)`, s: 'calc2' }]);
+    }));
+    const schoolSheet = { name: 'สรุประดับสถานศึกษา', widths: [24, 30, 18, 16, 16], rows: s, merges: ['A1:E1', 'A2:E2', 'A3:E3'], heights: { 1: 42 } };
+    const info = infoSheet(ind, d, year, [
+      ['รายวิชาที่ใช้คำนวณ', byGrade.map(g => `${g.grade}: ${g.list.map(x => x.code + ' ' + x.name).join(', ')}`).join('\n')],
+      ['ระดับดีขึ้นไป', 'ผลการเรียน 3 ขึ้นไป (3, 3.5, 4) ใช้ผลการเรียนรายปี'],
+      ['วิธีกรอก', 'แต่ละแผ่นรายชั้น กรอกจำนวนนักเรียนที่ได้ผลการเรียนแต่ละระดับ (4 ถึง 0) ของแต่ละห้องและรายวิชา ในช่องสีเหลืองอ่อน ช่องสีเขียวระบบคำนวณให้ (ห้ามแก้) ช่อง "ตรวจ" ขึ้น "ไม่ตรง" เมื่อยอดรวมไม่เท่าจำนวนนักเรียน'],
+      ['วิธีคำนวณ', 'ร้อยละ = จำนวนผลการเรียนระดับ 3 ขึ้นไปของทุกรายวิชาในกลุ่มสาระ ÷ จำนวนผลการเรียนทั้งหมด × 100 รวมจากรายห้อง → รายวิชา → รายชั้น → ระดับสถานศึกษาโดยอัตโนมัติ']
+    ]);
+    return [info, schoolSheet].concat(gradeSheets.map(g => ({ name: g.name, widths: g.widths, rows: g.rows, merges: g.merges, freeze: g.freeze, heights: g.heights, landscape: true })));
+  }
+
   // ทุกแผ่นล็อกไว้ (ไม่มีรหัสผ่าน) แก้ได้เฉพาะช่องสีเหลืองอ่อน — กันสูตรและหัวตารางถูกแก้โดยไม่ตั้งใจ
   function qa1ToolSheets(o) {
     const { ind, design, roster, year } = o;
-    const sheets = ind.type === 'quality' ? qualitySheets(ind, design, year)
+    const sheets = ind.type === 'achievement' ? achievementSheets(ind, design, roster || [], year)
+      : ind.type === 'quality' ? qualitySheets(ind, design, year)
       : ind.type === 'score' ? scoreSheets(ind, design, year)
       : design.subject === 'teacher' ? teacherSheets(ind, design, roster || [], year) : studentSheets(ind, design, roster || [], year);
     return sheets.map(sh => Object.assign(sh, { protect: true }));
@@ -274,7 +374,7 @@
 
   // ---------- รายงานการออกแบบเครื่องมือ (HTML ขนาด A4 กว้าง 794px) สำหรับแปลงเป็น PDF 1 หน้า ----------
   // o: { ind, design, year, logo (data URL), standardName, status, savedAt, submittedAt }
-  const TYPE_LABEL = { percent: 'ร้อยละ', score: 'T-Score', quality: 'เชิงคุณภาพ' };
+  const TYPE_LABEL = { percent: 'ร้อยละ', score: 'T-Score', quality: 'เชิงคุณภาพ', achievement: 'ผลสัมฤทธิ์รายวิชา' };
   const MODE_LABEL = { score: 'คะแนน', rating: 'ระดับคุณภาพ', check: 'ผ่าน/ไม่ผ่าน รายข้อ' };
   function qa1ReportHtml(o) {
     const { ind, year } = o, d = o.design || {};
@@ -294,6 +394,12 @@
         row('หัวข้อการประเมิน', sub) +
         row('เกณฑ์รายบุคคล', e(d.pass ? passText(d) : '-')) +
         row('วิธีคำนวณ', `จำนวน${d.subject === 'teacher' ? 'ครู' : (ind.level === 'ปฐมวัย' ? 'เด็ก' : 'ผู้เรียน')}ที่ผ่านเกณฑ์ ÷ จำนวนที่ได้รับการประเมิน × 100`);
+    } else if (ind.type === 'achievement') {
+      const byGrade = subjectsByGrade(o.subjects || d.subjects);
+      detail = row('รายวิชาที่ใช้คำนวณ', byGrade.length ? `<table style="border-collapse:collapse;width:100%;margin-top:4px"><tr><th style="${th};width:56px">ชั้น</th><th style="${th}">รายวิชา</th></tr>` +
+          byGrade.map(g => `<tr><td style="${td};text-align:center">${e(g.grade)}</td><td style="${td}">${g.list.map(x => e(x.code + ' ' + x.name)).join(', ')}</td></tr>`).join('') + '</table>' : '-') +
+        row('ระดับดีขึ้นไป', 'ผลการเรียน 3 ขึ้นไป (3, 3.5, 4) ผลการเรียนรายปี') +
+        row('วิธีคำนวณ', 'จำนวนผลการเรียนระดับ 3 ขึ้นไปของทุกรายวิชาในกลุ่มสาระ ÷ จำนวนผลการเรียนทั้งหมด × 100');
     } else if (ind.type === 'score') {
       detail = row('แหล่งข้อมูลผลคะแนน', e(d.source));
     } else {
@@ -302,7 +408,8 @@
         [0, 1, 2, 3, 4].map(i => `<tr><td style="${td};text-align:center">${i + 1}</td><td style="${td}">${e((items[i] || {}).action)}</td><td style="${td}">${e((items[i] || {}).evidence)}</td></tr>`).join('') +
         `</table><div style="margin-top:4px;font-size:13px">เกณฑ์: ${[5, 4, 3, 2].map(k => k + ' ข้อ = ' + scale[k]).join(', ')}, 0–1 ข้อ = ${scale[0]}</div>`);
     }
-    const toolName = ind.type === 'quality' ? 'แบบตรวจสอบรายการ (Checklist) การดำเนินงาน 5 ขั้นตอน'
+    const toolName = ind.type === 'achievement' ? 'แบบรวบรวมผลสัมฤทธิ์ทางการเรียนรายวิชา (รายห้อง / รายชั้น / ระดับสถานศึกษา)'
+      : ind.type === 'quality' ? 'แบบตรวจสอบรายการ (Checklist) การดำเนินงาน 5 ขั้นตอน'
       : ind.type === 'score' ? 'แบบรวบรวมคะแนน (T-Score)'
       : d.subject === 'teacher' ? 'แบบเก็บรวบรวมข้อมูลรายบุคคล (ครู) และสรุประดับสถานศึกษา'
       : 'แบบเก็บรวบรวมข้อมูล 3 ระดับ (รายห้องเรียน / รายชั้น / ระดับสถานศึกษา)';
@@ -345,5 +452,6 @@
 
   root.qa1ReportHtml = qa1ReportHtml;
   root.qa1ToolSheets = qa1ToolSheets;
+  root.qa1SubjectsByGrade = subjectsByGrade;
   root.QA1_RATING_LABELS = RATING_LABELS;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -115,6 +115,51 @@ call('saveQaIndicators', { token: Q, year: 2570, rows: [{ level: 'ขั้น�
 assert.strictEqual(call('getQaIndicators', { token: Q, year: 2570 }).data[0].type, 'percent');
 assert.strictEqual(call('saveQaIndicators', { token: Q, year: 2570, rows: [{ level: 'ขั้นพื้นฐาน', code: '1.1.1', type: 'x' }] }).status, 'error');
 
+// ---------- ผลสัมฤทธิ์รายวิชา + โครงสร้างรายวิชา (QA_Subjects) ----------
+call('saveQaIndicators', { token: Q, year: 2570, rows: [
+  { level: 'ขั้นพื้นฐาน', code: '1.5.5', text: '1.5.5 ผู้เรียนร้อยละ 68 มีผลสัมฤทธิ์ทางการเรียนตามหลักสูตรสถานศึกษา กลุ่มสาระการเรียนรู้สังคมศึกษา ศาสนาและวัฒนธรรม อยู่ในระดับดีขึ้นไป', owner: 'นางสาวศศิธร พรหมประเสริฐ' }] });
+let ach = call('getQaIndicators', { token: S, year: 2570 }).data.find(x => x.code === '1.5.5');
+assert.strictEqual(ach.type, 'achievement'); assert.strictEqual(ach.target, 'ร้อยละ 68');
+const abase = { methods: ['ข้อมูลจากระบบ/สถิติ'], period: 'ปลายปีการศึกษา', grades: ['ป.6'] };
+// ยังไม่มีโครงสร้างรายวิชา → ส่งไม่ได้ / บันทึกร่างได้
+assert.ok(/โครงสร้างรายวิชา/.test(call('saveQaDesign', Object.assign({ token: S, submit: true, design: abase }, k2('1.5.5'))).message));
+assert.strictEqual(call('saveQaDesign', Object.assign({ token: S, design: abase }, k2('1.5.5'))).status, 'success');
+// ครูบันทึกโครงสร้างไม่ได้ / ตรวจข้อมูล
+const subj = [
+  { grade: 'ป.4', code: 'ส14101', name: 'สังคมศึกษา 4', std: '1.5.5' },
+  { grade: 'ป.4', code: 'ส14102', name: 'ประวัติศาสตร์ 4', std: '1.5.5' },
+  { grade: 'ป.1', code: 'ส 11101', name: 'สังคมศึกษา 1', std: '1.5.5' },
+  { grade: 'ป.1', code: 'ท11101', name: 'ภาษาไทย 1', std: '1.5.1' }];
+assert.strictEqual(call('saveQaSubjects', { token: S, year: 2570, rows: subj }).code, 'FORBIDDEN');
+assert.ok(/ชั้น/.test(call('saveQaSubjects', { token: Q, year: 2570, rows: [{ grade: 'ม.1', code: 'x', std: '1.5.5' }] }).message));
+assert.ok(/มาตรฐาน/.test(call('saveQaSubjects', { token: Q, year: 2570, rows: [{ grade: 'ป.1', code: 'x', std: '' }] }).message));
+assert.ok(/ซ้ำ/.test(call('saveQaSubjects', { token: Q, year: 2570, rows: [subj[0], subj[0]] }).message));
+r = call('saveQaSubjects', { token: Q, year: 2570, rows: subj });
+assert.strictEqual(r.added, 4);
+let gs = call('getQaSubjects', { token: S, year: 2570, std: '1.5.5' });
+assert.deepStrictEqual(gs.data.map(x => x.grade + ' ' + x.code), ['ป.1 ส11101', 'ป.4 ส14101', 'ป.4 ส14102']);
+assert.strictEqual(gs.canEdit, false); assert.strictEqual(call('getQaSubjects', { token: Q, year: 2570 }).canEdit, true);
+// ส่งได้ ชั้นเป้าหมายมาจากโครงสร้าง (ไม่ใช่ค่าที่ส่งมา)
+assert.strictEqual(call('saveQaDesign', Object.assign({ token: S, submit: true, design: abase }, k2('1.5.5'))).designStatus, 'ส่งแล้ว');
+let ad = call('getQaDesign', Object.assign({ token: S }, k2('1.5.5'))).data;
+assert.deepStrictEqual(ad.design.grades, ['ป.1', 'ป.4']); assert.strictEqual(ad.design.target, 'ผู้เรียน ชั้น ป.1, ป.4');
+assert.strictEqual(ad.subjects.length, 3); assert.strictEqual(ad.type, 'achievement');
+// เอาวิชาออก = สถานะ "ยกเลิก" ไม่ลบแถว / ใส่กลับ = "ใช้"
+const subjSheet = () => env.ctx.SpreadsheetApp.openById().getSheetByName('QA_Subjects').getDataRange().getValues();
+r = call('saveQaSubjects', { token: Q, year: 2570, rows: [subj[0], subj[2], subj[3]] });
+assert.strictEqual(r.cancelled, 1); assert.strictEqual(r.updated, 0);
+assert.strictEqual(subjSheet().length, 5);
+assert.strictEqual(subjSheet().find(x => x[2] === 'ส14102')[5], 'ยกเลิก');
+assert.strictEqual(call('getQaSubjects', { token: S, year: 2570, std: '1.5.5' }).data.length, 2);
+r = call('saveQaSubjects', { token: Q, year: 2570, rows: subj });
+assert.strictEqual(r.updated, 1); assert.strictEqual(r.added, 0); assert.strictEqual(subjSheet().length, 5);
+// ปีที่ปิดแล้วแก้โครงสร้างไม่ได้ / ปีที่ไม่มี
+call('saveQaYear', { token: Q, year: 2569, status: 'ปิด' });
+assert.strictEqual(call('saveQaSubjects', { token: Q, year: 2569, rows: subj }).status, 'error');
+call('saveQaYear', { token: A, year: 2569, status: 'เปิด' });
+assert.strictEqual(call('saveQaSubjects', { token: Q, year: 2580, rows: subj }).status, 'error');
+console.log('test_qa: ผลสัมฤทธิ์รายวิชา ผ่าน');
+
 // ---------- รายชื่อสำหรับเครื่องมือ Excel ----------
 const env2 = load({ Users: makeSheet('Users', [
   ['id', 'Name', 'Username', 'Password', 'Position', 'Group', 'Room', 'Image', 'Role'],
