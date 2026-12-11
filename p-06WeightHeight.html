@@ -76,7 +76,7 @@
         // รายคน: ครูประจำชั้นห้องตนเอง, งานอนามัย·admin·ผอ.·รอง ผอ. ทุกห้อง — การ์ดมีเส้นแนวโน้มน้ำหนัก/ส่วนสูง
         // ==========================================
         let currentUser = null;
-        const WH = { results: [], months: [], stats: {}, rooms: [], myRooms: [], canAll: false, roomData: null, filter: '', dtab: 'nutri' };
+        const WH = { results: [], flags: [], months: [], stats: {}, rooms: [], myRooms: [], canAll: false, roomData: null, filter: '', dtab: 'nutri' };
         const WH_STYLE = {
             'ผอม':        { color: '#DC2626', pill: 'bg-red-100 text-red-800' },
             'ค่อนข้างผอม': { color: '#F59E0B', pill: 'bg-amber-100 text-amber-800' },
@@ -87,6 +87,13 @@
             'รอข้อมูล':    { color: '#CBD5E1', pill: 'bg-slate-100 text-slate-600' }
         };
         const WH_W = '#0284C7', WH_H = '#D97706';   // สีเส้นน้ำหนัก / ส่วนสูง
+        // ความผิดปกติ (หลังบ้าน whFlag_): แดง = typo, hdrop / เหลือง = wjump, hjump
+        const WH_FLAG = {
+            typo:  { label: 'ค่าผิดปกติ (น่าจะพิมพ์ผิด)', red: true },
+            hdrop: { label: 'ส่วนสูงลดลง', red: true },
+            wjump: { label: 'น้ำหนักเปลี่ยน ≥ 4 กก.', red: false },
+            hjump: { label: 'ส่วนสูงเพิ่ม ≥ 6 ซม.', red: false }
+        };
         const WH_SHORT = ['พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.', 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.'];
         const whShort = key => WH_SHORT[key % 100] || '';
         const whEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -111,7 +118,7 @@
             try {
                 const res = await wemApi({ action: 'getWhDashboard' });
                 if (res.status !== 'success') { body.innerHTML = `<div class="text-center py-10 text-red-500">${whEsc(res.message || 'ไม่สามารถโหลดข้อมูลได้')}</div>`; return; }
-                Object.assign(WH, { results: res.results || [], months: res.months || [], stats: res.stats || {}, rooms: res.rooms || [], myRooms: res.myRooms || [], canAll: !!res.canAll });
+                Object.assign(WH, { results: res.results || [], flags: res.flags || [], months: res.months || [], stats: res.stats || {}, rooms: res.rooms || [], myRooms: res.myRooms || [], canAll: !!res.canAll });
                 whFillFilters();
                 whRenderDash();
                 if (WH.myRooms.length) {
@@ -175,10 +182,11 @@
 
         // รวมสถิติของหลายห้องในเดือนหนึ่ง
         function whSum(key, rooms) {
-            const t = { n: 0, c: WH.results.map(() => 0), w: 0, sw: 0, sh: 0, dk: 0, dw: 0, dh: 0 };
+            const t = { n: 0, c: WH.results.map(() => 0), w: 0, sw: 0, sh: 0, dk: 0, dw: 0, dh: 0, f: WH.flags.map(() => 0), fs: 0 };
             const s = WH.stats[key] || {};
             rooms.forEach(r => { const x = s[r]; if (!x) return;
-                ['n', 'w', 'sw', 'sh', 'dk', 'dw', 'dh'].forEach(f => { t[f] += x[f] || 0; }); x.c.forEach((v, i) => { t.c[i] += v; }); });
+                ['n', 'w', 'sw', 'sh', 'dk', 'dw', 'dh', 'fs'].forEach(f => { t[f] += x[f] || 0; }); x.c.forEach((v, i) => { t.c[i] += v; });
+                (x.f || []).forEach((v, i) => { t.f[i] += v; }); });
             t.m = t.n - t.w;
             t.aw = t.m ? t.sw / t.m : null; t.ah = t.m ? t.sh / t.m : null;      // ค่าเฉลี่ย
             t.gw = t.dk ? t.dw / t.dk : null; t.gh = t.dk ? t.dh / t.dk : null;  // เพิ่มขึ้นเฉลี่ยจากเดือนแรก
@@ -214,6 +222,7 @@
                 g += `<polyline points="${path}" fill="none" stroke="${s.color}" stroke-width="${opt.sw || 3}" stroke-linejoin="round" ${s.dash ? 'stroke-dasharray="7 5"' : ''}/>`;
                 pts.forEach((p, i) => { if (!p) return;
                     g += `<circle cx="${p[0]}" cy="${p[1]}" r="${opt.r || 5}" fill="${(s.dots && s.dots[i]) || s.color}" stroke="#fff" stroke-width="1.5"><title>${labels[i]} ${s.values[i]} ${s.unit}</title></circle>`;
+                    if (s.rings && s.rings[i]) g += `<circle cx="${p[0]}" cy="${p[1]}" r="${(opt.r || 5) + 4}" fill="none" stroke="${s.rings[i]}" stroke-width="2"/>`;
                     const last = pts.map((q, k) => q ? k : -1).filter(k => k >= 0);
                     if (opt.all || i === last[0] || i === last[last.length - 1] || i === opt.hi)
                         g += `<text x="${p[0]}" y="${p[1] - 9}" text-anchor="middle" font-size="${opt.fs || 15}" font-weight="700" fill="${s.color}">${s.values[i]}</text>`;
@@ -235,7 +244,28 @@
             document.getElementById('wh-dtabs').innerHTML = tabs.map(([k, l]) => `<button type="button" onclick="whDTab('${k}')" class="px-4 py-1.5 rounded-full text-sm font-semibold whitespace-nowrap border ${WH.dtab === k ? 'bg-navy-900 text-white border-navy-900' : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'}">${l}</button>`).join('');
             if (!key) { body.innerHTML = `<div class="bg-white p-8 rounded-2xl border border-gray-200 text-center text-slate-500">ยังไม่มีข้อมูลน้ำหนัก/ส่วนสูง</div>`; return; }
             const rooms = whRoomsIn(sc), t = whSum(key, rooms), kids = whChildren(sc);
-            body.innerHTML = WH.dtab === 'nutri' ? whNutriHtml(key, rooms, t, kids) : whMeasureHtml(key, rooms, t, kids, WH.dtab);
+            body.innerHTML = whAlertHtml(key, rooms, t) + (WH.dtab === 'nutri' ? whNutriHtml(key, rooms, t, kids) : whMeasureHtml(key, rooms, t, kids, WH.dtab));
+        }
+
+        // กล่องแจ้งเตือนความผิดปกติของเดือน/ขอบเขตที่เลือก (ไม่มีชื่อนักเรียน)
+        function whAlertHtml(key, rooms, t) {
+            if (!t.fs) return `<div class="mb-4 rounded-xl border border-green-200 bg-green-50 px-4 py-2.5 text-sm text-green-800"><i class="fa-solid fa-circle-check mr-1"></i> ${whShort(key)}: ไม่พบข้อมูลผิดปกติ</div>`;
+            const top = rooms.map(r => ({ r, n: ((WH.stats[key] || {})[r] || {}).fs || 0 })).filter(x => x.n).sort((a, b) => b.n - a.n).slice(0, 6);
+            const chips = WH.flags.map((k, i) => t.f[i] ? `<span class="rounded-full px-2.5 py-0.5 text-xs font-semibold ${WH_FLAG[k].red ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800'}">${WH_FLAG[k].label} ${t.f[i]}</span>` : '').join('');
+            const roomLink = x => WH.myRooms.indexOf(x.r) >= 0
+                ? `<button type="button" onclick="whOpenRoomAlerts('${whEsc(x.r)}')" class="text-sky-700 hover:underline font-semibold">${whEsc(x.r)}</button> <span class="text-slate-400">(${x.n})</span>`
+                : `<span class="font-semibold text-slate-700">${whEsc(x.r)}</span> <span class="text-slate-400">(${x.n})</span>`;
+            return `<div class="mb-4 bg-white rounded-xl border border-red-200 border-l-4 border-l-red-500 px-4 py-3">
+                <p class="font-bold text-red-800 text-sm"><i class="fa-solid fa-triangle-exclamation mr-1"></i> ข้อมูลที่ควรตรวจสอบ · ${whEsc((WH.months.find(m => m.key === key) || {}).label || '')} · ${t.fs} คน</p>
+                <div class="flex flex-wrap gap-1.5 my-2">${chips}</div>
+                ${rooms.length > 1 ? `<p class="text-xs text-slate-500">พบมาก: ${top.map(roomLink).join(' · ')}${WH.myRooms.length ? ' — กดชื่อห้องเพื่อดูรายคน' : ''}</p>` : ''}
+                <p class="text-[11px] text-slate-400 mt-1">เทียบกับครั้งก่อนที่ชั่ง/วัดได้ของเด็กคนเดียวกัน · ค่าที่น่าจะพิมพ์ผิดยังนับรวมในกราฟ · แก้ข้อมูลที่ไฟล์ "03 น้ำหนักส่วนสูง"</p></div>`;
+        }
+        async function whOpenRoomAlerts(room) {
+            document.getElementById('wh-room-sel').value = room;
+            whTab('room');
+            if (!WH.roomData || WH.roomData.room !== room) await whLoadRoom(room);
+            WH.filter = 'flag'; whRenderRoom();
         }
 
         function whNutriHtml(key, rooms, t, kids) {
@@ -319,11 +349,13 @@
             const lastKey = d.months.length ? d.months[d.months.length - 1].key : 0;
             const lastLabel = d.months.length ? d.months[d.months.length - 1].label : '';
             const cnt = {}; d.students.forEach(s => { const l = whLast(s); if (l.key === lastKey) cnt[l.result] = (cnt[l.result] || 0) + 1; });
+            const nFlag = d.students.filter(whHasFlag).length;
             document.getElementById('wh-room-summary').innerHTML = `<span class="text-xs text-slate-500 self-center mr-1">${whEsc(d.room)} · ${whEsc(lastLabel)} · ${d.students.length} คน</span>` +
+                (nFlag ? `<button type="button" onclick="whSetFilter('flag')" class="rounded-full px-3 py-1 text-xs font-semibold bg-red-600 text-white ${WH.filter && WH.filter !== 'flag' ? 'opacity-40' : ''} ${WH.filter === 'flag' ? 'ring-2 ring-offset-1 ring-red-300' : ''}"><i class="fa-solid fa-triangle-exclamation mr-1"></i>ควรตรวจสอบ ${nFlag}</button>` : '') +
                 WH.results.concat(['รอข้อมูล']).filter(r => cnt[r]).map(r => `<button type="button" onclick="whSetFilter('${r}')" class="rounded-full px-3 py-1 text-xs font-semibold ${WH_STYLE[r].pill} ${WH.filter && WH.filter !== r ? 'opacity-40' : ''} ${WH.filter === r ? 'ring-2 ring-offset-1 ring-slate-400' : ''}">${r} ${cnt[r]}</button>`).join('');
 
             const q = document.getElementById('wh-search').value.trim();
-            const shown = d.students.filter(s => (!q || s.name.includes(q) || String(s.sno) === q) && (!WH.filter || whLast(s).result === WH.filter));
+            const shown = d.students.filter(s => (!q || s.name.includes(q) || String(s.sno) === q) && (!WH.filter || (WH.filter === 'flag' ? whHasFlag(s) : whLast(s).result === WH.filter)));
             list.innerHTML = '';
             if (!shown.length) { list.innerHTML = `<div class="bg-white p-8 rounded-2xl border border-gray-200 text-center text-slate-500 lg:col-span-2">ไม่พบนักเรียนที่ตรงกับเงื่อนไข</div>`; return; }
             const labels = d.months.map(m => whShort(m.key));
@@ -333,6 +365,8 @@
                 const by = {}; s.records.forEach(r => { by[r.key] = r; });
                 const wv = d.months.map(m => (by[m.key] || {}).weight ?? null), hv = d.months.map(m => (by[m.key] || {}).height ?? null);
                 const dots = d.months.map(m => by[m.key] ? (WH_STYLE[by[m.key].result] || WH_STYLE['รอข้อมูล']).color : null);
+                const ring = t => d.months.map(m => { const f = (by[m.key] || {}).f || []; const hit = f.filter(x => t.indexOf(x.t) >= 0); return hit.length ? (hit.some(x => WH_FLAG[x.t].red) ? '#DC2626' : '#F59E0B') : null; });
+                const msgs = s.records.flatMap(r => (r.f || []).map(x => ({ red: WH_FLAG[x.t].red, text: whFlagText(r, x) })));
                 const meta = l.result === 'รอข้อมูล' ? `${whShort(l.key)} · ยังไม่มีผล` : `${whShort(l.key)} · ${l.weight} กก. · ${l.height} ซม. · BMI ${l.bmi ?? '-'}`;
                 let diff = '';
                 if (first && l.weight && first.key !== l.key) {
@@ -340,20 +374,32 @@
                     diff = `${dw >= 0 ? '+' : ''}${dw} กก. / ${dh >= 0 ? '+' : ''}${dh} ซม. จาก ${whShort(first.key)}`;
                 }
                 const chart = wv.filter(v => v != null).length >= 2
-                    ? whLine(labels, [{ values: wv, color: WH_W, unit: 'กก.', dots, minSpan: 2 }, { values: hv, color: WH_H, unit: 'ซม.', dash: true, minSpan: 4 }], { w: 420, h: 150, fs: 13, r: 4.5, sw: 2.5, stack: true, label: 'แนวโน้มน้ำหนักและส่วนสูง' })
+                    ? whLine(labels, [{ values: wv, color: WH_W, unit: 'กก.', dots, minSpan: 2, rings: ring(['typo', 'wjump']) }, { values: hv, color: WH_H, unit: 'ซม.', dash: true, minSpan: 4, rings: ring(['typo', 'hdrop', 'hjump']) }], { w: 420, h: 150, fs: 13, r: 4.5, sw: 2.5, stack: true, label: 'แนวโน้มน้ำหนักและส่วนสูง' })
                     : '<p class="text-xs text-slate-400 py-2">ต้องมีข้อมูลอย่างน้อย 2 เดือนจึงแสดงเส้นแนวโน้ม</p>';
                 const card = wemRowCard({
                     icon: 'fa-solid fa-child-reaching', iconTone: l.result === 'สมส่วน' ? 'emerald' : (l.result === 'รอข้อมูล' ? 'slate' : 'amber'),
                     title: `${s.sno ? s.sno + '. ' : ''}${whEsc(s.name)}`,
                     meta: whEsc(meta) + (l.key !== lastKey ? ' <span class="text-amber-700">(ไม่มีข้อมูลเดือนล่าสุด)</span>' : ''),
                     status: { text: l.result, className: st.pill },
-                    extra: `<div class="mt-2 pt-2 border-t border-slate-100">${chart}
+                    extra: (msgs.length ? `<div class="mt-2 rounded-lg px-3 py-2 text-xs leading-relaxed ${msgs.some(m => m.red) ? 'bg-red-50 text-red-800' : 'bg-amber-50 text-amber-900'}">` +
+                        msgs.map(m => `<div><i class="fa-solid fa-circle text-[6px] align-middle mr-1.5 ${m.red ? 'text-red-500' : 'text-amber-500'}"></i>${whEsc(m.text)}</div>`).join('') + '</div>' : '') +
+                        `<div class="mt-2 pt-2 border-t border-slate-100">${chart}
                         <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500 mt-1">
                             <span><b style="color:${WH_W}">━</b> น้ำหนัก (กก.)</span><span><b style="color:${WH_H}">┅</b> ส่วนสูง (ซม.)</span><span>จุดสีตามภาวะโภชนาการเดือนนั้น</span>
                             ${diff ? `<span class="ml-auto font-semibold text-navy-900">${diff}</span>` : ''}</div></div>`
                 });
+                if (msgs.length) card.classList.add(msgs.some(m => m.red) ? 'border-red-300' : 'border-amber-300');
                 list.appendChild(card);
             });
+        }
+        const whHasFlag = s => s.records.some(r => (r.f || []).length);
+        // ข้อความอธิบายความผิดปกติ 1 รายการ
+        function whFlagText(r, x) {
+            const m = whShort(r.key), pm = x.pk ? whShort(x.pk) : '';
+            if (x.t === 'typo') return `${m}: น้ำหนัก ${r.weight} กก. / ส่วนสูง ${r.height} ซม. ผิดปกติ (BMI ${x.d}) น่าจะพิมพ์ผิด`;
+            if (x.t === 'hdrop') return `${m}: ส่วนสูงลดลง ${Math.abs(x.d)} ซม. จาก ${pm} (${x.pv} → ${r.height})`;
+            if (x.t === 'wjump') return `${m}: น้ำหนัก${x.d > 0 ? 'เพิ่ม' : 'ลด'} ${Math.abs(x.d)} กก. จาก ${pm} (${x.pv} → ${r.weight})`;
+            return `${m}: ส่วนสูงเพิ่ม ${x.d} ซม. จาก ${pm} (${x.pv} → ${r.height})`;
         }
 
         // ---------- ส่งออก Excel ----------
@@ -362,11 +408,12 @@
             const sc = document.getElementById('wh-scope').value;
             const label = (WH.months.find(m => m.key === key) || {}).label || '';
             const rooms = whRoomsIn(sc), R = WH.results;
-            const head = ['ชั้น / ห้อง', 'นักเรียน', 'ชั่งแล้ว'].concat(R.flatMap(r => [r + ' (คน)', '%']), ['น้ำหนักเฉลี่ย (กก.)', 'ส่วนสูงเฉลี่ย (ซม.)', 'น้ำหนักเพิ่มขึ้น (กก.)', 'ส่วนสูงเพิ่มขึ้น (ซม.)']).map(v => ({ v, s: 'head' }));
+            const head = ['ชั้น / ห้อง', 'นักเรียน', 'ชั่งแล้ว'].concat(R.flatMap(r => [r + ' (คน)', '%']), ['น้ำหนักเฉลี่ย (กก.)', 'ส่วนสูงเฉลี่ย (ซม.)', 'น้ำหนักเพิ่มขึ้น (กก.)', 'ส่วนสูงเพิ่มขึ้น (ซม.)', 'ควรตรวจสอบ (คน)'], WH.flags.map(k => WH_FLAG[k].label)).map(v => ({ v, s: 'head' }));
             const n2 = v => v == null ? '' : Math.round(v * 100) / 100;
             const line = (name, s, total) => [{ v: name, s: total ? 'total' : 'text' }, { v: s.n, s: total ? 'total' : 'num' }, { v: s.m, s: total ? 'total' : 'num' }]
                 .concat(s.c.flatMap(v => [{ v, s: total ? 'total' : 'num' }, { v: whPct(v, s.m), s: total ? 'total2' : 'calc2' }]))
-                .concat([s.aw, s.ah, s.gw, s.gh].map(v => ({ v: n2(v), s: total ? 'total2' : 'calc2' })));
+                .concat([s.aw, s.ah, s.gw, s.gh].map(v => ({ v: n2(v), s: total ? 'total2' : 'calc2' })))
+                .concat([s.fs].concat(s.f).map(v => ({ v, s: total ? 'total' : 'num' })));
             const rows = [[{ v: 'น้ำหนัก/ส่วนสูงของนักเรียน ' + label + ' — ' + whScopeLabel(sc), s: 'title' }], [{ v: 'ภาวะโภชนาการ = น้ำหนักตามเกณฑ์ส่วนสูง · ร้อยละและค่าเฉลี่ยคิดจากผู้ที่ชั่งแล้ว · เพิ่มขึ้น = เทียบเดือนแรกของปีการศึกษา (คนเดียวกัน)', s: 'note' }], head];
             [...new Set(rooms.map(whGrade))].forEach(g => {
                 const rs = rooms.filter(r => whGrade(r) === g);
@@ -378,7 +425,7 @@
                 .concat(WH.months.map(m => { const s = whSum(m.key, rooms); return [{ v: m.label, s: 'text' }, s.n, s.m].concat(s.c.map(v => ({ v: whPct(v, s.m), s: 'calc2' })), [{ v: n2(s.aw), s: 'calc2' }, { v: n2(s.ah), s: 'calc2' }]); }));
             try {
                 await wemXlsxDownload([
-                    { name: 'สรุป ' + label, widths: [16, 9, 9].concat(R.flatMap(() => [10, 7]), [12, 12, 12, 12]), rows, freeze: 3, landscape: true },
+                    { name: 'สรุป ' + label, widths: [16, 9, 9].concat(R.flatMap(() => [10, 7]), [12, 12, 12, 12, 11], WH.flags.map(() => 13)), rows, freeze: 3, landscape: true },
                     { name: 'แนวโน้มรายเดือน', widths: [20, 9, 9].concat(R.map(() => 11), [12, 12]), rows: trend, freeze: 2, landscape: true }
                 ], `น้ำหนักส่วนสูง_สรุป_${label}_${whScopeLabel(sc).replace('/', '-')}`);
             } catch (e) { Swal.fire('ผิดพลาด', 'สร้างไฟล์ Excel ไม่สำเร็จ', 'error'); }
@@ -394,7 +441,12 @@
                 return [{ v: s.sno, s: 'num' }, { v: s.sid, s: 'center' }, { v: s.name, s: 'text' }].concat(d.months.flatMap(m => { const r = by[m.key];
                     return r ? [{ v: r.weight ?? '', s: 'num' }, { v: r.height ?? '', s: 'num' }, { v: r.result, s: 'center' }] : [{ v: '', s: 'num' }, { v: '', s: 'num' }, { v: '', s: 'center' }]; }));
             }));
+            const flagRows = [[{ v: 'ข้อมูลที่ควรตรวจสอบ ห้อง ' + d.room, s: 'title' }], ['เลขที่', 'ชื่อ - สกุล', 'เดือน', 'ระดับ', 'ประเภท', 'รายละเอียด'].map(v => ({ v, s: 'head' }))];
+            d.students.forEach(s => s.records.forEach(r => (r.f || []).forEach(x => flagRows.push([{ v: s.sno, s: 'num' }, { v: s.name, s: 'text' }, { v: (d.months.find(m => m.key === r.key) || {}).label || '', s: 'text' },
+                { v: WH_FLAG[x.t].red ? 'ผิดปกติ' : 'ควรตรวจสอบ', s: 'center' }, { v: WH_FLAG[x.t].label, s: 'text' }, { v: whFlagText(r, x), s: 'text' }]))));
+            if (flagRows.length === 2) flagRows.push([{ v: 'ไม่พบข้อมูลผิดปกติ', s: 'note' }]);
             const sheets = [{ name: 'สรุปย้อนหลัง', widths: [7, 11, 28].concat(d.months.flatMap(() => [8, 8, 11])), rows: hist, merges, freeze: 3, landscape: true }];
+            sheets.push({ name: 'ข้อมูลที่ควรตรวจสอบ', widths: [7, 28, 16, 12, 24, 60], rows: flagRows, freeze: 2, landscape: true });
             d.months.slice().reverse().forEach(m => {
                 const rows = [[{ v: 'น้ำหนัก/ส่วนสูง ห้อง ' + d.room + ' ' + m.label, s: 'title' }], ['เลขที่', 'เลขประจำตัว', 'ชื่อ - สกุล', 'น้ำหนัก (กก.)', 'ส่วนสูง (ซม.)', 'BMI', 'ผล'].map(v => ({ v, s: 'head' }))];
                 d.students.forEach(s => { const r = s.records.find(x => x.key === m.key); if (!r) return;
