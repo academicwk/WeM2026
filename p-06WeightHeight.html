@@ -87,13 +87,11 @@
             'รอข้อมูล':    { color: '#CBD5E1', pill: 'bg-slate-100 text-slate-600' }
         };
         const WH_W = '#0284C7', WH_H = '#D97706';   // สีเส้นน้ำหนัก / ส่วนสูง
-        // ความผิดปกติ (หลังบ้าน whFlag_): แดง = typo, hdrop / เหลือง = wjump, hjump
+        // ความผิดปกติ (หลังบ้าน whFlag_): แดง = typo, near, hdrop
         const WH_FLAG = {
             typo:  { label: 'ค่าผิดปกติ (น่าจะพิมพ์ผิด)', red: true },
             near:  { label: 'น้ำหนักกับส่วนสูงใกล้เคียงกัน', red: true },
-            hdrop: { label: 'ส่วนสูงลดลง', red: true },
-            wjump: { label: 'น้ำหนักเปลี่ยน ≥ 4 กก.', red: false },
-            hjump: { label: 'ส่วนสูงเพิ่ม ≥ 6 ซม.', red: false }
+            hdrop: { label: 'ส่วนสูงลดลง', red: true }
         };
         const WH_SHORT = ['พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.', 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.'];
         const whShort = key => WH_SHORT[key % 100] || '';
@@ -264,7 +262,7 @@
                 <div class="flex flex-wrap gap-1.5 my-2">${chips}</div>
                 ${rooms.length > 1 ? `<p class="text-xs text-slate-500 mb-1">ห้องที่พบ ${top.length} ห้อง (จำนวนคน)${WH.myRooms.length ? ' — กดชื่อห้องเพื่อดูรายคน' : ''}</p>
                     <div class="flex flex-wrap gap-1.5 text-xs">${top.map(roomLink).join('')}</div>` : ''}
-                <p class="text-[11px] text-slate-400 mt-1">เทียบกับครั้งก่อนที่ชั่ง/วัดได้ของเด็กคนเดียวกัน · ค่าที่น่าจะพิมพ์ผิดยังนับรวมในกราฟ · แก้ข้อมูลที่ไฟล์ "03 น้ำหนักส่วนสูง"</p></div>`;
+</div>`;
         }
         async function whOpenRoomAlerts(room) {
             document.getElementById('wh-room-sel').value = room;
@@ -387,7 +385,7 @@
                 const wv = d.months.map(m => (by[m.key] || {}).weight ?? null), hv = d.months.map(m => (by[m.key] || {}).height ?? null);
                 const dots = d.months.map(m => by[m.key] ? (WH_STYLE[by[m.key].result] || WH_STYLE['รอข้อมูล']).color : null);
                 const ring = t => d.months.map(m => { const f = (by[m.key] || {}).f || []; const hit = f.filter(x => t.indexOf(x.t) >= 0); return hit.length ? (hit.some(x => WH_FLAG[x.t].red) ? '#DC2626' : '#F59E0B') : null; });
-                const msgs = s.records.flatMap(r => (r.f || []).map(x => ({ red: WH_FLAG[x.t].red, text: whFlagText(r, x) })));
+                const msgs = s.records.flatMap(r => (r.f || []).filter(x => WH_FLAG[x.t]).map(x => ({ red: WH_FLAG[x.t].red, text: whFlagText(r, x) })));
                 const meta = l.result === 'รอข้อมูล' ? `${whShort(l.key)} · ยังไม่มีผล` : `${whShort(l.key)} · ${l.weight} กก. · ${l.height} ซม. · BMI ${l.bmi ?? '-'}`;
                 let diff = '';
                 // ส่วนต่างจากเดือนแรก ไม่ใช้ค่าที่น่าจะพิมพ์ผิด (typo / near)
@@ -398,7 +396,7 @@
                     diff = `${dw >= 0 ? '+' : ''}${dw} กก. / ${dh >= 0 ? '+' : ''}${dh} ซม. (${whShort(f0.key)} → ${whShort(l0.key)})`;
                 }
                 const chart = wv.filter(v => v != null).length >= 2
-                    ? whLine(labels, [{ values: wv, color: WH_W, unit: 'กก.', dots, minSpan: 2, rings: ring(['typo', 'near', 'wjump']) }, { values: hv, color: WH_H, unit: 'ซม.', dash: true, minSpan: 4, rings: ring(['typo', 'near', 'hdrop', 'hjump']) }], { w: 420, h: 150, fs: 13, r: 4.5, sw: 2.5, stack: true, label: 'แนวโน้มน้ำหนักและส่วนสูง' })
+                    ? whLine(labels, [{ values: wv, color: WH_W, unit: 'กก.', dots, minSpan: 2, rings: ring(['typo', 'near']) }, { values: hv, color: WH_H, unit: 'ซม.', dash: true, minSpan: 4, rings: ring(['typo', 'near', 'hdrop']) }], { w: 420, h: 150, fs: 13, r: 4.5, sw: 2.5, stack: true, label: 'แนวโน้มน้ำหนักและส่วนสูง' })
                     : '<p class="text-xs text-slate-400 py-2">ต้องมีข้อมูลอย่างน้อย 2 เดือนจึงแสดงเส้นแนวโน้ม</p>';
                 const card = wemRowCard({
                     icon: 'fa-solid fa-child-reaching', iconTone: l.result === 'สมส่วน' ? 'emerald' : (l.result === 'รอข้อมูล' ? 'slate' : 'amber'),
@@ -423,8 +421,7 @@
             if (x.t === 'typo') return `${m}: น้ำหนัก ${r.weight} กก. / ส่วนสูง ${r.height} ซม. ผิดปกติ (BMI ${x.d}) น่าจะพิมพ์ผิด`;
             if (x.t === 'near') return `${m}: น้ำหนัก ${r.weight} กก. ใกล้เคียงส่วนสูง ${r.height} ซม. (ต่างกัน ${x.d}) น่าจะพิมพ์ผิด`;
             if (x.t === 'hdrop') return `${m}: ส่วนสูงลดลง ${Math.abs(x.d)} ซม. จาก ${pm} (${x.pv} → ${r.height})`;
-            if (x.t === 'wjump') return `${m}: น้ำหนัก${x.d > 0 ? 'เพิ่ม' : 'ลด'} ${Math.abs(x.d)} กก. จาก ${pm} (${x.pv} → ${r.weight})`;
-            return `${m}: ส่วนสูงเพิ่ม ${x.d} ซม. จาก ${pm} (${x.pv} → ${r.height})`;
+            return '';
         }
 
         // ---------- ส่งออก Excel ----------
