@@ -38,7 +38,9 @@ const QA_FOLDER = 'WeM_QA';
 const QA_HEADERS = {
   QA_Years: ['ปีการศึกษา', 'สถานะ', 'ผู้แก้ไขล่าสุด', 'วันที่แก้ไข'],
   QA_Indicators: ['ปีการศึกษา', 'ระดับ', 'รหัส', 'ตัวชี้วัด', 'ผู้รับผิดชอบ', 'สถานะ', 'ผู้แก้ไขล่าสุด', 'วันที่แก้ไข', 'ประเภท'],
-  QA_Designs: ['ปีการศึกษา', 'ระดับ', 'รหัส', 'ข้อมูลแบบออกแบบ (JSON)', 'สถานะ', 'ผู้บันทึก', 'วันที่บันทึก', 'วันที่ส่ง']
+  QA_Designs: ['ปีการศึกษา', 'ระดับ', 'รหัส', 'ข้อมูลแบบออกแบบ (JSON)', 'สถานะ', 'ผู้บันทึก', 'วันที่บันทึก', 'วันที่ส่ง'],
+  // โครงสร้างรายวิชาสำหรับมาตรฐานฯ ประเภทผลสัมฤทธิ์ — ไม่ลบแถว วิชาที่นำออกใช้สถานะ "ยกเลิก"
+  QA_Subjects: ['ปีการศึกษา', 'ชั้น', 'รหัสวิชา', 'ชื่อวิชา', 'มาตรฐาน', 'สถานะ', 'ผู้แก้ไขล่าสุด', 'วันที่แก้ไข']
 };
 // ชื่อมาตรฐานตามระดับ (ใช้แสดงหัวข้อกลุ่ม)
 const QA_STANDARDS = {
@@ -47,12 +49,15 @@ const QA_STANDARDS = {
 };
 
 // ประเภทมาตรฐานฯ: percent = ร้อยละ, score = คะแนน T-Score, quality = เชิงคุณภาพ (เกณฑ์การดำเนินงาน 5 ข้อ)
+// achievement = ผลสัมฤทธิ์รายวิชา (ร้อยละของผลการเรียนระดับ 3 ขึ้นไปทุกรายวิชาในกลุ่มสาระ ตามโครงสร้างรายวิชา)
 // คอลัมน์ "ประเภท" ว่าง = ระบบเดาจากข้อความ / qa กำหนดเองได้
-const QA_TYPES = ['percent', 'score', 'quality'];
+const QA_TYPES = ['percent', 'score', 'quality', 'achievement'];
 const QA_QUALITY_ITEMS = 5;
+const QA_SUBJECT_GRADES = ['ป.1', 'ป.2', 'ป.3', 'ป.4', 'ป.5', 'ป.6'];
 function qaType_(code, text, set) {
   if (QA_TYPES.indexOf(String(set)) !== -1) return String(set);
   const t = String(text || '');
+  if (String(code).split('.')[0] === '1' && /ผลสัมฤทธิ์ทางการเรียน/.test(t)) return 'achievement';
   if (/ร้อยละ/.test(t)) return 'percent';
   if (/T-?Score|คะแนน/i.test(t)) return 'score';
   if (String(code).split('.')[0] === '2' || /ระดับ/.test(t)) return 'quality';
@@ -62,7 +67,7 @@ function qaType_(code, text, set) {
 function qaTarget_(type, text) {
   const t = String(text || '');
   let m;
-  if (type === 'percent' && (m = t.match(/ร้อยละ\s*(\d+(?:\.\d+)?)/))) return 'ร้อยละ ' + m[1];
+  if ((type === 'percent' || type === 'achievement') && (m = t.match(/ร้อยละ\s*(\d+(?:\.\d+)?)/))) return 'ร้อยละ ' + m[1];
   if (type === 'score' && (m = t.match(/ตั้งแต่\s*(\d+(?:\.\d+)?)\s*คะแนน/))) return 'T-Score ตั้งแต่ ' + m[1] + ' คะแนนขึ้นไป';
   if (type === 'quality' && (m = t.match(/ระดับ\s*(ยอดเยี่ยม|ดีเลิศ|ดีมาก|ดี)/))) return 'ระดับ' + m[1];
   return '';
@@ -215,6 +220,8 @@ function handleGetQaDesign(data, ss, session) {
     design: design, designStatus: row ? String(row[4]) : '', editor: row ? String(row[5]) : '',
     savedAt: row ? String(row[6]) : '', submittedAt: row ? String(row[7]) : '',
     canEdit: c.canEdit, yearStatus: c.yearStatus,
+    // ผลสัมฤทธิ์: รายวิชาของมาตรฐานฯ นี้จากโครงสร้างรายวิชา
+    subjects: c.type === 'achievement' ? qaSubjects_(ss, c.year, c.code) : undefined,
     // ตราโรงเรียน (data URL) สำหรับส่งออก PDF — ส่งเฉพาะเมื่อขอ
     logo: data.withLogo ? apSchoolLogo_(ss) : undefined } };
 }
@@ -224,9 +231,11 @@ function handleGetQaDesign(data, ss, session) {
 // เชิงคุณภาพ: ต้องมีการดำเนินการครบ 5 ข้อ ไม่ใช้เกณฑ์/วิธีคำนวณร้อยละ
 // (PR #50) เครื่องมือแนบเองไม่บังคับแล้ว — ระบบสร้างเครื่องมือ Excel ให้จากข้อมูลในฟอร์ม
 // ร้อยละ: ต้องมีผู้ถูกประเมิน ชั้นเป้าหมาย (ถ้าเป็นนักเรียน) หัวข้อการประเมิน และเกณฑ์รายบุคคลเป็นตัวเลข
-function qaDesignMissing_(d, type) {
+// ผลสัมฤทธิ์: ต้องมีรายวิชาในโครงสร้างรายวิชาอย่างน้อย 1 วิชา (subjectCount)
+function qaDesignMissing_(d, type, subjectCount) {
   const miss = [];
   const has = v => !!String(v || '').trim();
+  if (type === 'achievement' && !(subjectCount > 0)) miss.push('โครงสร้างรายวิชา (แจ้งผู้ดูแลงานประกันคุณภาพ)');
   if (!has(d.target)) miss.push('กลุ่มเป้าหมาย');
   if (!(d.methods || []).length) miss.push('วิธีเก็บข้อมูล');
   if (type === 'percent') {
@@ -277,15 +286,21 @@ function handleSaveQaDesign(data, ss, session) {
     items: (Array.isArray(src.items) ? src.items : []).slice(0, QA_QUALITY_ITEMS)
       .map(x => ({ action: clean(x && x.action), evidence: clean(x && x.evidence) }))
   };
+  // ผลสัมฤทธิ์: ชั้นเป้าหมายมาจากโครงสร้างรายวิชา ไม่ใช้ค่าที่ส่งมา
+  const subjects = c.type === 'achievement' ? qaSubjects_(ss, c.year, c.code) : [];
+  if (c.type === 'achievement') {
+    d.subject = 'student';
+    d.grades = QA_SUBJECT_GRADES.filter(g => subjects.some(x => x.grade === g));
+  }
   // ผู้ถูกประเมินและกลุ่มเป้าหมายมาจากเลขมาตรฐาน (มาตรฐานที่ 2 ใช้ข้อความที่พิมพ์)
-  const auto = qaTargetGroup_(c.level, c.code, c.type === 'percent' ? d.grades : []);
+  const auto = qaTargetGroup_(c.level, c.code, c.type === 'percent' || c.type === 'achievement' ? d.grades : []);
   if (auto) {
     d.target = auto;
     d.subject = String(c.code).split('.')[0] === '3' ? 'teacher' : 'student';
     if (d.subject === 'teacher') d.grades = [];
   }
   if (data.submit) {
-    const miss = qaDesignMissing_(d, c.type);
+    const miss = qaDesignMissing_(d, c.type, subjects.length);
     if (miss.length) return { status: 'error', message: 'กรอกให้ครบก่อนส่ง: ' + miss.join(', ') };
   }
   const sheet = qaSheet_(ss, 'QA_Designs');
@@ -316,6 +331,72 @@ function handleUploadQaFile(data, ss, session) {
   const file = saveBase64File_(getFolder_(QA_FOLDER), data.base64, mimes[ext],
     `iQA1_${c.year}_${c.level}_${c.code}_${stamp}.${ext}`);
   return { status: 'success', url: fileViewUrl_(file.getId()) };
+}
+
+// ---------- โครงสร้างรายวิชา (มาตรฐานฯ ประเภทผลสัมฤทธิ์) ----------
+// ชีต QA_Subjects: หนึ่งแถว = ปี + ชั้น + รหัสวิชา / qa ตั้งครั้งเดียวต่อปี ใช้ร่วมทุกข้อ (1.5.1–1.5.10)
+// รายวิชาที่ใช้อยู่ (สถานะ "ใช้") ของปี กรองตามมาตรฐานฯ ได้ (std ว่าง = ทุกข้อ) เรียงตามชั้นและรหัสวิชา
+function qaSubjects_(ss, year, std) {
+  return qaRows_(ss, 'QA_Subjects')
+    .filter(r => qaSame_(r[0], year) && String(r[5]) !== 'ยกเลิก' && (!std || qaSame_(r[4], std)))
+    .map(r => ({ grade: String(r[1]).trim(), code: String(r[2]).trim(), name: String(r[3]).trim(), std: String(r[4]).trim() }))
+    .sort((a, b) => QA_SUBJECT_GRADES.indexOf(a.grade) - QA_SUBJECT_GRADES.indexOf(b.grade) || (a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
+}
+
+function handleGetQaSubjects(data, ss, session) {
+  const year = parseInt(data.year, 10);
+  const st = qaYearStatus_(ss, year);
+  return { status: 'success', data: qaSubjects_(ss, year, String(data.std || '').trim()), grades: QA_SUBJECT_GRADES,
+    canEdit: hasRole_(session, 'qa') && !!st && st !== QA_STATUS.CLOSED };
+}
+
+// บันทึกโครงสร้างรายวิชาทั้งปี (rows = รายการทั้งหมดที่ต้องการ) จับคู่ด้วย ปี + ชั้น + รหัสวิชา
+// รายวิชาเดิมที่ไม่อยู่ในรายการ → สถานะ "ยกเลิก" (ไม่ลบแถว) / ส่งกลับมาอีกครั้ง → สถานะ "ใช้"
+function handleSaveQaSubjects(data, ss, session) {
+  const year = parseInt(data.year, 10);
+  const st = qaYearStatus_(ss, year);
+  if (!st) return { status: 'error', message: 'ยังไม่ได้สร้างปีการศึกษา ' + year };
+  if (st === QA_STATUS.CLOSED) return { status: 'error', message: 'ปีการศึกษานี้ปิดแล้ว แก้ไขไม่ได้' };
+  const rows = Array.isArray(data.rows) ? data.rows : [];
+  if (rows.length > 300) return { status: 'error', message: 'รายวิชามากเกินไป (สูงสุด 300 รายการ)' };
+  const seen = {};
+  const list = [];
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i] || {};
+    const grade = String(r.grade || '').trim(), code = String(r.code || '').replace(/\s+/g, '').slice(0, 20);
+    const name = String(r.name || '').trim().slice(0, 100), std = String(r.std || '').trim();
+    const at = `รายการที่ ${i + 1} (${grade} ${code})`;
+    if (QA_SUBJECT_GRADES.indexOf(grade) === -1) return { status: 'error', message: at + ': ชั้นไม่ถูกต้อง' };
+    if (!code) return { status: 'error', message: at + ': ไม่มีรหัสวิชา' };
+    if (!/^\d+(\.\d+)+$/.test(std)) return { status: 'error', message: at + ': ยังไม่ได้เลือกมาตรฐานฯ' };
+    if (seen[grade + '|' + code]) return { status: 'error', message: at + ': รหัสวิชาซ้ำในชั้นเดียวกัน' };
+    seen[grade + '|' + code] = true;
+    list.push({ grade, code, name, std });
+  }
+  const sheet = qaSheet_(ss, 'QA_Subjects');
+  const all = sheet.getDataRange().getValues();
+  const now = qaNow_();
+  let added = 0, updated = 0, cancelled = 0;
+  const index = {};
+  for (let i = 1; i < all.length; i++) if (qaSame_(all[i][0], year)) index[String(all[i][1]).trim() + '|' + String(all[i][2]).trim()] = i;
+  list.forEach(x => {
+    const i = index[x.grade + '|' + x.code];
+    const row = [year, x.grade, x.code, x.name, x.std, 'ใช้', session.name, now];
+    if (i === undefined) { sheet.appendRow(row); added++; return; }
+    const old = all[i];
+    // แก้เฉพาะแถวที่เปลี่ยนจริง
+    if (String(old[3]) !== x.name || String(old[4]) !== x.std || String(old[5]) === 'ยกเลิก') {
+      sheet.getRange(i + 1, 1, 1, row.length).setValues([row]);
+      updated++;
+    }
+  });
+  Object.keys(index).forEach(k => {
+    const i = index[k];
+    if (seen[k] || String(all[i][5]) === 'ยกเลิก') return;
+    sheet.getRange(i + 1, 6, 1, 3).setValues([['ยกเลิก', session.name, now]]);
+    cancelled++;
+  });
+  return { status: 'success', message: `บันทึกโครงสร้างรายวิชาแล้ว (เพิ่ม ${added} แก้ไข ${updated} ยกเลิก ${cancelled})`, added, updated, cancelled };
 }
 
 // ---------- รายชื่อสำหรับสร้างเครื่องมือ Excel (อ่านอย่างเดียว) ----------
