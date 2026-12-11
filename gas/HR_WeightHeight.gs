@@ -76,6 +76,18 @@ function whFlag_(rows) {
   });
 }
 
+// รายชื่อนักเรียนจากชีต Student ของ WeM (อ่านอย่างเดียว) — ใช้เป็นจำนวนนักเรียนทั้งหมด (ผู้ดูแลระบบกำหนด 11 ธ.ค. 2569)
+// แถวที่ช่อง Room ว่างไม่นับ
+function whRoster_(ss) {
+  const sheet = ss.getSheetByName('Student');
+  if (!sheet) return [];
+  const t = readByHeaders_(sheet.getDataRange().getValues(), { room: 'Room', sno: 'SNO', sid: 'SID', pre: 'Pre', name: 'Name', surname: 'Surname' });
+  return t.rows.map(r => ({
+    room: String(r.room || '').replace(/\s+/g, '').trim(), sid: String(r.sid || '').trim(), sno: Number(r.sno) || 0,
+    name: (String(r.pre || '').trim() + String(r.name || '').trim() + ' ' + String(r.surname || '').trim()).trim()
+  })).filter(r => r.room);
+}
+
 function whMonths_(rows) {
   const m = {};
   rows.forEach(r => { m[r.key] = r.label; });
@@ -123,8 +135,10 @@ function handleGetWhDashboard(data, ss, session) {
     const s = stats[k][room]; ['sw', 'sh', 'dw', 'dh'].forEach(f => { s[f] = Math.round(s[f] * 100) / 100; });
   }));
   const access = whAccess_(ss, session);
+  const roster = {};
+  whRoster_(ss).forEach(r => { roster[r.room] = (roster[r.room] || 0) + 1; rooms[r.room] = true; });
   return {
-    status: 'success', results: WH_RESULTS, flags: WH_FLAGS, months: whMonths_(rows), stats,
+    status: 'success', results: WH_RESULTS, flags: WH_FLAGS, months: whMonths_(rows), stats, roster,
     rooms: Object.keys(rooms).sort(whRoomSort_),
     myRooms: access.all ? Object.keys(rooms).sort(whRoomSort_) : access.rooms.filter(r => rooms[r]),
     canAll: access.all
@@ -136,7 +150,9 @@ function handleGetWhRoom(data, ss, session) {
   const room = String(data.room || '').trim();
   const access = whAccess_(ss, session);
   if (!access.all && access.rooms.indexOf(room) < 0) return { status: 'error', message: 'คุณดูข้อมูลรายคนได้เฉพาะห้องที่เป็นครูประจำชั้น' };
-  const rows = whRows_().filter(r => r.room === room);
+  const all = whRows_();
+  const latest = all.reduce((m, r) => Math.max(m, r.key), 0); // เดือนล่าสุดของทั้งไฟล์
+  const rows = all.filter(r => r.room === room);
   const bySid = {};
   rows.forEach(r => {
     const s = bySid[r.sid] = bySid[r.sid] || { sid: r.sid, sno: r.sno, name: r.name, last: 0, records: [] };
@@ -146,7 +162,9 @@ function handleGetWhRoom(data, ss, session) {
   const students = Object.keys(bySid).map(k => bySid[k]);
   students.forEach(s => { s.records.sort((a, b) => a.key - b.key); delete s.last; });
   students.sort((a, b) => (a.sno - b.sno) || a.name.localeCompare(b.name, 'th'));
-  return { status: 'success', room, results: WH_RESULTS, months: whMonths_(rows), students };
+  // นักเรียนตามชีต Student ของห้องนี้ (ใช้แสดงผู้ที่ยังไม่ได้ชั่ง)
+  const roster = whRoster_(ss).filter(r => r.room === room).map(r => ({ sid: r.sid, sno: r.sno, name: r.name }));
+  return { status: 'success', room, results: WH_RESULTS, months: whMonths_(rows), latest, students, roster };
 }
 
 // เรียงห้อง อ.1/1 … อ.3/4, ป.1/1 … ป.6/5
