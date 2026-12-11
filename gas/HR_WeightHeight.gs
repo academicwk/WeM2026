@@ -62,8 +62,9 @@ function whRows_() {
 // r.f = [{ t, d, pk, pv }] t: typo (น้ำหนัก ≥ ส่วนสูง หรือ BMI < 10 / > 45 — น่าจะพิมพ์ผิด, แดง)
 //   hdrop (ส่วนสูงลดลงทุกกรณี, แดง) — เกณฑ์เหลือง wjump / hjump ผู้ดูแลระบบให้เอาออก 11 ธ.ค. 2569
 //   near (|ส่วนสูง − น้ำหนัก| < 20 — ผู้ดูแลระบบเพิ่ม 11 ธ.ค. 2569, แดง)
-//   d = ส่วนต่าง, pk / pv = เดือนและค่าครั้งก่อน — ค่าที่น่าจะพิมพ์ผิด (typo / near) ไม่ใช้เป็นฐานเทียบครั้งถัดไป
-const WH_FLAGS = ['typo', 'near', 'hdrop'];
+//   bmi (BMI < 10 หรือ > 45 — แยกออกจาก typo ตามที่ผู้ดูแลระบบขอ 11 ธ.ค. 2569, แดง) typo จึงเหลือเฉพาะน้ำหนัก ≥ ส่วนสูง
+//   d = ส่วนต่าง, pk / pv = เดือนและค่าครั้งก่อน — ค่าที่น่าจะพิมพ์ผิด (typo / bmi / near) ไม่ใช้เป็นฐานเทียบครั้งถัดไป
+const WH_FLAGS = ['typo', 'bmi', 'near', 'hdrop'];
 const WH_NEAR = 20;
 function whFlag_(rows) {
   const bySid = {};
@@ -74,7 +75,8 @@ function whFlag_(rows) {
       r.f = [];
       if (!r.weight || !r.height) return;
       const bmi = r.weight / Math.pow(r.height / 100, 2);
-      if (r.weight >= r.height || bmi < 10 || bmi > 45) r.f.push({ t: 'typo', d: Math.round(bmi * 10) / 10 });
+      if (r.weight >= r.height) r.f.push({ t: 'typo', d: Math.round(bmi * 10) / 10 });
+      if (bmi < 10 || bmi > 45) r.f.push({ t: 'bmi', d: Math.round(bmi * 10) / 10 });
       const gap = Math.round(Math.abs(r.height - r.weight) * 10) / 10;
       if (gap < WH_NEAR) r.f.push({ t: 'near', d: gap });
       if (r.f.length) return;
