@@ -109,8 +109,9 @@ function whMonths_(rows) {
 }
 
 // ห้องที่ผู้ใช้ดูรายคนได้: { all: true } หรือ { all: false, rooms: ['ป.1/1'] }
-function whAccess_(ss, session) {
-  if (hasRole_(session, 'health')) return { all: true, rooms: [] };
+// role = บทบาทที่เห็นทุกห้อง (น้ำหนัก/ส่วนสูง = health, คุณลักษณะอันพึงประสงค์ = character)
+function whAccess_(ss, session, role) {
+  if (hasRole_(session, role || 'health')) return { all: true, rooms: [] };
   const users = ss.getSheetByName('Users');
   if (!users) return { all: false, rooms: [] };
   const t = readByHeaders_(users.getDataRange().getValues(), { name: 'Name', position: 'Position', room: 'Room' });
