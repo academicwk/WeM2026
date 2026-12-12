@@ -65,7 +65,7 @@ t('แดชบอร์ด: เฉพาะชั้นประถม จำ�
   assert.deepStrictEqual(r.levels, ['ดีเยี่ยม', 'ดี', 'ผ่าน', 'ไม่ผ่าน']);
   assert.strictEqual(r.groups.length, 9);
   assert.deepStrictEqual(r.groups[0].items.map(i => i.label), ['1.1', '1.2', '1.3', '1.4', '1.5']);
-  assert.deepStrictEqual(r.groups[8].items.map(i => i.label), ['อัตลักษณ์ 1', 'อัตลักษณ์ 2', 'อัตลักษณ์ 3']);
+  assert.deepStrictEqual(r.groups[8].items.map(i => i.label), ['การไหว้', 'การแต่งกาย', 'ระเบียบแถว']);
   assert.deepStrictEqual(r.months.map(m => m.label), ['มิถุนายน 2569', 'พฤศจิกายน 2569']);
   assert.deepStrictEqual(r.rooms, ['ป.1/1', 'ป.1/2']);                  // อ.2/4 ไม่อยู่
   assert.deepStrictEqual(r.roster, { 'ป.1/1': 3, 'ป.1/2': 1 });

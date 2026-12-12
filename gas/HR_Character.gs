@@ -27,7 +27,8 @@ const CH_GROUPS = [
   { name: 'มีจิตสาธารณะ', cols: ['q8_1', 'q8_2', 'q8_3', 'q8_4'] },
   { name: 'อัตลักษณ์ของโรงเรียน', cols: ['id1', 'id2', 'id3'] }
 ];
-const CH_ITEM_LABELS = {};   // เช่น { q1_1: 'ยืนตรงเมื่อได้ยินเพลงชาติ …' }
+// อัตลักษณ์ 3 ด้าน (ผู้ดูแลระบบกำหนด 12 ธ.ค. 2569) — คุณลักษณะ 8 ประการไม่แสดงข้อย่อยที่หน้าเว็บ
+const CH_ITEM_LABELS = { id1: 'การไหว้', id2: 'การแต่งกาย', id3: 'ระเบียบแถว' };
 const CH_COLS = CH_GROUPS.reduce((a, g) => a.concat(g.cols), []);
 
 function chLevel_(v) { return CH_LEVELS.indexOf(String(v == null ? '' : v).trim()); }
