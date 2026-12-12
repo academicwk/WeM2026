@@ -75,7 +75,7 @@
         // ออกแบบแบบเดียวกับหน้าน้ำหนัก/ส่วนสูง (ไม่มีการตรวจข้อมูลผิดพลาด — ผู้ดูแลระบบกำหนด 11 ธ.ค. 2569)
         // ภาพรวม: ทุกคน (จำนวนรวมรายห้อง ไม่มีชื่อ) แท็บ ผลสรุป (โดนัท) / รายคุณลักษณะ (แถบ + ข้อย่อย) / แนวโน้ม
         //   ขอบเขต (scope): '' ทั้งโรงเรียน (ประถม), 'G:ป.1' ชั้น, 'R:ป.1/1' ห้อง
-        // รายคน: ครูประจำชั้นห้องตนเอง, งานคุณลักษณะอันพึงประสงค์·admin·ผอ.·รอง ผอ. ทุกห้อง — ไม่แสดงข้อย่อย (12 ธ.ค. 2569)
+        // รายคน: ครูประจำชั้นห้องตนเอง, งานคุณลักษณะอันพึงประสงค์·admin·ผอ.·รอง ผอ. ทุกห้อง — ไม่แสดงข้อย่อยของ 8 ประการ แต่อัตลักษณ์แสดง 3 ด้าน (12 ธ.ค. 2569)
         // ระดับเก็บเป็นเลขลำดับใน CH.levels (0 ดีเยี่ยม, 1 ดี, 2 ผ่าน, 3 ไม่ผ่าน, -1 ไม่มีข้อมูล)
         // ==========================================
         let currentUser = null;
@@ -102,6 +102,9 @@
         const chGrade = room => String(room).split('/')[0];
         const chGName = (g, i) => i < 8 ? (i + 1) + '. ' + g.name : g.name;   // ชื่อคุณลักษณะพร้อมเลขข้อ
         const chTot = c => c.reduce((a, b) => a + b, 0);
+        // อัตลักษณ์แสดงแยก 3 ด้าน (ผู้ดูแลระบบขอ 12 ธ.ค. 2569) — คุณลักษณะ 8 ประการไม่แสดงข้อย่อย
+        const chIdStart = () => CH.groups.slice(0, -1).reduce((a, g) => a + g.items.length, 0);
+        const chIdItems = () => (CH.groups[CH.groups.length - 1] || { items: [] }).items;
 
         document.addEventListener('DOMContentLoaded', async () => {
             await loadSidebarComponent();
@@ -287,7 +290,9 @@
                 <div class="flex flex-col gap-1">` + CH.groups.map((g, gi) => { const c = t.g[gi];
                     return `<div class="rounded-lg px-2 py-1.5 ${gi === 8 ? 'mt-2 pt-3 border-t border-slate-100' : ''}">
                         <div class="flex items-center justify-between gap-2 text-sm mb-1"><span class="font-semibold text-navy-900">${chEsc(chGName(g, gi))}</span>
-                        <span class="text-xs text-slate-500 whitespace-nowrap">ดีเยี่ยม <b class="text-green-700">${chPct(c[0], chTot(c))}%</b>${c[2] + c[3] ? ` · ผ่าน/ไม่ผ่าน <b class="text-amber-600">${c[2] + c[3]}</b>` : ''}</span></div>${chBar(c)}</div>`; }).join('') + `</div>
+                        <span class="text-xs text-slate-500 whitespace-nowrap">ดีเยี่ยม <b class="text-green-700">${chPct(c[0], chTot(c))}%</b>${c[2] + c[3] ? ` · ผ่าน/ไม่ผ่าน <b class="text-amber-600">${c[2] + c[3]}</b>` : ''}</span></div>${chBar(c)}` +
+                        (gi === CH.groups.length - 1 ? `<div class="pl-4 pt-2 flex flex-col gap-1.5">` + chIdItems().map((it, k) => { const q = t.q[chIdStart() + k];
+                            return `<div class="flex items-center gap-2 text-xs"><span class="w-28 sm:w-56 shrink-0 text-slate-600">${chEsc(it.label)}</span><div class="flex-1">${chBar(q, 'h-2')}</div><span class="w-24 text-right text-slate-500">ดีเยี่ยม ${chPct(q[0], chTot(q))}%</span></div>`; }).join('') + '</div>' : '') + `</div>`; }).join('') + `</div>
                 <p class="text-xs text-slate-400 mt-2">ผลของแต่ละคุณลักษณะ = ระดับที่นักเรียนได้มากที่สุดในข้อย่อยของคุณลักษณะนั้น (เสมอกันใช้ระดับที่ต่ำกว่า)</p></div>`;
             if (kids.length) {
                 const rows = kids.map(k => ({ k, s: chSum(key, chRoomsIn(k.sc)) }));
@@ -374,7 +379,11 @@
                 const l = chLast(s);
                 const by = {}; s.records.forEach(r => { by[r.key] = r; });
                 const pill = (i, extra = '') => `<span class="rounded px-1.5 py-0.5 font-semibold ${chSt(i).pill} ${extra}">${chEsc(chLv(i))}</span>`;
-                const groups = CH.groups.map((g, gi) => `<div class="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2 py-1 ${gi === 8 ? 'sm:col-span-2' : ''}"><span class="text-slate-600 truncate" title="${chEsc(g.name)}">${chEsc(chGName(g, gi))}</span>${pill(l.g[gi], 'shrink-0')}</div>`).join('');
+                const last = CH.groups.length - 1;
+                const groups = CH.groups.map((g, gi) => gi < last
+                    ? `<div class="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2 py-1"><span class="text-slate-600 truncate" title="${chEsc(g.name)}">${chEsc(chGName(g, gi))}</span>${pill(l.g[gi], 'shrink-0')}</div>`
+                    : `<div class="rounded-lg bg-slate-50 px-2 py-1 sm:col-span-2"><div class="flex items-center justify-between gap-2"><span class="text-slate-600">${chEsc(g.name)}</span>${pill(l.g[gi], 'shrink-0')}</div>
+                        <div class="mt-1 flex flex-wrap gap-1">${chIdItems().map((it, k) => `<span class="inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-1.5 py-0.5"><span class="text-slate-500">${chEsc(it.label)}</span>${pill(l.q[chIdStart() + k])}</span>`).join('')}</div></div>`).join('');
                 const hist = d.months.map(m => by[m.key] ? `<span class="rounded-full px-2 py-0.5 ${chSt(by[m.key].o).pill}">${chShort(m.key)} ${chEsc(chLv(by[m.key].o))}</span>` : `<span class="rounded-full px-2 py-0.5 bg-slate-100 text-slate-400">${chShort(m.key)} -</span>`).join('');
                 const card = wemRowCard({
                     icon: 'fa-solid fa-star', iconTone: l.o === 0 ? 'emerald' : l.o === 1 ? 'blue' : 'amber',
@@ -403,10 +412,10 @@
             const label = (CH.months.find(m => m.key === key) || {}).label || '';
             const rooms = chRoomsIn(sc), L = CH.levels;
             const sexLabel = CH.sex ? ' (เฉพาะ' + CH_SEX[CH.sex].label + ')' : '';
-            const head = ['ชั้น / ห้อง', 'นักเรียน (WeM)', 'ประเมินแล้ว', 'ยังไม่ประเมิน'].concat(L.flatMap(l => [l + ' (คน)', '%']), CH.groups.map((g, i) => (i < 8 ? (i + 1) + '. ' : '') + g.name + ' (% ดีเยี่ยม)')).map(v => ({ v, s: 'head' }));
+            const head = ['ชั้น / ห้อง', 'นักเรียน (WeM)', 'ประเมินแล้ว', 'ยังไม่ประเมิน'].concat(L.flatMap(l => [l + ' (คน)', '%']), CH.groups.map((g, i) => (i < 8 ? (i + 1) + '. ' : '') + g.name + ' (% ดีเยี่ยม)'), chIdItems().map(it => it.label + ' (% ดีเยี่ยม)')).map(v => ({ v, s: 'head' }));
             const line = (name, s, total) => { const st = total ? 'total' : 'num', st2 = total ? 'total2' : 'calc2', n = chTot(s.o);
                 return [{ v: name, s: total ? 'total' : 'text' }, { v: s.total, s: st }, { v: s.n, s: st }, { v: s.miss, s: st }]
-                    .concat(s.o.flatMap(v => [{ v, s: st }, { v: chPct(v, n), s: st2 }]), s.g.map(c => ({ v: chPct(c[0], chTot(c)), s: st2 }))); };
+                    .concat(s.o.flatMap(v => [{ v, s: st }, { v: chPct(v, n), s: st2 }]), s.g.map(c => ({ v: chPct(c[0], chTot(c)), s: st2 })), chIdItems().map((it, k) => { const c = s.q[chIdStart() + k]; return { v: chPct(c[0], chTot(c)), s: st2 }; })); };
             const rows = [[{ v: 'ผลการประเมินคุณลักษณะอันพึงประสงค์ ' + label + ' — ' + chScopeLabel(sc) + sexLabel, s: 'title' }], [{ v: 'ผลโดยรวมตามไฟล์ (overall_result) · ผลแต่ละคุณลักษณะ = ระดับที่ได้มากที่สุดในข้อย่อย (เสมอกันใช้ระดับที่ต่ำกว่า) · จำนวนนักเรียนจากฐานข้อมูล WeM · ร้อยละคิดจากผู้ที่ประเมินแล้ว', s: 'note' }], head];
             [...new Set(rooms.map(chGrade))].forEach(g => {
                 const rs = rooms.filter(r => chGrade(r) === g);
@@ -418,7 +427,7 @@
                 .concat(CH.months.map(m => { const s = chSum(m.key, rooms), n = chTot(s.o); return [{ v: m.label, s: 'text' }, s.total, s.n].concat(s.o.map(v => ({ v: chPct(v, n), s: 'calc2' })), s.g.map(c => ({ v: chPct(c[0], chTot(c)), s: 'calc2' }))); }));
             try {
                 await wemXlsxDownload([
-                    { name: 'สรุป ' + label, widths: [16, 11, 10, 10].concat(L.flatMap(() => [10, 7]), CH.groups.map(() => 13)), rows, freeze: 3, landscape: true },
+                    { name: 'สรุป ' + label, widths: [16, 11, 10, 10].concat(L.flatMap(() => [10, 7]), CH.groups.map(() => 13), chIdItems().map(() => 13)), rows, freeze: 3, landscape: true },
                     { name: 'แนวโน้มรายเดือน', widths: [20, 11, 10].concat(L.map(() => 10), CH.groups.map(() => 13)), rows: trend, freeze: 2, landscape: true }
                 ], `คุณลักษณะอันพึงประสงค์_สรุป_${label}_${chScopeLabel(sc).replace('/', '-')}${CH.sex ? '_' + CH_SEX[CH.sex].label : ''}`);
             } catch (e) { Swal.fire('ผิดพลาด', 'สร้างไฟล์ Excel ไม่สำเร็จ', 'error'); }
@@ -432,11 +441,11 @@
                     return [{ v: s.sno, s: 'num' }, { v: s.sid, s: 'center' }, { v: s.name, s: 'text' }].concat(d.months.map(m => ({ v: by[m.key] ? chLv(by[m.key].o) : '', s: 'center' }))); }));
             const sheets = [{ name: 'ผลโดยรวมย้อนหลัง', widths: [7, 11, 28].concat(d.months.map(() => 14)), rows: hist, freeze: 2, landscape: true }];
             d.months.slice().reverse().forEach(m => {
-                const head = ['เลขที่', 'เลขประจำตัว', 'ชื่อ - สกุล'].concat(CH.groups.map((g, i) => i < 8 ? (i + 1) + '. ' + g.name : g.name), ['สรุป 8 ประการ', 'สรุปอัตลักษณ์', 'ผลโดยรวม']).map(v => ({ v, s: 'head' }));
+                const head = ['เลขที่', 'เลขประจำตัว', 'ชื่อ - สกุล'].concat(CH.groups.map((g, i) => i < 8 ? (i + 1) + '. ' + g.name : g.name), chIdItems().map(it => it.label), ['สรุป 8 ประการ', 'สรุปอัตลักษณ์', 'ผลโดยรวม']).map(v => ({ v, s: 'head' }));
                 const rows = [[{ v: 'ผลการประเมินคุณลักษณะอันพึงประสงค์ ห้อง ' + d.room + ' ' + m.label, s: 'title' }], head];
                 d.students.forEach(s => { const r = s.records.find(x => x.key === m.key); if (!r) return;
-                    rows.push([{ v: s.sno, s: 'num' }, { v: s.sid, s: 'center' }, { v: s.name, s: 'text' }].concat(r.g.map(v => ({ v: chLv(v), s: 'center' })), [r.p1, r.p2, r.o].map(v => ({ v: chLv(v), s: 'center' })))); });
-                sheets.push({ name: CH_SHORT[m.key % 100] + ' ' + String(m.label).split(' ').pop(), widths: [7, 11, 28].concat(CH.groups.map(() => 14), [12, 12, 11]), rows, freeze: 2, landscape: true });
+                    rows.push([{ v: s.sno, s: 'num' }, { v: s.sid, s: 'center' }, { v: s.name, s: 'text' }].concat(r.g.map(v => ({ v: chLv(v), s: 'center' })), chIdItems().map((it, k) => ({ v: chLv(r.q[chIdStart() + k]), s: 'center' })), [r.p1, r.p2, r.o].map(v => ({ v: chLv(v), s: 'center' })))); });
+                sheets.push({ name: CH_SHORT[m.key % 100] + ' ' + String(m.label).split(' ').pop(), widths: [7, 11, 28].concat(CH.groups.map(() => 14), chIdItems().map(() => 12), [12, 12, 11]), rows, freeze: 2, landscape: true });
             });
             try { await wemXlsxDownload(sheets, `คุณลักษณะอันพึงประสงค์_${d.room.replace('/', '-')}`); }
             catch (e) { Swal.fire('ผิดพลาด', 'สร้างไฟล์ Excel ไม่สำเร็จ', 'error'); }
