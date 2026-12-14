@@ -207,12 +207,10 @@ function apReportBlocks_(d, splitRows) {
   B.push(apHead_('5. การใช้จ่ายงบประมาณ'));
   const budgets = (r.budgetByYear || []).filter(b => String(b.planned === undefined ? '' : b.planned).trim() !== '');
   if (budgets.length) {
-    const sum = k => budgets.reduce((s, b) => s + (Number(String(b[k]).replace(/,/g, '')) || 0), 0);
+    // ไม่มีแถวรวมสองปีงบ (ผู้ดูแลระบบสั่ง 14 ธ.ค. 2569)
     B.push({ t: 'table', header: true, align: ['left', 'right', 'right', 'right'], widths: [155, 100, 100, 100],
       rows: [['ปีงบประมาณ', 'ตั้งไว้ (บาท)', 'ใช้ไป (บาท)', 'คงเหลือ (บาท)']]
-        .concat(budgets.map(b => [`พ.ศ. ${b.fiscalYear}`, apMoney_(b.planned), apMoney_(b.used), apMoney_(b.remaining)]))
-        .concat([['รวม', apMoney_(sum('planned')), apMoney_(sum('used')), apMoney_(sum('remaining'))]]),
-      boldLast: true });
+        .concat(budgets.map(b => [`พ.ศ. ${b.fiscalYear}`, apMoney_(b.planned), apMoney_(b.used), apMoney_(b.remaining)])) });
   } else {
     B.push(apP_(`งบประมาณที่ตั้งไว้ ${apMoney_(d.budget)} บาท${d.budgetNote || ''}`, { indent: true }));
   }
