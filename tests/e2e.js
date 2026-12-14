@@ -130,15 +130,15 @@ const STUB_SWAL = `window.__swal=[];window.Swal={fire(o){window.__swal.push(type
     await sleep(800);
     check('ครูทั่วไปไม่เห็นปุ่มตั้งค่า', await evalJs(`document.getElementById('btn-user-settings').classList.contains('hidden')`));
     await go('p-04SalaryReview.html'); await sleep(800);
-    const salaryText = await evalJs(`document.getElementById('salary-cards-container').innerText`);
+    const salaryText = await evalJs(`document.getElementById('sal-list').innerText`);
     check('หน้าเงินเดือน: ครูเห็นเฉพาะของตัวเอง', salaryText.includes('ครูทั่วไป') && !salaryText.includes('สันทนี'), salaryText.slice(0, 200));
-    check('หน้าเงินเดือน: ไม่เห็นปุ่มเพิ่มข้อมูล', await evalJs(`document.getElementById('admin-actions').classList.contains('hidden')`));
+    check('หน้าเงินเดือน: ไม่เห็นปุ่มเพิ่มข้อมูล', await evalJs(`document.getElementById('sal-manager').classList.contains('hidden')`));
 
     // 5. ผู้มีสิทธิ์ salary
     await evalJs(`localStorage.clear()`);
     await loginAs('santanee', 'abcd');
     await go('p-04SalaryReview.html'); await sleep(1000);
-    check('ผู้มีสิทธิ์ salary เห็นปุ่มเพิ่มข้อมูลและเห็นทุกคน', await evalJs(`!document.getElementById('admin-actions').classList.contains('hidden')`) && (await evalJs(`document.getElementById('salary-cards-container').innerText`)).includes('ครูทั่วไป'));
+    check('ผู้มีสิทธิ์ salary เห็นปุ่มเพิ่มข้อมูลและเห็นทุกคน', await evalJs(`!document.getElementById('sal-manager').classList.contains('hidden')`) && (await evalJs(`document.getElementById('sal-list').innerText`)).includes('ครูทั่วไป'));
 
     // 6. token ถูกยกเลิก → ถูกพาไปเข้าสู่ระบบใหม่
     gas.api.logoutEveryone();
