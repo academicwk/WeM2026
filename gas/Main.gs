@@ -95,7 +95,7 @@ function buildRoutes_() { return {
   // Dashboard
   getTeacherDashboard:  { auth: 'admin',    fn: handleGetTeacherDashboard },
 
-  // เลื่อนเงินเดือน (ดูของตัวเองได้ทุกคน, เพิ่ม/ลบ ต้องมีสิทธิ์ salary)
+  // เลื่อนเงินเดือน (ดูของตัวเองได้ทุกคน, เพิ่ม/แก้/ซ่อน ต้องมีสิทธิ์ salary — ไม่มีลบ)
   getSalaryReview:      { auth: 'user',     fn: handleGetSalaryReview },
   saveSalaryReview:     { auth: 'salary',   fn: handleSaveSalaryReview },
   toggleSalaryReview:   { auth: 'salary',   fn: handleToggleSalaryReview },

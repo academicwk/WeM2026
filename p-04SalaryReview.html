@@ -21,7 +21,7 @@
                 <button onclick="toggleSidebar()" class="md:hidden text-navy-900 focus:outline-none text-2xl shrink-0"><i class="fa-solid fa-bars"></i></button>
                 <div class="border-l-4 border-gold-500 pl-3 py-1">
                     <h2 class="text-xl font-bold text-navy-900 leading-none">ผลการพิจารณาเลื่อนเงินเดือน</h2>
-                    <p class="text-xs font-medium text-gray-500 mt-1.5">ระบบแจ้งผลการพิจารณาเป็นรายบุคคล</p>
+                    <p class="text-xs font-medium text-gray-500 mt-1.5">รายบุคคล แยกตามปีงบประมาณและครั้งที่</p>
                 </div>
             </div>
             <div class="hidden sm:flex items-center text-lg text-green-900 font-medium gap-2 shrink-0">
@@ -30,245 +30,285 @@
             </div>
         </header>
 
-        <div class="flex-1 p-6 overflow-y-auto bg-slate-50 relative">
-            <div id="admin-actions" class="max-w-5xl mx-auto mb-6 flex justify-end hidden">
-                <button onclick="openSalaryModal()" class="w-full sm:w-auto bg-navy-900 hover:bg-navy-800 text-white py-2.5 px-6 rounded-xl font-bold shadow-md transition-colors flex items-center justify-center gap-2">
-                    <i class="fa-solid fa-plus"></i> เพิ่มข้อมูลการเลื่อนเงินเดือน
-                </button>
+        <div class="flex-1 p-4 sm:p-6 overflow-y-auto bg-slate-50 relative">
+            <div class="max-w-5xl mx-auto pb-10">
+                <!-- ส่วนผู้จัดการ (บทบาทงานบุคคล / ผู้ดูแลระบบ) -->
+                <div id="sal-manager" class="hidden mb-4 space-y-3">
+                    <div class="flex flex-col sm:flex-row gap-2 sm:items-center">
+                        <div class="grid grid-cols-2 gap-2 sm:flex sm:gap-2">
+                            <select id="sal-year" onchange="salFillTerms(); salRender()" aria-label="ปีงบประมาณ" class="border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white outline-none focus:ring-2 focus:ring-navy-800 sm:w-44"></select>
+                            <select id="sal-term" onchange="salRender()" aria-label="ครั้งที่" class="border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white outline-none focus:ring-2 focus:ring-navy-800 sm:w-72"></select>
+                        </div>
+                        <input id="sal-search" oninput="salRender()" type="search" placeholder="ค้นหาชื่อ หรือตำแหน่ง" class="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white outline-none focus:ring-2 focus:ring-navy-800">
+                        <button onclick="salOpenModal()" class="bg-navy-900 hover:bg-navy-800 text-white py-2 px-5 rounded-lg font-bold shadow-sm transition-colors flex items-center justify-center gap-2 text-sm">
+                            <i class="fa-solid fa-plus"></i> เพิ่มผลการพิจารณา
+                        </button>
+                    </div>
+                    <div id="sal-summary" class="grid grid-cols-3 gap-2 sm:gap-3"></div>
+                </div>
+                <div id="sal-list" class="flex flex-col gap-3"></div>
             </div>
-
-            <div id="salary-cards-container" class="max-w-5xl mx-auto flex flex-col gap-3 pb-10"></div>
         </div>
     </main>
 
-    <div id="salaryModal" class="fixed inset-0 bg-black/60 z-[60] hidden flex items-center justify-center p-4 backdrop-blur-sm">
+    <div id="salModal" class="fixed inset-0 bg-black/60 z-[60] hidden flex items-center justify-center p-4 backdrop-blur-sm">
         <div class="bg-white rounded-2xl w-full max-w-lg p-6 shadow-2xl relative">
-            <button onclick="closeSalaryModal()" class="absolute top-4 right-4 text-gray-400 hover:text-red-500"><i class="fa-solid fa-xmark text-xl"></i></button>
-            <h3 class="text-lg font-bold text-navy-900 mb-4 border-b pb-2" id="modal-title"><i class="fa-solid fa-file-invoice-dollar text-gold-500 mr-2"></i>เพิ่มข้อมูลผลการพิจารณา</h3>
-            
-            <input type="hidden" id="modal-id">
-            <input type="hidden" id="modal-existing-pdf">
-            
+            <button onclick="salCloseModal()" class="absolute top-4 right-4 text-gray-400 hover:text-red-500" aria-label="ปิด"><i class="fa-solid fa-xmark text-xl"></i></button>
+            <h3 class="text-lg font-bold text-navy-900 mb-4 border-b pb-2" id="sal-modal-title"></h3>
+            <input type="hidden" id="sal-id">
             <div class="space-y-4">
                 <div>
                     <label class="text-sm font-bold text-gray-700 mb-1 block">ชื่อ-สกุล ผู้รับการประเมิน <span class="text-red-500">*</span></label>
-                    <select id="modal-user" class="w-full border border-gray-300 p-2.5 rounded-lg text-sm outline-none focus:ring-2 focus:ring-navy-800 bg-slate-50">
-                        <option value="">-- กำลังโหลดรายชื่อ --</option>
-                    </select>
+                    <select id="sal-name" class="w-full border border-gray-300 p-2.5 rounded-lg text-sm outline-none focus:ring-2 focus:ring-navy-800 bg-slate-50"></select>
                 </div>
-                <div class="grid grid-cols-2 gap-4">
+                <div class="grid grid-cols-3 gap-3">
                     <div>
-                        <label class="text-sm font-bold text-gray-700 mb-1 block">ครั้งที่ <span class="text-red-500">*</span></label>
-                        <select id="modal-term" class="w-full border border-gray-300 p-2.5 rounded-lg text-sm outline-none focus:ring-2 focus:ring-navy-800 bg-slate-50">
-                            <option value="ครึ่งปีแรก">ครึ่งปีแรก</option>
-                            <option value="ครึ่งปีหลัง">ครึ่งปีหลัง</option>
-                        </select>
+                        <label class="text-sm font-bold text-gray-700 mb-1 block">ปีงบ พ.ศ. <span class="text-red-500">*</span></label>
+                        <input type="number" id="sal-modal-year" oninput="salFillModalTerms()" class="w-full border border-gray-300 p-2.5 rounded-lg text-sm outline-none focus:ring-2 focus:ring-navy-800">
                     </div>
-                    <div>
-                        <label class="text-sm font-bold text-gray-700 mb-1 block">ปีงบประมาณ พ.ศ. <span class="text-red-500">*</span></label>
-                        <input type="number" id="modal-year" class="w-full border border-gray-300 p-2.5 rounded-lg text-sm outline-none focus:ring-2 focus:ring-navy-800" value="2569">
+                    <div class="col-span-2">
+                        <label class="text-sm font-bold text-gray-700 mb-1 block">ครั้งที่ <span class="text-red-500">*</span></label>
+                        <select id="sal-modal-term" class="w-full border border-gray-300 p-2.5 rounded-lg text-sm outline-none focus:ring-2 focus:ring-navy-800 bg-slate-50"></select>
                     </div>
                 </div>
                 <div>
-                    <label class="text-sm font-bold text-gray-700 mb-1 block">อัปโหลดไฟล์ PDF ผลการพิจารณา</label>
-                    <input type="file" id="modal-file" accept="application/pdf" class="w-full border border-gray-300 p-2 rounded-lg text-sm bg-slate-50 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-navy-50 file:text-navy-700 hover:file:bg-navy-100 cursor-pointer">
-                    <p class="text-xs text-gray-500 mt-1" id="file-status-text">กรณีแก้ไข หากไม่ต้องการเปลี่ยนไฟล์ใหม่ ไม่ต้องเลือกไฟล์</p>
+                    <label class="text-sm font-bold text-gray-700 mb-1 block">ไฟล์ผลการพิจารณา (PDF ไม่เกิน 5 MB)</label>
+                    <input type="file" id="sal-file" accept="application/pdf" class="w-full border border-gray-300 p-2 rounded-lg text-sm bg-slate-50 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-navy-50 file:text-navy-700 cursor-pointer">
+                    <p class="text-xs text-gray-500 mt-1" id="sal-file-hint"></p>
                 </div>
             </div>
-            
-            <button onclick="submitSalaryData()" class="w-full mt-6 bg-gold-500 hover:bg-gold-400 text-navy-900 py-3 rounded-xl font-bold shadow-md transition-colors">
+            <button onclick="salSubmit()" class="w-full mt-6 bg-gold-500 hover:bg-gold-400 text-navy-900 py-3 rounded-xl font-bold shadow-md transition-colors">
                 <i class="fa-solid fa-save mr-2"></i> บันทึกข้อมูล
             </button>
         </div>
     </div>
 
     <script>
-
+        // ==========================================
+        // ผลการพิจารณาเลื่อนเงินเดือน — แบบเดียวกับ PA3 (ปรับ 14 ธ.ค. 2569)
+        // ผู้จัดการ (บทบาท salary = "งานบุคคล" / admin): เลือกปีงบ + ครั้งที่, สรุป ผู้ต้องมี / มีแล้ว / ยังไม่มี,
+        //   การ์ดเส้นประของผู้ที่ยังไม่มี, เพิ่ม/แก้/ซ่อน (ไม่มีลบ) — ผู้ต้องมี = เกณฑ์เดียวกับ PA3
+        // ครู: เห็นเฉพาะของตนเอง รอบล่าสุดก่อน
+        // ครั้งที่แสดงช่วงประเมินในวงเล็บ: ครึ่งปีแรก (ต.ค. ปีก่อน – มี.ค.) / ครึ่งปีหลัง (เม.ย. – ก.ย.)
+        // ==========================================
         let currentUser = null;
-        let allUsers = []; 
-        let salaryDataList = [];
-        
-        // 🌟 ผู้จัดการ = ผู้มีบทบาท "งานบุคคล" (salary) กำหนดที่หน้าจัดการผู้ใช้ — ไม่มีการลบ ใช้ซ่อน/แสดงแทน
+        const SAL = { manager: false, rows: [], staff: [], filter: 'all' };
+        const SAL_TERMS = ['ครึ่งปีแรก', 'ครึ่งปีหลัง'];
 
-        document.addEventListener("DOMContentLoaded", async () => {
+        document.addEventListener('DOMContentLoaded', async () => {
             await loadSidebarComponent();
-            setupUserData();
-            if (currentUser && wemSession.hasRole('salary')) {
-                await fetchAllUsers();
-            }
-            fetchSalaryData();
-        });
-
-
-        function setupUserData() {
             currentUser = initUserProfile();
             if (!currentUser) return;
-
-            // 🌟 3. จัดการปุ่มตั้งค่าใน Sidebar (เฉพาะคุณครูพีระศิน)
             if (wemSession.hasRole('admin')) {
-                const btnSettings = document.getElementById('btn-settings');
-                const btnUserSettings = document.getElementById('btn-user-settings');
-                if(btnSettings) btnSettings.classList.replace('hidden', 'flex');
-                if(btnUserSettings) btnUserSettings.classList.replace('hidden', 'flex');
+                ['btn-settings', 'btn-user-settings'].forEach(id => { const b = document.getElementById(id); if (b) b.classList.replace('hidden', 'flex'); });
             }
+            salLoad();
+        });
 
-            // 🌟 4. เช็คสิทธิ์โชว์ปุ่ม "เพิ่มข้อมูลการเลื่อนเงินเดือน" (สำหรับแอดมิน 3 ท่าน)
-            if (wemSession.hasRole('salary')) {
-                const adminActions = document.getElementById('admin-actions');
-                if(adminActions) adminActions.classList.remove('hidden');
-            }
+        const salEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        // ช่วงประเมินของครั้งที่ (ปีงบประมาณเริ่ม 1 ต.ค. ของปีก่อน)
+        function salPeriod(term, year) {
+            const y = Number(year);
+            if (!y) return '';
+            return term === 'ครึ่งปีหลัง' ? `เม.ย. – ก.ย. ${y}` : `ต.ค. ${y - 1} – มี.ค. ${y}`;
         }
-        
-        
+        const salTermLabel = (term, year) => `${term} (${salPeriod(term, year)})`;
+        // ปีงบประมาณปัจจุบัน (เริ่ม 1 ต.ค.)
+        function salCurrentFY() { const d = new Date(); return d.getFullYear() + 543 + (d.getMonth() >= 9 ? 1 : 0); }
+        const salRank = r => Number(r.year) * 2 + SAL_TERMS.indexOf(r.term);   // รอบล่าสุดมีค่ามากสุด
 
-        async function fetchAllUsers() {
-            try {
-                const res = await wemApi({ action: 'getAllUsers' });
-                if(res.status === 'success') { 
-                    allUsers = res.users;
-                    const select = document.getElementById('modal-user');
-                    select.innerHTML = '<option value="">-- เลือกผู้รับการประเมิน --</option>';
-                    allUsers.forEach(u => {
-                        if(u.Name && u.Name !== "Name") {
-                            select.innerHTML += `<option value="${u.Name}">${u.Name}</option>`;
-                        }
-                    });
-                }
-            } catch (err) {}
-        }
-
-        async function fetchSalaryData() {
-            const container = document.getElementById('salary-cards-container');
-            container.innerHTML = `<div class="text-center py-10"><i class="fa-solid fa-circle-notch fa-spin text-4xl text-navy-800"></i></div>`;
+        async function salLoad(keep) {
+            const list = document.getElementById('sal-list');
+            list.innerHTML = `<div class="text-center py-10"><i class="fa-solid fa-circle-notch fa-spin text-4xl text-navy-800"></i></div>`;
             try {
                 const res = await wemApi({ action: 'getSalaryReview' });
-                if (res.status === 'success') {
-                    salaryDataList = res.data || [];
-                    renderCards();
-                } else { container.innerHTML = `<div class="text-center py-10 text-red-500">ไม่สามารถโหลดข้อมูลได้</div>`; }
-            } catch (error) { container.innerHTML = `<div class="text-center py-10 text-red-500">การเชื่อมต่อผิดพลาด</div>`; }
+                if (res.status !== 'success') { list.innerHTML = `<div class="text-center py-10 text-red-500">${salEsc(res.message || 'ไม่สามารถโหลดข้อมูลได้')}</div>`; return; }
+                SAL.manager = !!res.manager; SAL.rows = res.data || []; SAL.staff = res.staff || [];
+                if (SAL.manager) { document.getElementById('sal-manager').classList.remove('hidden'); salFillYears(keep); }
+                salRender();
+            } catch (e) { list.innerHTML = `<div class="text-center py-10 text-red-500">การเชื่อมต่อผิดพลาด</div>`; }
         }
 
-        function renderCards() {
-            const container = document.getElementById('salary-cards-container');
-            container.innerHTML = '';
-            
-            if (!currentUser) return;
+        // ตัวเลือก: ปีที่มีข้อมูล + ปีงบปัจจุบันและปีก่อน / ค่าเริ่มต้น = รอบล่าสุดที่มีข้อมูล
+        function salFillYears(keep) {
+            const ySel = document.getElementById('sal-year');
+            const fy = salCurrentFY();
+            const years = new Set([fy, fy - 1].map(String));
+            SAL.rows.forEach(r => r.year && years.add(String(r.year)));
+            const latest = SAL.rows.slice().sort((a, b) => salRank(b) - salRank(a))[0];
+            const want = keep || (ySel.value ? { year: ySel.value, term: document.getElementById('sal-term').value } : latest) || { year: String(fy - 1), term: 'ครึ่งปีหลัง' };
+            ySel.innerHTML = [...years].sort((a, b) => b - a).map(y => `<option value="${y}">ปีงบประมาณ ${y}</option>`).join('');
+            ySel.value = years.has(String(want.year)) ? String(want.year) : String(fy - 1);
+            salFillTerms(want.term);
+        }
+        function salFillTerms(term) {
+            const year = document.getElementById('sal-year').value;
+            const tSel = document.getElementById('sal-term');
+            const keep = term || tSel.value || SAL_TERMS[0];
+            tSel.innerHTML = SAL_TERMS.map(t => `<option value="${t}">${salTermLabel(t, year)}</option>`).join('');
+            tSel.value = keep;
+        }
 
-            const isAdmin = wemSession.hasRole('salary');
+        function salSetFilter(f) { SAL.filter = SAL.filter === f ? 'all' : f; salRender(); }
 
-            let viewData = isAdmin ? salaryDataList : salaryDataList.filter(d => d.name === currentUser.name && d.status !== 'ซ่อน');
-            viewData.sort((a, b) => a.name.localeCompare(b.name, 'th'));
+        function salRender() {
+            const list = document.getElementById('sal-list');
+            list.innerHTML = '';
+            if (!SAL.manager) return salRenderTeacher(list);
 
-            if (viewData.length === 0) {
-                container.innerHTML = `<div class="bg-white p-8 rounded-2xl shadow-sm border border-gray-200 text-center"><i class="fa-solid fa-folder-open text-5xl text-gray-300 mb-3"></i><p class="text-gray-500 font-medium">ยังไม่มีผลการพิจารณาเงินเดือนของคุณ</p></div>`;
+            const year = document.getElementById('sal-year').value;
+            const term = document.getElementById('sal-term').value;
+            const round = salTermLabel(term, year) + ` ปีงบ ${year}`;
+            const q = document.getElementById('sal-search').value.trim();
+            const rows = SAL.rows.filter(r => String(r.year) === year && r.term === term);
+            const byName = {}; rows.forEach(r => { byName[r.name] = r; });
+            const posOf = {}; SAL.staff.forEach(s => { posOf[s.name] = s.position; });
+            const total = SAL.staff.length;
+            const done = SAL.staff.filter(s => byName[s.name] && byName[s.name].pdfUrl).length;
+
+            const box = (key, label, num, sub, tone) => `
+                <button type="button" onclick="salSetFilter('${key}')" class="text-left bg-white rounded-xl border p-3 transition-colors ${SAL.filter === key ? 'border-navy-800 ring-2 ring-navy-800/20' : 'border-slate-200 hover:border-slate-300'}">
+                    <p class="text-xs text-slate-500">${label}</p>
+                    <p class="text-2xl font-bold ${tone}">${num}<span class="text-xs font-medium text-slate-500">${sub}</span></p>
+                </button>`;
+            document.getElementById('sal-summary').innerHTML =
+                box('all', 'ผู้ต้องมีผล', total, ' คน', 'text-navy-900') +
+                box('done', 'มีแล้ว', done, ` / ${total}`, 'text-emerald-700') +
+                box('missing', 'ยังไม่มี', total - done, ' คน', total - done ? 'text-amber-600' : 'text-slate-400');
+
+            const match = (name, pos) => !q || String(name).includes(q) || String(pos || '').includes(q);
+            const th = (a, b) => a.name.localeCompare(b.name, 'th');
+            const pos = r => posOf[r.name] || '';
+            let count = 0;
+            if (SAL.filter !== 'missing') {
+                rows.filter(r => match(r.name, pos(r)))
+                    .sort((a, b) => ((a.status === 'ซ่อน') - (b.status === 'ซ่อน')) || th(a, b)).forEach(r => {
+                    const hidden = r.status === 'ซ่อน';
+                    const id = salEsc(r.id);
+                    const card = wemRowCard({
+                        icon: 'fa-solid fa-file-invoice-dollar', iconTone: hidden ? 'slate' : 'emerald',
+                        title: salEsc(r.name),
+                        meta: (salEsc(pos(r)) || 'ไม่อยู่ในรายชื่อบุคลากรปัจจุบัน') + (hidden ? ' · <span class="text-amber-700 font-semibold">ซ่อนอยู่ (ครูไม่เห็น)</span>' : ''),
+                        status: { text: salTermLabel(r.term, r.year), tone: r.term === 'ครึ่งปีแรก' ? 'info' : 'warning' },
+                        actions: [
+                            { label: 'ดูผลพิจารณา', icon: 'fa-solid fa-file-pdf', href: r.pdfUrl || '', kind: 'primary' },
+                            r.id && { label: 'แก้ไข', icon: 'fa-solid fa-pen', onclick: `salOpenModal('${id}')` },
+                            r.id && (hidden ? { label: 'แสดง', icon: 'fa-solid fa-eye', onclick: `salToggle('${id}', false)` }
+                                            : { label: 'ซ่อน', icon: 'fa-solid fa-eye-slash', onclick: `salToggle('${id}', true)` })
+                        ]
+                    });
+                    if (hidden) card.classList.add('opacity-60');
+                    list.appendChild(card); count++;
+                });
+            }
+            const pending = SAL.filter !== 'done' ? SAL.staff.filter(s => !byName[s.name] && match(s.name, s.position)).sort(th) : [];
+            if (pending.length) {
+                const h = document.createElement('p');
+                h.className = 'text-sm font-bold text-slate-500 mt-3';
+                h.textContent = `ยังไม่มีผล${round} (${pending.length} คน)`;
+                list.appendChild(h);
+                pending.forEach(s => {
+                    list.appendChild(wemRowCard({
+                        className: 'border-dashed bg-slate-50/60', icon: 'fa-solid fa-user', iconTone: 'slate',
+                        title: salEsc(s.name), meta: salEsc(s.position),
+                        status: { text: salTermLabel(term, year), tone: 'neutral' },
+                        actions: [{ label: 'เพิ่มผลการพิจารณา', icon: 'fa-solid fa-upload', onclick: `salOpenModal(null, ${SAL.staff.indexOf(s)})` }]
+                    }));
+                    count++;
+                });
+            }
+            if (!count) list.innerHTML = `<div class="bg-white p-8 rounded-2xl border border-gray-200 text-center text-slate-500">ไม่พบรายการที่ตรงกับเงื่อนไข</div>`;
+        }
+
+        // ครู: เห็นเฉพาะของตนเอง (หลังบ้านกรองให้แล้ว) รอบล่าสุดอยู่บนสุด
+        function salRenderTeacher(list) {
+            const rows = SAL.rows.slice().sort((a, b) => salRank(b) - salRank(a));
+            if (!rows.length) {
+                list.innerHTML = `<div class="bg-white p-8 rounded-2xl shadow-sm border border-gray-200 text-center"><i class="fa-solid fa-folder-open text-5xl text-gray-300 mb-3"></i><p class="text-gray-500 font-medium">ยังไม่มีผลการพิจารณาเลื่อนเงินเดือนของคุณ</p></div>`;
                 return;
             }
-
-            viewData.forEach(item => {
-                const hidden = item.status === 'ซ่อน';
-                const card = wemRowCard({
-                    icon: 'fa-solid fa-file-invoice-dollar', iconTone: 'emerald',
-                    title: item.name, meta: hidden ? 'ผลการพิจารณาเลื่อนเงินเดือน · ซ่อนอยู่ (ครูไม่เห็น)' : 'ผลการพิจารณาเลื่อนเงินเดือน',
-                    status: { text: `${item.term} / ปีงบประมาณ พ.ศ. ${item.year}`, tone: item.term === 'ครึ่งปีแรก' ? 'info' : 'warning' },
-                    actions: [
-                        { label: 'ดูผลพิจารณา', icon: 'fa-solid fa-file-pdf', href: item.pdfUrl || '', kind: 'primary' },
-                        isAdmin && { label: 'แก้ไข', icon: 'fa-solid fa-pen', onclick: `openSalaryModal('${item.id}')` },
-                        isAdmin && (hidden
-                            ? { label: 'แสดง', icon: 'fa-solid fa-eye', onclick: `toggleSalaryData('${item.id}', false)` }
-                            : { label: 'ซ่อน', icon: 'fa-solid fa-eye-slash', onclick: `toggleSalaryData('${item.id}', true)` })
-                    ]
-                });
-                if (hidden) card.classList.add('opacity-60');
-                container.appendChild(card);
-            });
+            rows.forEach(r => list.appendChild(wemRowCard({
+                icon: 'fa-solid fa-file-invoice-dollar', iconTone: 'emerald',
+                title: salEsc(salTermLabel(r.term, r.year)),
+                meta: `ปีงบประมาณ พ.ศ. ${salEsc(r.year)} · ${salEsc(r.name || currentUser.name)}`,
+                status: { text: r.term, tone: r.term === 'ครึ่งปีแรก' ? 'info' : 'warning' },
+                actions: [{ label: 'ดูผลพิจารณา', icon: 'fa-solid fa-file-pdf', href: r.pdfUrl || '', kind: 'primary' }]
+            })));
         }
 
-        function openSalaryModal(id = null) {
-            if (id) {
-                const data = salaryDataList.find(r => String(r.id) === String(id));
-                if (data) {
-                    document.getElementById('modal-title').innerHTML = `<i class="fa-solid fa-pen-to-square text-gold-500 mr-2"></i>แก้ไขข้อมูล`;
-                    document.getElementById('modal-id').value = data.id;
-                    document.getElementById('modal-user').value = data.name;
-                    document.getElementById('modal-term').value = data.term;
-                    document.getElementById('modal-year').value = data.year;
-                    document.getElementById('modal-existing-pdf').value = data.pdfUrl;
-                    document.getElementById('modal-file').value = "";
-                }
-            } else {
-                document.getElementById('modal-title').innerHTML = `<i class="fa-solid fa-file-invoice-dollar text-gold-500 mr-2"></i>เพิ่มข้อมูลผลการพิจารณา`;
-                document.getElementById('modal-id').value = "";
-                document.getElementById('modal-user').value = "";
-                document.getElementById('modal-term').value = "ครึ่งปีแรก";
-                document.getElementById('modal-year').value = "2569";
-                document.getElementById('modal-existing-pdf').value = "";
-                document.getElementById('modal-file').value = "";
-            }
-            document.getElementById('salaryModal').classList.remove('hidden');
+        function salFillModalTerms(term) {
+            const year = document.getElementById('sal-modal-year').value;
+            const sel = document.getElementById('sal-modal-term');
+            const keep = term || sel.value || SAL_TERMS[0];
+            sel.innerHTML = SAL_TERMS.map(t => `<option value="${t}">${/^25\d\d$/.test(year) ? salTermLabel(t, year) : t}</option>`).join('');
+            sel.value = keep;
         }
 
-        function closeSalaryModal() { document.getElementById('salaryModal').classList.add('hidden'); }
+        // เปิดฟอร์ม: id = แก้ไขรายการเดิม / staffIdx = เพิ่มให้คนนั้นในรอบที่เลือก (จากการ์ดเส้นประ)
+        function salOpenModal(id, staffIdx) {
+            const row = id ? SAL.rows.find(r => String(r.id) === String(id)) : null;
+            const sel = document.getElementById('sal-name');
+            const names = SAL.staff.map(s => s.name);
+            if (row && names.indexOf(row.name) === -1) names.unshift(row.name);   // ผู้ที่ไม่อยู่ใน Users แล้ว แก้ได้ถ้าไม่เปลี่ยนชื่อ
+            sel.innerHTML = '<option value="">-- เลือกชื่อ --</option>' + names.slice().sort((a, b) => a.localeCompare(b, 'th'))
+                .map(n => `<option value="${salEsc(n)}">${salEsc(n)}</option>`).join('');
+            document.getElementById('sal-id').value = row ? row.id : '';
+            sel.value = row ? row.name : (staffIdx != null && SAL.staff[staffIdx] ? SAL.staff[staffIdx].name : '');
+            document.getElementById('sal-modal-year').value = row ? row.year : document.getElementById('sal-year').value;
+            salFillModalTerms(row ? row.term : document.getElementById('sal-term').value);
+            document.getElementById('sal-file').value = '';
+            document.getElementById('sal-file-hint').textContent = row ? 'ถ้าไม่เปลี่ยนไฟล์ ไม่ต้องเลือกไฟล์ (เปลี่ยนแล้วไฟล์เก่ายังเก็บอยู่ใน Drive)' : '';
+            document.getElementById('sal-modal-title').innerHTML = row
+                ? '<i class="fa-solid fa-pen-to-square text-gold-500 mr-2"></i>แก้ไขผลการพิจารณา'
+                : '<i class="fa-solid fa-file-invoice-dollar text-gold-500 mr-2"></i>เพิ่มผลการพิจารณา';
+            document.getElementById('salModal').classList.remove('hidden');
+        }
+        function salCloseModal() { document.getElementById('salModal').classList.add('hidden'); }
 
-        async function submitSalaryData() {
+        async function salSubmit() {
             const payload = {
                 action: 'saveSalaryReview',
-                id: document.getElementById('modal-id').value,
-                name: document.getElementById('modal-user').value,
-                term: document.getElementById('modal-term').value,
-                year: document.getElementById('modal-year').value,
-                existingPdfUrl: document.getElementById('modal-existing-pdf').value
+                id: document.getElementById('sal-id').value,
+                name: document.getElementById('sal-name').value,
+                term: document.getElementById('sal-modal-term').value,
+                year: String(document.getElementById('sal-modal-year').value || '').trim()
             };
-
-            if(!payload.name || !payload.term || !payload.year) {
-                Swal.fire('ข้อมูลไม่ครบ', 'กรุณาเลือกชื่อ ครั้งที่ และระบุปีงบประมาณ', 'warning'); return;
-            }
-
-            const fileInput = document.getElementById('modal-file');
-            if(fileInput.files.length > 0) {
-                const file = fileInput.files[0];
-                if(file.type !== "application/pdf") { Swal.fire('ไฟล์ไม่ถูกต้อง', 'กรุณาอัปโหลดไฟล์ PDF เท่านั้น', 'warning'); return; }
-                if(file.size > 5 * 1024 * 1024) { Swal.fire('ไฟล์ใหญ่เกินไป', 'ขนาดไฟล์ต้องไม่เกิน 5MB', 'warning'); return; }
-                
-                payload.fileName = file.name;
-                payload.fileMimeType = file.type;
-                payload.fileBase64 = await new Promise((resolve) => {
-                    const reader = new FileReader();
-                    reader.onload = (e) => resolve(e.target.result.split(',')[1]);
-                    reader.readAsDataURL(file);
-                });
-            } else if (!payload.id) {
-                Swal.fire('ลืมแนบไฟล์', 'กรุณาอัปโหลดไฟล์ผลการพิจารณา (PDF)', 'warning'); return;
-            }
+            if (!payload.name || !payload.term || !/^25\d\d$/.test(payload.year)) { Swal.fire('ข้อมูลไม่ครบ', 'กรุณาเลือกชื่อ ครั้งที่ และระบุปีงบประมาณ พ.ศ. 4 หลัก', 'warning'); return; }
+            const dup = SAL.rows.find(r => r.name === payload.name && String(r.year) === payload.year && r.term === payload.term && String(r.id) !== String(payload.id));
+            if (dup) { Swal.fire('มีรายการอยู่แล้ว', `${payload.name} มีผล${payload.term} ปีงบประมาณ ${payload.year} แล้ว${dup.status === 'ซ่อน' ? ' (ซ่อนอยู่)' : ''} ให้แก้ไขรายการเดิมแทน`, 'warning'); return; }
+            const input = document.getElementById('sal-file');
+            if (input.files.length) {
+                const f = input.files[0];
+                if (f.type !== 'application/pdf') { Swal.fire('ไฟล์ไม่ถูกต้อง', 'กรุณาเลือกไฟล์ PDF เท่านั้น', 'warning'); return; }
+                if (f.size > 5 * 1024 * 1024) { Swal.fire('ไฟล์ใหญ่เกินไป', 'ขนาดไฟล์ต้องไม่เกิน 5 MB', 'warning'); return; }
+                payload.fileMimeType = f.type;
+                payload.fileBase64 = await new Promise(resolve => { const rd = new FileReader(); rd.onload = e => resolve(e.target.result.split(',')[1]); rd.readAsDataURL(f); });
+            } else if (!payload.id) { Swal.fire('ลืมแนบไฟล์', 'กรุณาเลือกไฟล์ผลการพิจารณา (PDF)', 'warning'); return; }
 
             showLoading('กำลังบันทึกและอัปโหลดไฟล์...');
-
             try {
                 const res = await wemApi(payload);
-                if (res.status === 'success') {
-                    alertSuccess('บันทึกสำเร็จ');
-                    closeSalaryModal();
-                    fetchSalaryData();
-                } else { Swal.fire('ผิดพลาด', res.message, 'error'); }
-            } catch (error) { Swal.fire('ผิดพลาด', 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้', 'error'); }
+                if (res.status === 'success') { alertSuccess('บันทึกสำเร็จ'); salCloseModal(); salLoad({ year: payload.year, term: payload.term }); }
+                else Swal.fire('ผิดพลาด', res.message, 'error');
+            } catch (e) { Swal.fire('ผิดพลาด', 'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้', 'error'); }
         }
 
-        // ซ่อน/แสดงรายการ (ไม่ลบข้อมูล ไฟล์ยังอยู่ใน Drive)
-        function toggleSalaryData(id, hide) {
+        // ซ่อน/แสดง (ไม่ลบข้อมูล ไฟล์ยังอยู่ใน Drive)
+        function salToggle(id, hide) {
             Swal.fire({
                 title: hide ? 'ซ่อนรายการนี้หรือไม่?' : 'แสดงรายการนี้หรือไม่?',
                 text: hide ? 'ครูเจ้าของรายการจะไม่เห็นรายการนี้ กด "แสดง" เพื่อนำกลับมาได้' : 'ครูเจ้าของรายการจะเห็นรายการนี้อีกครั้ง',
-                icon: 'question', showCancelButton: true,
-                confirmButtonColor: '#1e3a8a', confirmButtonText: hide ? 'ซ่อน' : 'แสดง', cancelButtonText: 'ยกเลิก'
-            }).then((result) => {
-                if (result.isConfirmed) {
-                    showLoading(hide ? 'กำลังซ่อน...' : 'กำลังแสดง...');
-                    wemApi({ action: 'toggleSalaryReview', id: id, hidden: hide }).then(res => {
-                        if (res.status === 'success') { alertSuccess(res.message); fetchSalaryData(); }
-                        else Swal.fire('ผิดพลาด', res.message, 'error');
-                    });
-                }
+                icon: 'question', showCancelButton: true, confirmButtonColor: '#1e3a8a',
+                confirmButtonText: hide ? 'ซ่อน' : 'แสดง', cancelButtonText: 'ยกเลิก'
+            }).then(result => {
+                if (!result.isConfirmed) return;
+                showLoading(hide ? 'กำลังซ่อน...' : 'กำลังแสดง...');
+                wemApi({ action: 'toggleSalaryReview', id: id, hidden: hide }).then(res => {
+                    if (res.status === 'success') { alertSuccess(res.message); salLoad(); }
+                    else Swal.fire('ผิดพลาด', res.message, 'error');
+                });
             });
         }
     </script>
 </body>
+</html>
