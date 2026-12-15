@@ -162,11 +162,10 @@ function apReportBlocks_(d, splitRows) {
   // บันทึกข้อความ (เลขที่เว้นไว้ให้เขียน)
   const dateTh = d.submittedAt ? apThaiNum_(thaiDate_(new Date(d.submittedAt))) : '..............................................';
   B.push(apH_('บันทึกข้อความ', 26, { after: 8 }),
-    { t: 'kv', rows: [
-      ['ส่วนราชการ', `${d.group} ${AP_SCHOOL}`],
-      ['ที่', `รย ๕๒๐๐๘.๐๓/                              วันที่ ${dateTh}`],
-      ['เรื่อง', `รายงานผลการดำเนินงานโครงการตามแผนปฏิบัติการประจำปีการศึกษา ${yearTh}`]
-    ], widths: [70, 385], boldLabel: true },
+    // หัวบันทึก: ข้อความต่อท้ายป้ายทันที (ผู้ดูแลระบบเลือกแบบ A 15 ธ.ค. 2569) แทนตาราง 2 ช่อง
+    { t: 'runs', parts: [['ส่วนราชการ', true], [`  ${d.group} ${AP_SCHOOL}`]] },
+    { t: 'runs', parts: [['ที่', true], ['  รย ๕๒๐๐๘.๐๓/                                        '], ['วันที่', true], [`  ${dateTh}`]] },
+    { t: 'runs', parts: [['เรื่อง', true], [`  รายงานผลการดำเนินงานโครงการตามแผนปฏิบัติการประจำปีการศึกษา ${yearTh}`]], after: 4 },
     { t: 'hr' },
     apP_('เรียน ผู้อำนวยการสถานศึกษา', { before: 4, after: 6 }),
     apP_(`ตามที่ข้าพเจ้าได้รับมอบหมายให้รับผิดชอบและดำเนินงานโครงการ${nameTh} ตามแผนปฏิบัติการประจำปีการศึกษา ${yearTh} บัดนี้ การดำเนินงานตามโครงการดังกล่าวได้เสร็จสิ้นเรียบร้อยแล้ว จึงขอรายงานผลการดำเนินงานตามรายละเอียดที่แนบมาพร้อมบันทึกนี้`, { indent: true }),
@@ -419,6 +418,14 @@ function apRenderDoc_(doc, blocks) {
       case 'space': for (let i = 0; i < b.n; i++) para('', {}); break;
       case 'hr': para('', { size: 6, after: 4 }).appendHorizontalRule(); break;   // เส้นคั่นในย่อหน้าเล็ก ไม่เกิดช่องว่างใหญ่
       case 'break': first = null; body.appendPageBreak(); break;
+      // ย่อหน้าเดียวที่มีบางช่วงตัวหนา: parts = [[ข้อความ, ตัวหนา?], ...]
+      case 'runs': {
+        const p = para(b.parts.map(x => x[0]).join(''), { after: b.after === undefined ? 2 : b.after });
+        const txt = p.editAsText();
+        let pos = 0;
+        b.parts.forEach(x => { const n = String(x[0]).length; if (x[1] && n) txt.setBold(pos, pos + n - 1, true); pos += n; });
+        break;
+      }
       case 'kv': {
         const t = table(b.rows, b.widths, false);
         b.rows.forEach((r, i) => { cellText(t.getCell(i, 0), r[0], { bold: b.boldLabel }); cellText(t.getCell(i, 1), r[1], {}); });
