@@ -413,8 +413,9 @@ function apRenderDoc_(doc, blocks) {
           para(b.text, { size: b.size, bold: b.bold, color: b.color, align: 'center', before: b.before, after: b.after === undefined ? 2 : b.after });
         }
         break;
-      case 'p': para(b.text, { size: b.size, bold: b.bold, indent: b.indent, left: b.left, before: b.before, after: b.after, align: b.align || 'justify' }); break;
-      case 'list': b.lines.forEach(s => para(s, { left: b.left, align: 'justify' })); break;
+      // ชิดซ้าย: จัดเต็มบรรทัดทำให้ตัวอักษรไทยกระจายห่าง (ผู้ดูแลระบบสั่ง 15 ธ.ค. 2569)
+      case 'p': para(b.text, { size: b.size, bold: b.bold, indent: b.indent, left: b.left, before: b.before, after: b.after, align: b.align || 'left' }); break;
+      case 'list': b.lines.forEach(s => para(s, { left: b.left, align: 'left' })); break;
       case 'space': for (let i = 0; i < b.n; i++) para('', {}); break;
       case 'hr': para('', { size: 6, after: 4 }).appendHorizontalRule(); break;   // เส้นคั่นในย่อหน้าเล็ก ไม่เกิดช่องว่างใหญ่
       case 'break': first = null; body.appendPageBreak(); break;
@@ -540,7 +541,8 @@ function handleBuildApBook(data, ss, session) {
   const kind = data.kind === 'eval' ? 'eval' : 'report';
   const d = apBookData_(ss, data.id);
   if (!d) return { status: 'error', message: 'ไม่พบโครงการ' };
-  if (!apCanSeeAll_(ss, session) && d.owner !== String(session.name).trim()) {
+  const pRow = apRows_(ss, 'AP_Projects').find(r => String(r[0]) === apClean_(data.id));
+  if (d.owner !== String(session.name).trim() && !(pRow && apScopeSees_(apScope_(ss, session, Number(pRow[1])), pRow))) {
     return { status: 'error', message: 'ไม่มีสิทธิ์ดูเล่มของโครงการนี้' };
   }
   if (kind === 'eval' && !d.evals.length) return { status: 'error', message: 'โครงการนี้ยังไม่มีผลการประเมิน' };

@@ -39,15 +39,65 @@ function apYearFromId_(id) {
   return m ? 2500 + parseInt(m[1], 10) : '';
 }
 
-// ผู้ใช้เห็นทุกโครงการของปีไหม: สิทธิ์ budget/admin หรือตำแหน่ง ผอ./รอง ผอ.
-function apCanSeeAll_(ss, session) {
-  if (hasRole_(session, 'budget')) return true;
+// ---------- การมองเห็นโครงการ (ชีต Settings, ใช้ทุกปี) ----------
+// ap_teacher_see_all: ครูเห็นทุกโครงการ (ค่าเริ่มต้น ไม่ = เฉพาะของตนเอง)
+// ap_deputy_own_group: รอง ผอ. เห็นเฉพาะกลุ่มที่ตนเป็นรอง ผอ. ใน AP_Config ของปีนั้น (ค่าเริ่มต้น ไม่ = ทุกโครงการ)
+const AP_VIS_KEYS = { teacherSeeAll: 'ap_teacher_see_all', deputyOwnGroup: 'ap_deputy_own_group' };
+function apVisibility_(ss) {
+  const sheet = ss.getSheetByName('Settings');
+  const vals = {};
+  if (sheet) sheet.getDataRange().getValues().slice(1).forEach(r => { vals[String(r[0])] = r[1]; });
+  const on = v => v === true || String(v).toUpperCase() === 'TRUE';
+  return { teacherSeeAll: on(vals[AP_VIS_KEYS.teacherSeeAll]), deputyOwnGroup: on(vals[AP_VIS_KEYS.deputyOwnGroup]) };
+}
+
+function handleSaveApVisibility(data, ss, session) {
+  const sheet = getSheet_(ss, 'Settings', ['menuId', 'isEnabled/Value']);
+  Object.keys(AP_VIS_KEYS).forEach(k => {
+    if (data[k] === undefined) return;
+    const v = data[k] === true || String(data[k]).toUpperCase() === 'TRUE';
+    const found = findRow_(sheet, r => String(r[0]) === AP_VIS_KEYS[k]);
+    if (found) sheet.getRange(found.row, 2).setValue(v);
+    else sheet.appendRow([AP_VIS_KEYS[k], v]);
+  });
+  return { status: 'success', message: 'บันทึกการมองเห็นโครงการแล้ว', data: apVisibility_(ss) };
+}
+
+// กลุ่มงานของแถวโครงการ (ไม่มีคำ "กลุ่มบริหารงาน") ช่องว่าง = ดูจากอักษรนำหน้ารหัส
+function apRowGroup_(r) {
+  const g = apClean_(r[2]).replace(/^กลุ่มบริหารงาน/, '');
+  if (g) return g;
+  const byPrefix = AP_GROUPS.find(x => String(r[0]).charAt(0).toUpperCase() === x.prefix);
+  return byPrefix ? byPrefix.name : '';
+}
+
+// ขอบเขตที่ผู้ใช้เห็นในปีนั้น: { all: true } หรือ { all: false, groups: [กลุ่มที่เห็น] } (ของตนเองเห็นเสมอ)
+// budget/admin, ผอ. = ทั้งหมด / รอง ผอ. = ทั้งหมด หรือเฉพาะกลุ่มของตน (ตามตัวเลือก) / ครู = ของตนเอง หรือทั้งหมด (ตามตัวเลือก)
+function apScope_(ss, session, year) {
+  if (hasRole_(session, 'budget')) return { all: true, groups: [] };
+  const vis = apVisibility_(ss);
   const users = ss.getSheetByName('Users');
-  if (!users) return false;
-  const t = readByHeaders_(users.getDataRange().getValues(), { name: 'Name', position: 'Position' });
-  const me = t.rows.find(r => String(r.name).trim() === String(session.name).trim());
-  const pos = me ? String(me.position).trim() : '';
-  return pos === 'ผู้อำนวยการสถานศึกษา' || pos === 'รองผู้อำนวยการสถานศึกษา';
+  let pos = '';
+  if (users) {
+    const t = readByHeaders_(users.getDataRange().getValues(), { name: 'Name', position: 'Position' });
+    const me = t.rows.find(r => String(r.name).trim() === String(session.name).trim());
+    pos = me ? String(me.position).trim() : '';
+  }
+  if (pos === 'ผู้อำนวยการสถานศึกษา' || vis.teacherSeeAll) return { all: true, groups: [] };
+  if (pos === 'รองผู้อำนวยการสถานศึกษา') {
+    if (!vis.deputyOwnGroup) return { all: true, groups: [] };
+    const deps = (apReadConfig_(ss, year) || {}).deputies || {};
+    const groups = Object.keys(deps).filter(g => apClean_((deps[g] || {}).name) === apClean_(session.name));
+    return { all: false, groups: groups };
+  }
+  return { all: false, groups: [] };
+}
+const apScopeSees_ = (scope, row) => scope.all || scope.groups.indexOf(apRowGroup_(row)) !== -1;
+
+// เห็นทุกโครงการ (ไม่ระบุปี) — ใช้ตัดสินมุมมองหน้าเว็บ
+function apCanSeeAll_(ss, session, year) {
+  const sc = apScope_(ss, session, year || 0);
+  return sc.all || sc.groups.length > 0;
 }
 
 function apRows_(ss, name) {
@@ -65,7 +115,8 @@ function handleGetApYears(data, ss, session) {
     year: Number(r[0]), status: r[1] || AP_STATUS.PREPARE, planPdf: r[2] || '', bookPdf: r[3] || '',
     extraBooks: extras.filter(b => b.year === Number(r[0]))
   })).sort((a, b) => b.year - a.year);
-  return { status: 'success', data: years, canManage: hasRole_(session, 'budget'), canSeeAll: apCanSeeAll_(ss, session),
+  return { status: 'success', data: years, canManage: hasRole_(session, 'budget'), canSeeAll: apCanSeeAll_(ss, session, years.length ? years[0].year : 0),
+    visibility: apVisibility_(ss),
     isAdmin: hasRole_(session, 'admin'), legacyImported: apRows_(ss, 'AP_Projects').some(r => Number(r[1]) === 2568) };
 }
 
@@ -132,10 +183,11 @@ function handleSaveApPlanBook(data, ss, session) {
 }
 
 // ---------- โครงการของปี ----------
-// ครู = เฉพาะโครงการที่ตนรับผิดชอบ / budget, admin, ผอ., รอง ผอ. = ทุกโครงการ
+// ขอบเขตตาม apScope_: ทั้งหมด / เฉพาะกลุ่ม (รอง ผอ.) / เฉพาะของตนเอง (ครู) — ของตนเองเห็นเสมอ
 function handleGetApProjects(data, ss, session) {
   const year = parseInt(data.year);
-  const all = apCanSeeAll_(ss, session);
+  const scope = apScope_(ss, session, year);
+  const all = scope.all || scope.groups.length > 0;   // มุมมองแบบผู้บริหาร (การ์ดโครงการหลัก + สรุปทุกโครงการที่เห็น)
   const reports = {};
   apRows_(ss, 'AP_Reports').filter(r => Number(r[1]) === year).forEach(r => { reports[String(r[0])] = r; });
   const evalCount = {};
@@ -146,7 +198,8 @@ function handleGetApProjects(data, ss, session) {
   const mains = apMainMap_(yearRows);   // โครงการหลักที่มีกิจกรรมย่อย
   const list = yearRows
     .filter(r => manage || String(r[26] || '').trim() !== AP_CANCELLED)   // โครงการที่ยกเลิก: เห็นเฉพาะงานงบประมาณ
-    .filter(r => all || (String(r[4]).trim() === String(session.name).trim() && !mains[String(r[0])]))   // ครู: เฉพาะรายการที่ต้องรายงาน
+    .filter(r => apScopeSees_(scope, r) || (all ? String(r[4]).trim() === String(session.name).trim()
+      : (String(r[4]).trim() === String(session.name).trim() && !mains[String(r[0])])))   // ครู: เฉพาะรายการที่ต้องรายงาน
     .map(r => {
       const id = String(r[0]), rep = reports[id], committees = [r[23], r[24], r[25]].filter(String);
       const main = mains[id], parent = mains[apBaseId_(id)] && apBaseId_(id) !== id ? mains[apBaseId_(id)] : null;
@@ -171,7 +224,8 @@ function handleGetApProjects(data, ss, session) {
       };
     });
   list.sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }));
-  return { status: 'success', data: list, canSeeAll: all, canEdit: manage && apCanEditProjects_(ss, session, year) };
+  return { status: 'success', data: list, canSeeAll: all, scopeGroups: scope.all ? [] : scope.groups,
+    canEdit: manage && apCanEditProjects_(ss, session, year) };
 }
 
 // ==========================================
@@ -682,7 +736,7 @@ function apReportCtx_(ss, session, id) {
   const mains = apMainMap_(yearRows);
   if (mains[id]) return { error: `${id} เป็นโครงการหลัก ให้บันทึกผลที่กิจกรรมย่อยแต่ละรายการ` };
   const isOwner = apClean_(p[4]) === apClean_(session.name);
-  if (!isOwner && !apCanSeeAll_(ss, session)) return { error: 'ไม่มีสิทธิ์ดูโครงการนี้' };
+  if (!isOwner && !apScopeSees_(apScope_(ss, session, year), p)) return { error: 'ไม่มีสิทธิ์ดูโครงการนี้' };
   const repSheet = apSheet_(ss, 'AP_Reports');
   const rep = findRow_(repSheet, r => String(r[0]) === id && Number(r[1]) === year);
   const status = rep ? (rep.values[5] || '') : '';

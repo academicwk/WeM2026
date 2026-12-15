@@ -1205,6 +1205,7 @@
                     <p class="text-sm text-gray-600">เตรียมการ (เพิ่มโครงการ กำหนดกรรมการ ตั้งเกณฑ์) → เปิด (ครูรายงาน กรรมการประเมิน) → ปิด (อ่านอย่างเดียว เปิดดูย้อนหลังได้)</p>
                 </div>
                 <div class="space-y-2 mb-4">${rows || emptyBox('fa-calendar-days', 'ยังไม่มีปีการศึกษา')}</div>
+                ${visibilityBox()}
                 <div class="flex flex-col sm:flex-row gap-2 bg-white border border-dashed border-slate-300 rounded-xl p-3 items-center">
                     <span class="text-sm text-gray-600">เพิ่มปีการศึกษา</span>
                     <input id="ap-new-year" type="number" min="2500" max="2700" value="${next}" class="w-28 border border-slate-300 rounded-lg px-3 py-1.5 text-sm">
@@ -1216,6 +1217,29 @@
                 </div>` : ''}
                 <div id="ap-config" class="mt-6"></div>`;
             renderConfigSection();
+        }
+
+        // การมองเห็นโครงการ (ใช้ทุกปี เก็บในชีต Settings) — admin + งานงบประมาณตั้งได้
+        function visibilityBox() {
+            const v = apMeta.visibility || {};
+            const seg = (key, opts) => `<div class="flex border border-slate-300 rounded-lg overflow-hidden shrink-0">${opts.map(([val, label]) =>
+                `<button onclick="saveVisibility('${key}', ${val})" class="px-3 py-1.5 text-xs ${!!v[key] === val ? 'bg-navy-900 text-white font-bold' : 'bg-white text-slate-700 hover:bg-slate-50'}">${label}</button>`).join('')}</div>`;
+            const row = (title, desc, control, dim) => `<div class="flex flex-col sm:flex-row sm:items-center gap-2 py-2 border-t border-slate-100 first:border-t-0 ${dim ? 'opacity-50' : ''}">
+                <div class="flex-1"><div class="text-sm font-bold text-slate-800">${title}</div><div class="text-xs text-gray-500">${desc}</div></div>${control}</div>`;
+            return `<div class="bg-white border border-slate-200 rounded-2xl p-4 mb-4">
+                <h4 class="font-bold text-navy-900 mb-2"><i class="fa-solid fa-eye text-green-600 mr-1"></i>การมองเห็นโครงการ <span class="text-xs font-normal text-gray-500">(ใช้ทุกปีการศึกษา)</span></h4>
+                ${row('ครูผู้ใช้งานเห็นโครงการ', 'ครูเห็นโครงการอื่นแบบดูอย่างเดียว บันทึกผลได้เฉพาะของตนเอง',
+                    seg('teacherSeeAll', [[false, 'เฉพาะของตนเอง'], [true, 'ทั้งหมด']]))}
+                ${row('รองผู้อำนวยการเห็นโครงการ', v.teacherSeeAll ? 'ครูเห็นทั้งหมดอยู่แล้ว รอง ผอ. จึงเห็นทั้งหมด' : 'กลุ่มงานดูจากรายชื่อรองผู้อำนวยการตามกลุ่มงานที่ตั้งไว้ของแต่ละปี (ด้านล่าง)',
+                    seg('deputyOwnGroup', [[false, 'ทั้งหมด'], [true, 'เฉพาะกลุ่มของตนเอง']]), v.teacherSeeAll)}
+                <p class="text-xs text-gray-400 mt-1">ผู้อำนวยการและงานงบประมาณเห็นทุกโครงการเสมอ / ผู้รับผิดชอบเห็นโครงการของตนเองเสมอ</p></div>`;
+        }
+        function saveVisibility(key, val) {
+            showLoading('กำลังบันทึก...');
+            wemApi({ action: 'saveApVisibility', [key]: val }).then(async res => {
+                if (res.status === 'success') { apMeta.visibility = res.data; alertSuccess(res.message); await loadYears(apYear); }
+                else Swal.fire('ผิดพลาด', res.message, 'error');
+            }).catch(failAlert);
         }
 
         const failAlert = err => Swal.fire('เชื่อมต่อไม่สำเร็จ', 'ไม่สามารถติดต่อเซิร์ฟเวอร์ได้ กรุณาลองใหม่อีกครั้ง' + (err && err.message ? `<br><small class="text-gray-400">${esc(err.message)}</small>` : ''), 'error');
