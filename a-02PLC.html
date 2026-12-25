@@ -319,8 +319,9 @@
                 <!-- แบบสะท้อนผล (See): ภาพเดียว แปลงเป็น PDF -->
                 <div id="oc-f-reflect" class="hidden">
                     <label class="text-sm font-bold text-gray-700 block mb-1">1. แบบสะท้อนผลการสังเกตชั้นเรียน (ภาพ JPG) <span class="text-red-500 text-xs">*</span></label>
-                    <p class="text-[11px] text-gray-500 mb-1">ระบบจะแปลงเป็นไฟล์ PDF ให้อัตโนมัติ</p>
-                    <input type="file" id="lb-oc-reflect" accept="image/jpeg" class="w-full border p-2 rounded-lg text-sm bg-slate-50">
+                    <p class="text-[11px] text-gray-500 mb-1">ภาพ JPG เพิ่มได้หลายภาพ ระบบจะรวมเป็น PDF 1 ไฟล์ตามลำดับด้านล่าง</p>
+                    <input type="file" id="lb-oc-reflect" accept="image/jpeg" multiple onchange="addReflectImages(this)" class="w-full border p-2 rounded-lg text-sm bg-slate-50">
+                    <ol id="oc-reflect-list" class="mt-2 space-y-1"></ol>
                 </div>
                 <!-- ภาพกิจกรรม (Plan / See) -->
                 <div id="oc-f-img" class="hidden">
@@ -1200,6 +1201,7 @@ ${topics.map((t, i) => `<div class="topic"><div><b>2.${i + 1} ${t}</b></div>${da
         const OC_FIRST_OPEN_CYCLE = 4; // วงรอบ 1–3 ดูได้อย่างเดียว
         const OC_STEP_NAMES = { plan: 'Plan', do: 'Do', see: 'See' };
         let ocPlanBFiles = [];
+        let ocReflectFiles = [];
 
         function ocFindLog(proposer, cycle, step) {
             return allLogbooks.ocLogbooks.find(x => x.proposer === proposer && parseInt(x.cycle) === parseInt(cycle) && x.step === step);
@@ -1222,6 +1224,7 @@ ${topics.map((t, i) => `<div class="topic"><div><b>2.${i + 1} ${t}</b></div>${da
             document.getElementById('yt-status-msg').innerHTML = 'รอการตรวจสอบลิงก์...';
             isYtValid = false;
             ocPlanBFiles = []; renderPlanBList();
+            ocReflectFiles = []; renderReflectList();
 
             const show = (id, on) => document.getElementById(id).classList.toggle('hidden', !on);
             show('oc-f-pdf', step === 'plan' || step === 'do');
@@ -1238,28 +1241,35 @@ ${topics.map((t, i) => `<div class="topic"><div><b>2.${i + 1} ${t}</b></div>${da
             document.getElementById('ocLogbookModal').classList.remove('hidden');
         }
 
-        // แผน B: เพิ่มภาพต่อท้ายรายการ เลื่อนขึ้น-ลง และเอาออกได้
-        function addPlanBImages(input) {
-            ocPlanBFiles.push(...Array.from(input.files));
-            input.value = '';
-            renderPlanBList();
-        }
-        function movePlanB(i, d) {
-            const j = i + d;
-            if (j < 0 || j >= ocPlanBFiles.length) return;
-            [ocPlanBFiles[i], ocPlanBFiles[j]] = [ocPlanBFiles[j], ocPlanBFiles[i]];
-            renderPlanBList();
-        }
+        // แผน B / แบบสะท้อนผล: เพิ่มภาพต่อท้ายรายการ เลื่อนขึ้น-ลง และเอาออกได้
+        function addPlanBImages(input) { ocAddImages(input, ocPlanBFiles); renderPlanBList(); }
+        function movePlanB(i, d) { ocMoveImage(ocPlanBFiles, i, d); renderPlanBList(); }
         function removePlanB(i) { ocPlanBFiles.splice(i, 1); renderPlanBList(); }
-        function renderPlanBList() {
+        function renderPlanBList() { ocRenderImageList('oc-planb-list', ocPlanBFiles, 'movePlanB', 'removePlanB'); }
+
+        function addReflectImages(input) { ocAddImages(input, ocReflectFiles); renderReflectList(); }
+        function moveReflect(i, d) { ocMoveImage(ocReflectFiles, i, d); renderReflectList(); }
+        function removeReflect(i) { ocReflectFiles.splice(i, 1); renderReflectList(); }
+        function renderReflectList() { ocRenderImageList('oc-reflect-list', ocReflectFiles, 'moveReflect', 'removeReflect'); }
+
+        function ocAddImages(input, files) {
+            files.push(...Array.from(input.files));
+            input.value = '';
+        }
+        function ocMoveImage(files, i, d) {
+            const j = i + d;
+            if (j < 0 || j >= files.length) return;
+            [files[i], files[j]] = [files[j], files[i]];
+        }
+        function ocRenderImageList(listId, files, moveFn, removeFn) {
             const btn = 'w-6 h-6 rounded border border-slate-300 bg-white text-slate-600 hover:bg-slate-100 text-[10px]';
-            document.getElementById('oc-planb-list').innerHTML = ocPlanBFiles.map((f, i) => `
+            document.getElementById(listId).innerHTML = files.map((f, i) => `
                 <li class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded px-2 py-1 text-xs">
                     <span class="font-bold text-slate-500 w-5">${i + 1}.</span>
-                    <span class="flex-1 truncate">${f.name}</span>
-                    <button type="button" onclick="movePlanB(${i}, -1)" class="${btn}" title="เลื่อนขึ้น"><i class="fa-solid fa-arrow-up"></i></button>
-                    <button type="button" onclick="movePlanB(${i}, 1)" class="${btn}" title="เลื่อนลง"><i class="fa-solid fa-arrow-down"></i></button>
-                    <button type="button" onclick="removePlanB(${i})" class="w-6 h-6 rounded border border-red-200 bg-white text-red-500 hover:bg-red-50 text-[10px]" title="เอาออก"><i class="fa-solid fa-xmark"></i></button>
+                    <span class="flex-1 truncate">${escHtml(f.name)}</span>
+                    <button type="button" onclick="${moveFn}(${i}, -1)" class="${btn}" title="เลื่อนขึ้น"><i class="fa-solid fa-arrow-up"></i></button>
+                    <button type="button" onclick="${moveFn}(${i}, 1)" class="${btn}" title="เลื่อนลง"><i class="fa-solid fa-arrow-down"></i></button>
+                    <button type="button" onclick="${removeFn}(${i})" class="w-6 h-6 rounded border border-red-200 bg-white text-red-500 hover:bg-red-50 text-[10px]" title="เอาออก"><i class="fa-solid fa-xmark"></i></button>
                 </li>`).join('');
         }
 
@@ -1364,7 +1374,6 @@ ${topics.map((t, i) => `<div class="topic"><div><b>2.${i + 1} ${t}</b></div>${da
             const step = document.getElementById('lb-oc-step').value;
             const isEdit = !!ocFindLog(proposer, cycle, step);
             const pdfFile = document.getElementById('lb-oc-pdf').files[0];
-            const reflectFile = document.getElementById('lb-oc-reflect').files[0];
             const imgFile = document.getElementById('lb-oc-img').files[0];
             const ytUrl = document.getElementById('lb-oc-yt').value.trim();
 
@@ -1372,7 +1381,7 @@ ${topics.map((t, i) => `<div class="topic"><div><b>2.${i + 1} ${t}</b></div>${da
             const fields = {
                 plan: [[pdfFile, 'แผน A (PDF)'], [ocPlanBFiles.length, 'แผน B (ภาพ JPG)'], [imgFile, 'ภาพกิจกรรม']],
                 do:   [[pdfFile, 'แผน C (PDF)'], [ytUrl, 'ลิงก์ YouTube']],
-                see:  [[reflectFile, 'แบบสะท้อนผล (ภาพ JPG)'], [imgFile, 'ภาพกิจกรรม']]
+                see:  [[ocReflectFiles.length, 'แบบสะท้อนผล (ภาพ JPG)'], [imgFile, 'ภาพกิจกรรม']]
             }[step];
             if (!fields) { Swal.fire('ข้อมูลไม่ครบ', 'กรุณาเลือกขั้นที่ต้องการอัปโหลดจากการ์ด', 'warning'); return; }
             const missing = fields.filter(f => !f[0]).map(f => f[1]);
@@ -1390,7 +1399,7 @@ ${topics.map((t, i) => `<div class="topic"><div><b>2.${i + 1} ${t}</b></div>${da
             showLoading('กำลังเตรียมไฟล์และบันทึกข้อมูล...');
             try {
                 if (pdfFile) payload.pdfBase64 = await ocFileBase64(pdfFile);
-                if (reflectFile) payload.pdfBase64 = await ocImagesToPdfBase64([reflectFile]);
+                if (step === 'see' && ocReflectFiles.length) payload.pdfBase64 = await ocImagesToPdfBase64(ocReflectFiles);
                 if (step === 'plan' && ocPlanBFiles.length) payload.planBBase64 = await ocImagesToPdfBase64(ocPlanBFiles);
                 if (imgFile) { payload.imgBase64 = ocBytesToBase64(await ocJpegBytes(imgFile)); payload.imgMime = 'image/jpeg'; }
                 if (step === 'do' && ytUrl) payload.ytUrl = ytUrl;
