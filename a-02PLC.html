@@ -1640,6 +1640,35 @@ ${topics.map((t, i) => `<div class="topic"><div><b>2.${i + 1} ${t}</b></div>${da
             else if (e.key === 'ArrowRight') stepTrackingImage(1);
         });
 
+        // ---- จัดกลุ่ม/ค้นหาครู ในส่วนกำกับติดตาม (Open Class) ----
+        function toggleTrackingDept(box, open) {
+            const body = box.querySelector('.tk-body');
+            const show = open === undefined ? body.classList.contains('hidden') : open;
+            body.classList.toggle('hidden', !show);
+            box.querySelector('.tk-arrow').classList.toggle('rotate-180', show);
+        }
+        function toggleAllTrackingDepts(open) { document.querySelectorAll('.tk-dept').forEach(b => toggleTrackingDept(b, open)); }
+
+        // ค้นหา: เปิดเฉพาะกลุ่มที่พบ / ล้างคำค้น = พับทุกกลุ่มกลับ
+        function filterTrackingOc() {
+            const q = document.getElementById('tk-search').value.trim();
+            let found = 0;
+            document.querySelectorAll('.tk-dept').forEach(box => {
+                const deptHit = box.dataset.dept.includes(q);
+                const teachers = [...box.querySelectorAll('.tk-teacher')];
+                const hits = teachers.filter(t => {
+                    const hit = !q || deptHit || t.dataset.name.includes(q);
+                    t.classList.toggle('hidden', !hit);
+                    return hit;
+                }).length;
+                box.classList.toggle('hidden', !hits);
+                box.querySelector('.tk-count').textContent = hits === teachers.length ? `(${hits} คน)` : `(พบ ${hits} จาก ${teachers.length} คน)`;
+                toggleTrackingDept(box, !!q && hits > 0);
+                found += hits;
+            });
+            document.getElementById('tk-empty').classList.toggle('hidden', found > 0);
+        }
+
         function renderTrackingData(data) {
             const lunchCont = document.getElementById('tracking-lunch-container');
             const ocCont = document.getElementById('tracking-oc-container');
@@ -1684,8 +1713,17 @@ ${topics.map((t, i) => `<div class="topic"><div><b>2.${i + 1} ${t}</b></div>${da
                     <span><i class="fa-solid fa-image text-sky-600 mr-1"></i>ภาพกิจกรรม</span>
                     <span><i class="fa-brands fa-youtube text-red-500 mr-1"></i>วิดีโอ</span>
                     <span><i class="fa-solid fa-clock text-amber-500 mr-1"></i>รอส่งงาน</span>
-                </div>`;
-                data.ocPlans.forEach(plan => {
+                </div>
+                <div class="flex flex-col sm:flex-row gap-2">
+                    <input type="text" id="tk-search" oninput="filterTrackingOc()" placeholder="ค้นหาชื่อครู หรือกลุ่มสาระฯ..." class="flex-1 border border-gray-300 p-2 rounded-lg text-sm outline-none focus:border-indigo-400">
+                    <div class="flex gap-2">
+                        <button type="button" onclick="toggleAllTrackingDepts(true)" class="flex-1 px-3 py-2 bg-slate-100 text-gray-700 text-xs font-bold rounded-lg hover:bg-slate-200 whitespace-nowrap">เปิดทุกกลุ่ม</button>
+                        <button type="button" onclick="toggleAllTrackingDepts(false)" class="flex-1 px-3 py-2 bg-slate-100 text-gray-700 text-xs font-bold rounded-lg hover:bg-slate-200 whitespace-nowrap">ปิดทุกกลุ่ม</button>
+                    </div>
+                </div>
+                <p id="tk-empty" class="hidden text-sm text-gray-500">ไม่พบครูหรือกลุ่มสาระฯ ที่ค้นหา</p>`;
+                const teacherCard = plan => {
+                    let html = '';
                     html += `<div class="border border-slate-200 rounded-xl p-4 mb-3 bg-slate-50 hover:shadow-sm transition-shadow">
                         <h5 class="font-bold text-indigo-700 mb-3 border-l-4 border-indigo-500 pl-2">ครูผู้สอน: ${plan.proposer || '-'} <span class="text-gray-500 text-xs font-medium ml-2">(กลุ่มสาระฯ: ${plan.department || '-'})</span></h5>
                         <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-3">`;
@@ -1707,7 +1745,20 @@ ${topics.map((t, i) => `<div class="topic"><div><b>2.${i + 1} ${t}</b></div>${da
                         });
                     }
                     html += `</div></div>`;
-                });
+                    return `<div class="tk-teacher" data-name="${escHtml(plan.proposer)}">${html}</div>`;
+                };
+                // จัดกลุ่มครูตามกลุ่มสาระฯ (พับไว้ กดหัวกลุ่มเพื่อเปิด)
+                const byDept = {};
+                data.ocPlans.forEach(p => { const d = p.department || 'ไม่ระบุกลุ่มสาระฯ'; (byDept[d] = byDept[d] || []).push(p); });
+                const byThai = (a, b) => String(a).localeCompare(String(b), 'th');
+                html += Object.keys(byDept).sort(byThai).map(d => `
+                    <div class="tk-dept border border-indigo-200 rounded-xl overflow-hidden" data-dept="${escHtml(d)}">
+                        <button type="button" onclick="toggleTrackingDept(this.parentElement)" class="w-full flex items-center justify-between gap-2 px-4 py-3 bg-indigo-50 hover:bg-indigo-100 text-left transition-colors">
+                            <span class="font-bold text-indigo-900 text-sm">${escHtml(d)} <span class="tk-count text-xs font-medium text-gray-500">(${byDept[d].length} คน)</span></span>
+                            <i class="tk-arrow fa-solid fa-chevron-down text-indigo-400 transition-transform"></i>
+                        </button>
+                        <div class="tk-body hidden p-3 pb-0">${byDept[d].sort((a, b) => byThai(a.proposer, b.proposer)).map(teacherCard).join('')}</div>
+                    </div>`).join('');
                 ocCont.innerHTML = html;
             }
         }
