@@ -1237,7 +1237,7 @@ ${topics.map((t, i) => `<div class="topic"><div><b>2.${i + 1} ${t}</b></div>${da
             count.textContent = `ครู ${new Set(list.map(v => v.proposer)).size} คน · วิดีโอ ${list.length} รายการ`;
             if (!list.length) { box.innerHTML = '<p class="text-sm text-gray-500">ไม่พบวิดีโอตามเงื่อนไขที่เลือก</p>'; return; }
 
-            const btnCls = 'flex-1 min-w-0 px-1 py-1.5 text-[11px] font-bold rounded flex justify-center items-center gap-1 whitespace-nowrap transition-colors';
+            const btnCls = 'flex-auto sm:flex-1 min-w-0 px-1 py-1.5 text-[11px] font-bold rounded flex justify-center items-center gap-1 whitespace-nowrap transition-colors';
             const row = v => `
                 <div class="flex flex-wrap sm:flex-nowrap items-center gap-1.5">
                     <span class="w-full sm:w-16 shrink-0 text-[11px] font-bold text-gray-600">วงรอบที่ ${v.cycle}</span>
