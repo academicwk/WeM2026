@@ -40,6 +40,33 @@
 
                 <div class="flex flex-col gap-4 mb-6 mt-4">
                     
+                    <!-- ส่วนผู้บริหาร: วิดีโอการสอนขั้น Do ของครูทุกคน (แสดงเฉพาะ ผอ. / รอง ผอ. / admin) -->
+                    <button onclick="toggleSchoolVideos()" id="btn-school-videos" class="hidden group bg-white rounded-2xl p-4 shadow-sm hover:shadow-md transition-all duration-300 border border-gray-200 hover:border-red-400 flex items-center justify-between gap-3 relative overflow-hidden w-full">
+                        <div class="absolute inset-0 bg-gradient-to-r from-red-50/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
+                        <div class="flex items-center gap-4 text-left relative z-10">
+                            <div class="w-14 h-14 bg-red-100 text-red-600 rounded-xl flex items-center justify-center text-2xl shrink-0 group-hover:scale-110 transition-transform duration-300 shadow-inner">
+                                <i class="fa-solid fa-circle-play"></i>
+                            </div>
+                            <div>
+                                <h3 class="text-lg font-bold text-navy-900 group-hover:text-red-700 transition-colors">วิดีโอการสอนทั้งโรงเรียน (ขั้น Do)</h3>
+                                <p class="text-[11px] text-gray-500 font-medium mt-0.5">สำหรับผู้บริหาร: ดูวิดีโอและให้ Feedback ครูทุกคน ทุกกลุ่มสาระฯ</p>
+                            </div>
+                        </div>
+                        <div class="bg-slate-100 text-gray-600 font-bold py-2 px-4 rounded-xl group-hover:bg-red-600 group-hover:text-white transition-colors relative z-10 flex items-center gap-2 text-sm shrink-0">
+                            ดูวิดีโอ <i id="icon-toggle-school-videos" class="fa-solid fa-chevron-down transition-transform duration-300"></i>
+                        </div>
+                    </button>
+
+                    <div id="school-videos-container" class="hidden bg-white p-5 rounded-2xl border border-red-200 shadow-sm">
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3">
+                            <input type="text" id="sv-search" oninput="renderSchoolVideos()" placeholder="ค้นหาชื่อครู..." class="w-full border border-gray-300 p-2 rounded-lg text-sm outline-none focus:border-red-400">
+                            <select id="sv-dept" onchange="renderSchoolVideos()" class="w-full border border-gray-300 p-2 rounded-lg text-sm outline-none focus:border-red-400 bg-white"><option value="">ทุกกลุ่มสาระฯ</option></select>
+                            <select id="sv-cycle" onchange="renderSchoolVideos()" class="w-full border border-gray-300 p-2 rounded-lg text-sm outline-none focus:border-red-400 bg-white"><option value="">ทุกวงรอบ</option></select>
+                        </div>
+                        <p id="sv-count" class="text-xs font-bold text-gray-500 mb-3"></p>
+                        <div id="sv-list" class="space-y-5"></div>
+                    </div>
+
                     <button onclick="toggleSetupOptions()" id="btn-plc-setup" class="group bg-white rounded-2xl p-4 shadow-sm hover:shadow-md transition-all duration-300 border border-gray-200 hover:border-blue-500 flex items-center justify-between w-full focus:outline-none relative overflow-hidden">
                         <div class="absolute inset-0 bg-gradient-to-r from-blue-50/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
                         <div class="flex items-center gap-4 text-left relative z-10">
@@ -408,6 +435,7 @@
 
             showLoading('กำลังเตรียมข้อมูลระบบ...');
             await fetchAllUsersForDropdown();
+            if (canSeeSchoolVideos()) document.getElementById('btn-school-videos').classList.remove('hidden');
             await fetchPLCPlanData(); 
             await fetchPLCPlanOpenClass(); 
             myDepartment = document.getElementById('display-group').textContent;
@@ -979,11 +1007,12 @@
         let ocVideos = { videos: [], myGiven: [], myReceived: [] };
         let ocOtherDeptOpen = false, ocOtherDeptTeacher = '';
         let ocFbStars = 0;
+        let ocVideosLoaded = false;
 
         async function fetchOpenClassVideos() {
             try {
                 const res = await wemApi({ action: 'getOpenClassVideos' });
-                if (res.status === 'success') ocVideos = res.data;
+                if (res.status === 'success') { ocVideos = res.data; ocVideosLoaded = true; }
             } catch (e) { console.error(e); }
         }
 
@@ -1035,7 +1064,7 @@
                 if (res.status === 'success') {
                     alertSuccess('บันทึก Feedback สำเร็จ');
                     closeModal('giveFeedbackModal');
-                    await fetchOpenClassVideos(); renderOpenClassLogbooks();
+                    await fetchOpenClassVideos(); renderOpenClassLogbooks(); renderSchoolVideos();
                 } else Swal.fire('ผิดพลาด', res.message, 'error');
             });
         }
@@ -1155,6 +1184,76 @@ ${topics.map((t, i) => `<div class="topic"><div><b>2.${i + 1} ${t}</b></div>${da
                             <a href="${v.mediaUrl}" target="_blank" class="${linkCls} bg-red-100 text-red-600 hover:bg-red-200"><i class="fa-solid fa-play shrink-0"></i><span class="truncate">ดูวิดีโอ</span></a>
                             ${ocFeedbackBtn(v.proposer, v.cycle, v.mediaUrl, linkCls)}
                         </div>
+                    </div>
+                </div>`).join('');
+        }
+
+        // ---- ส่วนผู้บริหาร "วิดีโอการสอนทั้งโรงเรียน (ขั้น Do)" ----
+        const PLC_EXEC_POSITIONS = ['ผู้อำนวยการสถานศึกษา', 'รองผู้อำนวยการสถานศึกษา'];
+
+        // ผอ. / รอง ผอ. (ดูตำแหน่งปัจจุบันจากชีต Users ก่อน) และ admin
+        function canSeeSchoolVideos() {
+            const me = allUsers.find(u => u.Name === currentUser.name);
+            const position = String((me ? me.Position : currentUser.position) || '').trim();
+            return PLC_EXEC_POSITIONS.includes(position) || wemSession.hasRole('admin');
+        }
+
+        async function toggleSchoolVideos() {
+            const box = document.getElementById('school-videos-container');
+            const isOpen = !box.classList.toggle('hidden');
+            document.getElementById('icon-toggle-school-videos').classList.toggle('rotate-180', isOpen);
+            if (!isOpen) return;
+            if (!ocVideosLoaded) await fetchOpenClassVideos(); // โหลดครั้งแรกไม่สำเร็จ: ลองใหม่เมื่อเปิด
+            renderSchoolVideos();
+        }
+
+        // เติมตัวเลือกกลุ่มสาระฯ / วงรอบ จากข้อมูลจริง โดยคงค่าที่เลือกไว้
+        function fillSchoolVideoFilter(id, firstLabel, values, label) {
+            const el = document.getElementById(id), old = el.value;
+            el.innerHTML = `<option value="">${firstLabel}</option>` + values.map(v => `<option value="${escHtml(v)}">${escHtml(label(v))}</option>`).join('');
+            if (values.map(String).includes(old)) el.value = old;
+        }
+
+        function renderSchoolVideos() {
+            const box = document.getElementById('sv-list');
+            const count = document.getElementById('sv-count');
+            if (!ocVideosLoaded) {
+                count.textContent = '';
+                box.innerHTML = '<p class="text-sm text-red-600">โหลดรายการวิดีโอไม่สำเร็จ กรุณาปิดแล้วเปิดส่วนนี้ใหม่อีกครั้ง</p>';
+                return;
+            }
+            const deptOf = v => v.department || 'ไม่ระบุกลุ่มสาระฯ';
+            const byThai = (a, b) => a.localeCompare(b, 'th');
+            fillSchoolVideoFilter('sv-dept', 'ทุกกลุ่มสาระฯ', [...new Set(ocVideos.videos.map(deptOf))].sort(byThai), d => d);
+            fillSchoolVideoFilter('sv-cycle', 'ทุกวงรอบ', [...new Set(ocVideos.videos.map(v => v.cycle))].sort((a, b) => a - b), c => `วงรอบที่ ${c}`);
+
+            const q = document.getElementById('sv-search').value.trim();
+            const dept = document.getElementById('sv-dept').value;
+            const cycle = document.getElementById('sv-cycle').value;
+            const list = ocVideos.videos.filter(v => (!q || String(v.proposer).includes(q)) && (!dept || deptOf(v) === dept) && (!cycle || v.cycle === parseInt(cycle)));
+
+            const groups = {}; // กลุ่มสาระฯ → ชื่อครู → วิดีโอ
+            list.forEach(v => { const g = groups[deptOf(v)] = groups[deptOf(v)] || {}; (g[v.proposer] = g[v.proposer] || []).push(v); });
+            count.textContent = `ครู ${new Set(list.map(v => v.proposer)).size} คน · วิดีโอ ${list.length} รายการ`;
+            if (!list.length) { box.innerHTML = '<p class="text-sm text-gray-500">ไม่พบวิดีโอตามเงื่อนไขที่เลือก</p>'; return; }
+
+            const btnCls = 'flex-auto sm:flex-1 min-w-0 px-1 py-1.5 text-[11px] font-bold rounded flex justify-center items-center gap-1 whitespace-nowrap transition-colors';
+            const row = v => `
+                <div class="flex flex-wrap sm:flex-nowrap items-center gap-1.5">
+                    <span class="w-full sm:w-16 shrink-0 text-[11px] font-bold text-gray-600">วงรอบที่ ${v.cycle}</span>
+                    ${v.pdfUrl ? `<a href="${escHtml(v.pdfUrl)}" target="_blank" class="${btnCls} bg-emerald-100 text-emerald-700 hover:bg-emerald-200"><i class="fa-solid fa-file-pdf shrink-0"></i><span class="truncate">แผน C</span></a>` : ''}
+                    <a href="${escHtml(v.mediaUrl)}" target="_blank" class="${btnCls} bg-red-100 text-red-600 hover:bg-red-200"><i class="fa-solid fa-play shrink-0"></i><span class="truncate">ดูวิดีโอ</span></a>
+                    ${ocFeedbackBtn(v.proposer, v.cycle, v.mediaUrl, btnCls)}
+                </div>`;
+            box.innerHTML = Object.keys(groups).sort(byThai).map(d => `
+                <div>
+                    <h4 class="font-bold text-gray-700 border-l-4 border-red-400 pl-2 mb-2 text-sm">${escHtml(d)} <span class="text-xs text-gray-400">(${Object.keys(groups[d]).length} คน)</span></h4>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        ${Object.keys(groups[d]).sort(byThai).map(name => `
+                        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+                            <h5 class="text-sm font-bold text-navy-900 truncate"><i class="fa-brands fa-youtube text-red-500 mr-1.5"></i>${escHtml(name)}</h5>
+                            ${groups[d][name].sort((a, b) => a.cycle - b.cycle).map(row).join('')}
+                        </div>`).join('')}
                     </div>
                 </div>`).join('');
         }
