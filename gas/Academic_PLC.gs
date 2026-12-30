@@ -253,6 +253,6 @@ function handleGetAllPLCTrackingData(ss) {
     lunchPlans: plcRows_(ss, 'PLC_Lunch_Plans').map(r => ({ grade: r[2], proposer: r[1], plans: JSON.parse(r[6] || "[]") })),
     lunchLogbooks: plcRows_(ss, 'Lunch PLC Logbook').map(r => ({ grade: r[1], week: r[2], pdfUrl: r[4] })),
     ocPlans: plcRows_(ss, 'PLC_OpenClass_Plans').map(r => ({ department: r[2], proposer: r[1], cycles: JSON.parse(r[4] || "[]") })),
-    ocLogbooks: plcRows_(ss, 'OpenClass PLC Logbook').map(r => ({ department: r[1], proposer: r[2], cycle: r[3], step: r[4], pdfUrl: r[5], mediaUrl: r[6] }))
+    ocLogbooks: plcRows_(ss, 'OpenClass PLC Logbook').map(r => ({ department: r[1], proposer: r[2], cycle: r[3], step: r[4], pdfUrl: r[5], mediaUrl: r[6], planBUrl: r[8] || "" }))
   } };
 }
